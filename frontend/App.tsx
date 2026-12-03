@@ -222,12 +222,14 @@ function App() {
       <View className="app-shell">
         <header
           className="site-header"
+          style={{ display: "flex", gap: "1rem", flexDirection: "column" }}
         >
           <Link className="brand" to="/">
             Harmonise
           </Link>
           <nav
             aria-label="Main navigation"
+            style={{ display: "flex", gap: "1rem", flexDirection: "row" }}
           >
             <Link to="/events">Events</Link>
             {currentAccount ? (
