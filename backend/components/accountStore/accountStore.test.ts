@@ -132,4 +132,20 @@ describe("createAccountStore", () => {
       "stagepass123",
     )).resolves.toBeUndefined();
   });
+
+  it("rejects an invalid password without creating an account", async () => {
+    const store = createAccountStore(localStorage);
+
+    await expect(store.register({
+      name: "The Night Owls",
+      email: "band@example.com",
+      password: "short",
+      accountType: "band",
+    })).rejects.toThrow(
+      "Password must be at least 8 characters.",
+    );
+
+    expect(store.getByEmail("band@example.com"))
+      .toBeUndefined();
+  });
 });

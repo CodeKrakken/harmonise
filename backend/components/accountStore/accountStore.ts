@@ -139,6 +139,12 @@ function createAccountStore(
   async function register(
     registration: Registration,
   ): Promise<LocalAccount> {
+    if (registration.password.length < 8) {
+      throw new Error(
+        "Password must be at least 8 characters.",
+      );
+    }
+
     const email = normaliseEmail(registration.email);
     const accounts = readAccounts(storage);
 
