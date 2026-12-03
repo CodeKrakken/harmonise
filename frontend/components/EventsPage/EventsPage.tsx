@@ -2,14 +2,18 @@ import { useState } from "react";
 
 import { createApplicationStore } from "../../../backend/components/applicationStore/applicationStore";
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
+import { createProfileStore } from "../../../backend/components/profileStore/profileStore";
+import { createReviewStore } from "../../../backend/components/reviewStore/reviewStore";
 import { filterAvailableEvents } from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
 import type {
+  ConfirmedBooking,
   EventFilters,
   FinancialTerms,
   GigApplication,
   LocalAccount,
   LiveEvent,
+  ReviewRatings,
 } from "../../../shared.types";
 import { EventForm } from "../EventForm/EventForm";
 
@@ -19,6 +23,34 @@ const eventStore = createEventStore(
 const applicationStore = createApplicationStore(
   window.localStorage,
 );
+const profileStore = createProfileStore(
+  window.localStorage,
+);
+const reviewStore = createReviewStore(
+  window.localStorage,
+);
+
+const reviewFields: {
+  key: keyof ReviewRatings;
+  label: string;
+}[] = [
+  { key: "reliability", label: "Reliability" },
+  { key: "communication", label: "Communication" },
+  { key: "professionalism", label: "Professionalism" },
+  {
+    key: "paymentReliability",
+    label: "Payment reliability",
+  },
+  { key: "organisation", label: "Organisation" },
+  { key: "fairness", label: "Fairness" },
+];
+
+type ReviewTarget = {
+  booking: ConfirmedBooking;
+  event: LiveEvent;
+  revieweeId: string;
+  revieweeName: string;
+};
 
 function formatFinancialTerms(
   terms: FinancialTerms,
@@ -63,6 +95,9 @@ function EventsPage({
   const [applications, setApplications] = useState(
     () => applicationStore.getAll(),
   );
+  const [reviews, setReviews] = useState(
+    () => reviewStore.getAll(),
+  );
   const [selectedApplicationIds, setSelectedApplicationIds] =
     useState<string[]>([]);
   const bookedSlots = new Set(
@@ -88,9 +123,12 @@ function EventsPage({
     filters,
   );
 
-  const venues = sampleProfiles.filter(
-    (profile) => profile.accountType === "venue",
+  const venuesById = new Map(
+    [...sampleProfiles, ...profileStore.getAll()]
+      .filter((profile) => profile.accountType === "venue")
+      .map((profile) => [profile.id, profile]),
   );
+  const venues = [...venuesById.values()];
   const promoterEvents =
     currentAccount?.accountType === "promoter"
       ? eventsWithBookings.filter(
@@ -122,8 +160,64 @@ function EventsPage({
         ? booking.bandId === currentAccount.id
         : currentAccount?.accountType === "promoter"
           ? booking.promoterId === currentAccount.id
-          : false,
+          : currentAccount?.accountType === "venue"
+            ? booking.venueId === currentAccount.id
+            : false,
   );
+  const reviewTargets: ReviewTarget[] = currentAccount
+    ? visibleBookings.flatMap((booking) => {
+        const event = events.find(
+          (item) => item.id === booking.eventId,
+        );
+
+        if (!event || event.status !== "completed") {
+          return [];
+        }
+
+        const revieweeIds =
+          currentAccount.accountType === "band"
+            ? [
+                booking.promoterId,
+                ...(booking.venueId ? [booking.venueId] : []),
+              ]
+            : currentAccount.accountType === "promoter"
+              ? [
+                  booking.bandId,
+                  ...(booking.venueId
+                    ? [booking.venueId]
+                    : []),
+                ]
+              : [
+                  booking.promoterId,
+                  booking.bandId,
+                ];
+
+        return revieweeIds
+          .filter(
+            (revieweeId) =>
+              !reviews.some(
+                (review) =>
+                  review.bookingId === booking.id &&
+                  review.reviewerId === currentAccount.id &&
+                  review.revieweeId === revieweeId,
+              ),
+          )
+          .map((revieweeId) => ({
+            booking,
+            event,
+            revieweeId,
+            revieweeName:
+              revieweeId === booking.bandId
+                ? booking.bandName
+                : profileStore.getById(revieweeId)?.name ??
+                  sampleProfiles.find(
+                    (profile) =>
+                      profile.id === revieweeId,
+                  )?.name ??
+                  revieweeId,
+          }));
+      })
+    : [];
 
   function publishEvent(
     promoterId: string,
@@ -149,6 +243,50 @@ function EventsPage({
         error instanceof Error
           ? error.message
           : "Event could not be published.",
+      );
+    }
+  }
+
+  function completeEvent(
+    promoter: LocalAccount,
+    eventId: string,
+  ) {
+    try {
+      eventStore.complete(eventId, promoter);
+      setEvents(eventStore.getAll());
+      setNotice("Event marked as completed.");
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Event could not be completed.",
+      );
+    }
+  }
+
+  function submitReview(
+    reviewer: LocalAccount,
+    target: ReviewTarget,
+    ratings: ReviewRatings,
+    feedback: string,
+  ) {
+    try {
+      reviewStore.submit({
+        bookingId: target.booking.id,
+        reviewer,
+        revieweeId: target.revieweeId,
+        ratings,
+        feedback,
+      });
+      setReviews(reviewStore.getAll());
+      setNotice(
+        `Review submitted for ${target.revieweeName}.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Review could not be submitted.",
       );
     }
   }
@@ -321,6 +459,45 @@ function EventsPage({
               publishEvent(currentAccount.id, details)
             }
           />
+        </section>
+      )}
+
+      {currentAccount?.accountType === "promoter" && (
+        <section aria-label="Event completion">
+          <h2>Complete past events</h2>
+          {promoterEvents.length === 0 ? (
+            <p>No events to complete.</p>
+          ) : (
+            <ul>
+              {promoterEvents.map((event) => (
+                <li key={event.id}>
+                  <strong>{event.title}</strong>
+                  {event.status === "completed" ? (
+                    <span>Completed</span>
+                  ) : event.status === "open" &&
+                    Date.parse(event.startsAt) <= Date.now() ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        completeEvent(
+                          currentAccount,
+                          event.id,
+                        )
+                      }
+                    >
+                      Mark {event.title} complete
+                    </button>
+                  ) : (
+                    <span>
+                      {event.status === "cancelled"
+                        ? "Cancelled"
+                        : "Upcoming"}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 
@@ -694,6 +871,95 @@ function EventsPage({
                 </li>
               ))}
             </ul>
+          )}
+        </section>
+      )}
+
+      {currentAccount && (
+        <section aria-label="Reviews to submit">
+          <h2>Reviews</h2>
+          {reviewTargets.length === 0 ? (
+            <p>No eligible reviews to submit.</p>
+          ) : (
+            reviewTargets.map((target) => (
+              <form
+                className="review-form"
+                key={`${target.booking.id}:${target.revieweeId}`}
+                aria-label={`Review ${target.revieweeName}`}
+                onSubmit={(submitEvent) => {
+                  submitEvent.preventDefault();
+                  const formData = new FormData(
+                    submitEvent.currentTarget,
+                  );
+                  const ratings: ReviewRatings = {
+                    reliability: Number(
+                      formData.get("reliability"),
+                    ),
+                    communication: Number(
+                      formData.get("communication"),
+                    ),
+                    professionalism: Number(
+                      formData.get("professionalism"),
+                    ),
+                    paymentReliability: Number(
+                      formData.get("paymentReliability"),
+                    ),
+                    organisation: Number(
+                      formData.get("organisation"),
+                    ),
+                    fairness: Number(
+                      formData.get("fairness"),
+                    ),
+                  };
+
+                  submitReview(
+                    currentAccount,
+                    target,
+                    ratings,
+                    String(formData.get("feedback") ?? ""),
+                  );
+                }}
+              >
+                <h3>
+                  Review {target.revieweeName} for{" "}
+                  {target.event.title}
+                </h3>
+                {reviewFields.map(({ key, label }) => (
+                  <label key={key}>
+                    {label}
+                    <select
+                      name={key}
+                      required
+                      defaultValue=""
+                      aria-label={label}
+                    >
+                      <option value="">
+                        Choose a rating
+                      </option>
+                      {[1, 2, 3, 4, 5].map((rating) => (
+                        <option
+                          key={rating}
+                          value={rating}
+                        >
+                          {rating}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                <label>
+                  Written feedback
+                  <textarea
+                    name="feedback"
+                    required
+                    maxLength={1000}
+                  />
+                </label>
+                <button type="submit">
+                  Submit review for {target.revieweeName}
+                </button>
+              </form>
+            ))
           )}
         </section>
       )}

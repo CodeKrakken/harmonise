@@ -384,9 +384,14 @@ describe("createApplicationStore", () => {
 
   it("creates a confirmed booking when the invited band accepts", () => {
     const store = createApplicationStore(localStorage);
+    const eventWithVenue = {
+      ...event,
+      venueId: "venue-1",
+    };
+    const eventSlot = eventWithVenue.slots[0];
     const application = store.submit({
-      event,
-      slot,
+      event: eventWithVenue,
+      slot: eventSlot,
       applicant: band,
       message: "",
     });
@@ -394,12 +399,12 @@ describe("createApplicationStore", () => {
     store.invite({
       applicationId: application.id,
       promoter,
-      event,
+      event: eventWithVenue,
     });
     const accepted = store.respondToInvitation({
       applicationId: application.id,
       band,
-      event,
+      event: eventWithVenue,
       decision: "accept",
     });
 
@@ -410,9 +415,10 @@ describe("createApplicationStore", () => {
       slotId: slot.id,
       bandId: band.id,
       promoterId: promoter.id,
+      venueId: "venue-1",
       eventTitle: event.title,
-      slotTitle: slot.title,
-      financialTerms: slot.financialTerms,
+      slotTitle: eventSlot.title,
+      financialTerms: eventSlot.financialTerms,
       status: "confirmed",
     });
     expect(store.getConfirmedBookings())

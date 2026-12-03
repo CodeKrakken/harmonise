@@ -90,6 +90,42 @@ describe("App routes", () => {
       .toBeNull();
   });
 
+  it("shows reputation calculated from submitted reviews", () => {
+    localStorage.setItem(
+      "live-music-reviews",
+      JSON.stringify([{
+        id: "review-1",
+        bookingId: "booking-1",
+        eventId: "event-1",
+        eventTitle: "North Star Sessions",
+        reviewerId: "promoter-1",
+        reviewerName: "North Star",
+        revieweeId: sampleProfiles[0].id,
+        ratings: {
+          reliability: 5,
+          communication: 5,
+          professionalism: 5,
+          paymentReliability: 5,
+          organisation: 5,
+          fairness: 5,
+        },
+        feedback: "A great band.",
+        createdAt: "2026-04-15T12:00:00.000Z",
+      }]),
+    );
+    window.history.pushState(
+      {},
+      "",
+      `/profiles/${sampleProfiles[0].id}`,
+    );
+
+    render(<App />);
+
+    expect(
+      screen.getByText("5.0 from 1 review"),
+    ).toBeInTheDocument();
+  });
+
   it("shows a clear message for unknown profiles", () => {
     window.history.pushState(
       {},

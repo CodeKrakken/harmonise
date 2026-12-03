@@ -92,6 +92,10 @@ function isConfirmedBooking(
     typeof value.promoterId === "string" &&
     typeof value.bandId === "string" &&
     typeof value.bandName === "string" &&
+    (
+      value.venueId === undefined ||
+      typeof value.venueId === "string"
+    ) &&
     isTimestamp(value.startsAt) &&
     isFinancialTerms(value.financialTerms) &&
     value.status === "confirmed" &&
@@ -497,6 +501,9 @@ function createApplicationStore(
         promoterId: event.promoterId,
         bandId: band.id,
         bandName: band.name,
+        ...(event.venueId
+          ? { venueId: event.venueId }
+          : {}),
         startsAt: event.startsAt,
         financialTerms: availableSlot.financialTerms,
         status: "confirmed",

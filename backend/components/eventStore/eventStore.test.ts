@@ -6,7 +6,17 @@ import {
 } from "vitest";
 
 import { createEventStore } from "./eventStore";
-import type { LiveEvent } from "../../../shared.types";
+import type {
+  LiveEvent,
+  LocalAccount,
+} from "../../../shared.types";
+
+const promoter: LocalAccount = {
+  id: "promoter-1",
+  name: "North Star",
+  email: "promoter@example.com",
+  accountType: "promoter",
+};
 
 const event: LiveEvent = {
   id: "event-1",
@@ -298,6 +308,55 @@ describe("createEventStore", () => {
 
     expect(store.getById("event-1"))
       .toEqual(completedEvent);
+  });
+
+  it("allows the event promoter to complete a past event", () => {
+    const store = createEventStore(localStorage);
+    const pastEvent = {
+      ...event,
+      startsAt: new Date(
+        Date.now() - 86_400_000,
+      ).toISOString(),
+    };
+    store.save(pastEvent);
+
+    expect(store.complete(event.id, promoter))
+      .toMatchObject({
+        ...pastEvent,
+        status: "completed",
+      });
+    expect(store.getAvailable()).toEqual([]);
+  });
+
+  it("rejects completion by another account or for a future event", () => {
+    const store = createEventStore(localStorage);
+    store.save(event);
+
+    expect(() => store.complete(event.id, {
+      ...promoter,
+      id: "another-promoter",
+    })).toThrow("This event does not belong to you.");
+
+    expect(() => store.complete(event.id, {
+      ...promoter,
+      accountType: "band",
+    })).toThrow("Only promoters can complete events.");
+
+    expect(() => store.complete(event.id, promoter))
+      .toThrow("An event cannot be completed before it starts.");
+  });
+
+  it("rejects unknown and non-open events", () => {
+    const store = createEventStore(localStorage);
+    store.save({
+      ...event,
+      status: "cancelled",
+    });
+
+    expect(() => store.complete("missing", promoter))
+      .toThrow("Event not found.");
+    expect(() => store.complete(event.id, promoter))
+      .toThrow("Only open events can be completed.");
   });
 
   it("rejects malformed stored event data", () => {

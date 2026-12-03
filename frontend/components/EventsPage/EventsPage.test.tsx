@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -90,6 +91,10 @@ const promoterEvent: LiveEvent = {
   promoterId: promoterAccount.id,
 };
 
+const pastStartAt = new Date(
+  Date.now() - 86_400_000,
+).toISOString();
+
 function applicationFor(
   applicant: LocalAccount,
   id: string,
@@ -107,6 +112,46 @@ function applicationFor(
     ...(status === "invited"
       ? { invitedAt: "2027-01-02T12:00:00.000Z" }
       : {}),
+  };
+}
+
+function acceptedApplicationFor(
+  applicant: LocalAccount,
+  event: LiveEvent,
+  id: string,
+) {
+  const slot = event.slots[0];
+  const createdAt = "2026-01-01T12:00:00.000Z";
+
+  return {
+    id,
+    eventId: event.id,
+    slotId: slot.id,
+    bandId: applicant.id,
+    bandName: applicant.name,
+    message: "",
+    status: "accepted" as const,
+    createdAt,
+    invitedAt: createdAt,
+    respondedAt: createdAt,
+    booking: {
+      id: `booking-${id}`,
+      applicationId: id,
+      eventId: event.id,
+      eventTitle: event.title,
+      slotId: slot.id,
+      slotTitle: slot.title,
+      promoterId: event.promoterId,
+      bandId: applicant.id,
+      bandName: applicant.name,
+      ...(event.venueId
+        ? { venueId: event.venueId }
+        : {}),
+      startsAt: event.startsAt,
+      financialTerms: slot.financialTerms,
+      status: "confirmed",
+      confirmedAt: createdAt,
+    },
   };
 }
 
@@ -721,6 +766,424 @@ describe("EventsPage", () => {
       name: "Confirmed bookings",
     }),
     ).toHaveTextContent("No confirmed bookings yet.");
+  });
+
+  it("completes a past event and lets its promoter review the band", async () => {
+    const user = userEvent.setup();
+    const pastEvent = {
+    ...promoterEvent,
+    startsAt: pastStartAt,
+    venueId: venueAccount.id,
+    slots: promoterEvent.slots.slice(0, 1),
+    };
+    const booking = {
+    id: "booking-review",
+    applicationId: "application-review",
+    eventId: pastEvent.id,
+    eventTitle: pastEvent.title,
+    slotId: pastEvent.slots[0].id,
+    slotTitle: pastEvent.slots[0].title,
+    promoterId: promoterAccount.id,
+    bandId: bandAccount.id,
+    bandName: bandAccount.name,
+    venueId: venueAccount.id,
+    startsAt: pastEvent.startsAt,
+    financialTerms: pastEvent.slots[0].financialTerms,
+    status: "confirmed",
+    confirmedAt: "2026-01-01T12:00:00.000Z",
+    };
+
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([pastEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([{
+      ...applicationFor(
+        bandAccount,
+        "application-review",
+        "invited",
+      ),
+      status: "accepted",
+      respondedAt: "2026-01-01T12:00:00.000Z",
+      booking,
+    }]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    expect(
+    screen.queryByRole("form", {
+      name: "Review The Night Owls",
+    }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Mark North Star Sessions complete",
+    }),
+    );
+    const reviewForm = screen.getByRole("form", {
+    name: "Review The Night Owls",
+    });
+
+    for (const category of [
+    "Reliability",
+    "Communication",
+    "Professionalism",
+    "Payment reliability",
+    "Organisation",
+    "Fairness",
+    ]) {
+    await user.selectOptions(
+      within(reviewForm).getByLabelText(category),
+      "5",
+    );
+    }
+
+    await user.type(
+    within(reviewForm).getByLabelText("Written feedback"),
+    "A great event.",
+    );
+    await user.click(
+    within(reviewForm).getByRole("button", {
+      name: "Submit review for The Night Owls",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Review submitted for The Night Owls.");
+    expect(
+    JSON.parse(
+      localStorage.getItem("live-music-events") ?? "[]",
+    )[0].status,
+    ).toBe("completed");
+    expect(
+    JSON.parse(
+      localStorage.getItem("live-music-reviews") ?? "[]",
+    ),
+    ).toHaveLength(1);
+  });
+
+  it("offers reviews only to confirmed event participants", () => {
+    const completedEvent = {
+    ...promoterEvent,
+    startsAt: pastStartAt,
+    venueId: venueAccount.id,
+    status: "completed" as const,
+    slots: promoterEvent.slots.slice(0, 1),
+    };
+    const application = acceptedApplicationFor(
+    bandAccount,
+    completedEvent,
+    "application-role-reviews",
+    );
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([completedEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([application]),
+    );
+
+    const bandPage = render(
+    <EventsPage currentAccount={bandAccount} />,
+    );
+    expect(
+    screen.getByRole("form", {
+      name: "Review account-promoter",
+    }),
+    ).toBeInTheDocument();
+    expect(
+    screen.getByRole("form", {
+      name: "Review account-venue",
+    }),
+    ).toBeInTheDocument();
+
+    bandPage.unmount();
+    const promoterPage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    expect(
+    screen.getByRole("form", {
+      name: "Review The Night Owls",
+    }),
+    ).toBeInTheDocument();
+    expect(
+    screen.getByRole("form", {
+      name: "Review account-venue",
+    }),
+    ).toBeInTheDocument();
+
+    promoterPage.unmount();
+    render(<EventsPage currentAccount={venueAccount} />);
+    expect(
+    screen.getByRole("form", {
+      name: "Review The Night Owls",
+    }),
+    ).toBeInTheDocument();
+    expect(
+    screen.getByRole("form", {
+      name: "Review account-promoter",
+    }),
+    ).toBeInTheDocument();
+  });
+
+  it("allows band and promoter reviews without a venue", () => {
+    const completedEvent = {
+    ...promoterEvent,
+    startsAt: pastStartAt,
+    venueId: undefined,
+    status: "completed" as const,
+    slots: promoterEvent.slots.slice(0, 1),
+    };
+    const application = acceptedApplicationFor(
+    bandAccount,
+    completedEvent,
+    "application-venue-free",
+    );
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([completedEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([application]),
+    );
+
+    const bandPage = render(
+    <EventsPage currentAccount={bandAccount} />,
+    );
+    expect(
+    screen.getByRole("form", {
+      name: "Review account-promoter",
+    }),
+    ).toBeInTheDocument();
+    expect(
+    screen.queryByRole("form", {
+      name: "Review account-venue",
+    }),
+    ).not.toBeInTheDocument();
+
+    bandPage.unmount();
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    expect(
+    screen.getByRole("form", {
+      name: "Review The Night Owls",
+    }),
+    ).toBeInTheDocument();
+    expect(
+    screen.queryByRole("form", {
+      name: "Review account-venue",
+    }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not expose completed bookings to signed-out users", () => {
+    const completedEvent = {
+    ...promoterEvent,
+    startsAt: pastStartAt,
+    status: "completed" as const,
+    slots: promoterEvent.slots.slice(0, 1),
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([completedEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      acceptedApplicationFor(
+        bandAccount,
+        completedEvent,
+        "application-signed-out",
+      ),
+    ]),
+    );
+
+    render(<EventsPage />);
+
+    expect(
+    screen.queryByRole("region", {
+      name: "Reviews to submit",
+    }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows cancelled promoter events as cancelled", () => {
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([{
+      ...promoterEvent,
+      status: "cancelled",
+    }]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    expect(
+    screen.getByText("Cancelled"),
+    ).toBeInTheDocument();
+  });
+
+  it("reports an error when a promoter cannot complete an event", async () => {
+    const user = userEvent.setup();
+    const secondPastEvent = {
+    ...promoterEvent,
+    id: "event-second-past",
+    title: "Second Past Event",
+    startsAt: pastStartAt,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([
+      {
+        ...promoterEvent,
+        startsAt: pastStartAt,
+      },
+      secondPastEvent,
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    const storageWrite = vi.spyOn(
+    Storage.prototype,
+    "setItem",
+    );
+    storageWrite.mockImplementationOnce(() => {
+    throw new Error("Storage is unavailable.");
+    });
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Mark North Star Sessions complete",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+
+    storageWrite.mockImplementationOnce(() => {
+    throw "unavailable";
+    });
+    await user.click(
+    screen.getByRole("button", {
+      name: "Mark Second Past Event complete",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Event could not be completed.");
+  });
+
+  it("reports an error when a review cannot be saved", async () => {
+    const user = userEvent.setup();
+    const pastEvent = {
+    ...promoterEvent,
+    startsAt: pastStartAt,
+    slots: promoterEvent.slots.slice(0, 1),
+    status: "completed" as const,
+    };
+    const booking = {
+    id: "booking-review-error",
+    applicationId: "application-review-error",
+    eventId: pastEvent.id,
+    eventTitle: pastEvent.title,
+    slotId: pastEvent.slots[0].id,
+    slotTitle: pastEvent.slots[0].title,
+    promoterId: promoterAccount.id,
+    bandId: bandAccount.id,
+    bandName: bandAccount.name,
+    venueId: pastEvent.venueId,
+    startsAt: pastEvent.startsAt,
+    financialTerms: pastEvent.slots[0].financialTerms,
+    status: "confirmed",
+    confirmedAt: "2026-01-01T12:00:00.000Z",
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([pastEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([{
+      ...applicationFor(
+        bandAccount,
+        "application-review-error",
+        "invited",
+      ),
+      status: "accepted",
+      respondedAt: "2026-01-01T12:00:00.000Z",
+      booking,
+    }]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    const storageWrite = vi.spyOn(
+    Storage.prototype,
+    "setItem",
+    );
+    storageWrite.mockImplementationOnce(() => {
+    throw new Error("Storage is unavailable.");
+    });
+
+    const reviewForm = screen.getByRole("form", {
+    name: "Review The Night Owls",
+    });
+    for (const category of [
+    "Reliability",
+    "Communication",
+    "Professionalism",
+    "Payment reliability",
+    "Organisation",
+    "Fairness",
+    ]) {
+    await user.selectOptions(
+      within(reviewForm).getByLabelText(category),
+      "5",
+    );
+    }
+    await user.type(
+    within(reviewForm).getByLabelText("Written feedback"),
+    "A great event.",
+    );
+    await user.click(
+    within(reviewForm).getByRole("button", {
+      name: "Submit review for The Night Owls",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+
+    storageWrite.mockImplementationOnce(() => {
+    throw "unavailable";
+    });
+    await user.click(
+    within(reviewForm).getByRole("button", {
+      name: "Submit review for The Night Owls",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Review could not be submitted.");
+
+    within(reviewForm)
+    .getByLabelText("Written feedback")
+    .removeAttribute("name");
+    fireEvent.submit(reviewForm);
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Add written feedback.");
   });
 
   it("lets a band decline an invitation without creating a booking", async () => {

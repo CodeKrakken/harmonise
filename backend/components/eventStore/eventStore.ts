@@ -3,6 +3,7 @@ import {
   validateEvent,
 } from "../../../shared.functions";
 import type {
+  LocalAccount,
   LiveEvent,
   PerformanceSlot,
 } from "../../../shared.types";
@@ -19,6 +20,10 @@ type EventStore = {
   getById: (id: string) => LiveEvent | undefined;
   getAvailable: () => LiveEvent[];
   save: (event: LiveEvent) => void;
+  complete: (
+    eventId: string,
+    promoter: LocalAccount,
+  ) => LiveEvent;
 };
 
 function isObject(
@@ -151,11 +156,51 @@ function createEventStore(
     );
   }
 
+  function complete(
+    eventId: string,
+    promoter: LocalAccount,
+  ): LiveEvent {
+    if (promoter.accountType !== "promoter") {
+      throw new Error(
+        "Only promoters can complete events.",
+      );
+    }
+
+    const event = getById(eventId);
+
+    if (!event) {
+      throw new Error("Event not found.");
+    }
+
+    if (event.promoterId !== promoter.id) {
+      throw new Error("This event does not belong to you.");
+    }
+
+    if (event.status !== "open") {
+      throw new Error("Only open events can be completed.");
+    }
+
+    if (Date.parse(event.startsAt) > Date.now()) {
+      throw new Error(
+        "An event cannot be completed before it starts.",
+      );
+    }
+
+    const completedEvent: LiveEvent = {
+      ...event,
+      status: "completed",
+    };
+    save(completedEvent);
+
+    return completedEvent;
+  }
+
   return {
     getAll,
     getById,
     getAvailable,
     save,
+    complete,
   };
 }
 

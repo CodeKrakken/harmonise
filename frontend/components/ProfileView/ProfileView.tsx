@@ -1,10 +1,33 @@
-import type { Profile } from "../../../shared.types";
+import type {
+  Profile,
+  Review,
+  ReviewRatings,
+} from "../../../shared.types";
 
 type ProfileViewProps = {
   profile: Profile;
+  reviews?: Review[];
 };
 
-function ProfileView({ profile }: ProfileViewProps) {
+const reviewFields: {
+  key: keyof ReviewRatings;
+  label: string;
+}[] = [
+  { key: "reliability", label: "Reliability" },
+  { key: "communication", label: "Communication" },
+  { key: "professionalism", label: "Professionalism" },
+  {
+    key: "paymentReliability",
+    label: "Payment reliability",
+  },
+  { key: "organisation", label: "Organisation" },
+  { key: "fairness", label: "Fairness" },
+];
+
+function ProfileView({
+  profile,
+  reviews = [],
+}: ProfileViewProps) {
   return (
     <article className="profile-card">
       <p className="eyebrow">{profile.accountType}</p>
@@ -19,7 +42,11 @@ function ProfileView({ profile }: ProfileViewProps) {
         {profile.reputation.reviewCount > 0
           ? `${profile.reputation.average.toFixed(1)} from ${
             profile.reputation.reviewCount
-          } reviews`
+          } ${
+            profile.reputation.reviewCount === 1
+              ? "review"
+              : "reviews"
+          }`
           : "Not yet reviewed"}
       </p>
       <a href={`mailto:${profile.contactEmail}`}>
@@ -60,6 +87,31 @@ function ProfileView({ profile }: ProfileViewProps) {
               ? profile.facilities.join(", ")
               : "Facilities not listed"}
           </p>
+        </section>
+      )}
+
+      {reviews.length > 0 && (
+        <section aria-label="Reviews">
+          <h3>Reviews</h3>
+          <ul>
+            {reviews.map((review) => (
+              <li key={review.id}>
+                <p>
+                  {review.eventTitle} · reviewed by{" "}
+                  {review.reviewerName}
+                </p>
+                <dl>
+                  {reviewFields.map(({ key, label }) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>{review.ratings[key]} out of 5</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p>{review.feedback}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </article>

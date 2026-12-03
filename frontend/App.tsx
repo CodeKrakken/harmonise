@@ -14,6 +14,7 @@ import {
   createBasicProfile,
   createProfileStore,
 } from "../backend/components/profileStore/profileStore";
+import { createReviewStore } from "../backend/components/reviewStore/reviewStore";
 import { sampleProfiles } from "../shared.data";
 import type { LocalAccount, Profile } from "../shared.types";
 import { AuthForm } from "./components/AuthForm/AuthForm";
@@ -26,6 +27,9 @@ const accountStore = createAccountStore(
   window.localStorage,
 );
 const profileStore = createProfileStore(
+  window.localStorage,
+);
+const reviewStore = createReviewStore(
   window.localStorage,
 );
 
@@ -175,6 +179,8 @@ function ProfilePage() {
     return <h1>Profile not found</h1>;
   }
 
+  const reviews = reviewStore.getForProfile(profile.id);
+
   return (
     <section
       className="profile-details-pane"
@@ -190,7 +196,13 @@ function ProfilePage() {
         navigate("/");
       }}
     >
-      <ProfileView profile={profile} />
+      <ProfileView
+        profile={{
+          ...profile,
+          reputation: reviewStore.getReputationFor(profile.id),
+        }}
+        reviews={reviews}
+      />
     </section>
   );
 }

@@ -1,0 +1,345 @@
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
+
+import { createReviewStore } from "./reviewStore";
+import type {
+  ConfirmedBooking,
+  GigApplication,
+  LiveEvent,
+  LocalAccount,
+  ReviewRatings,
+} from "../../../shared.types";
+
+const band: LocalAccount = {
+  id: "band-1",
+  name: "The Night Owls",
+  email: "band@example.com",
+  accountType: "band",
+};
+
+const promoter: LocalAccount = {
+  id: "promoter-1",
+  name: "North Star",
+  email: "promoter@example.com",
+  accountType: "promoter",
+};
+
+const venue: LocalAccount = {
+  id: "venue-1",
+  name: "The Lantern Room",
+  email: "venue@example.com",
+  accountType: "venue",
+};
+
+const ratings: ReviewRatings = {
+  reliability: 5,
+  communication: 4,
+  professionalism: 5,
+  paymentReliability: 4,
+  organisation: 5,
+  fairness: 4,
+};
+
+const event: LiveEvent = {
+  id: "event-1",
+  promoterId: promoter.id,
+  title: "North Star Sessions",
+  description: "Independent live music.",
+  startsAt: new Date(
+    Date.now() - 86_400_000,
+  ).toISOString(),
+  location: "Camden, London",
+  venueId: venue.id,
+  ticketPricePence: 1200,
+  capacity: 100,
+  status: "completed",
+  slots: [{
+    id: "slot-1",
+    title: "Opening act",
+    genre: "Soul",
+    startTime: "19:30",
+    durationMinutes: 45,
+    financialTerms: {
+      type: "fixed_fee",
+      amountPence: 5000,
+    },
+    status: "filled",
+  }],
+};
+
+const booking: ConfirmedBooking = {
+  id: "booking-1",
+  applicationId: "application-1",
+  eventId: event.id,
+  eventTitle: event.title,
+  slotId: "slot-1",
+  slotTitle: "Opening act",
+  promoterId: promoter.id,
+  bandId: band.id,
+  bandName: band.name,
+  venueId: venue.id,
+  startsAt: event.startsAt,
+  financialTerms: {
+    type: "fixed_fee",
+    amountPence: 5000,
+  },
+  status: "confirmed",
+  confirmedAt: "2026-01-01T12:00:00.000Z",
+};
+
+const acceptedApplication: GigApplication = {
+  id: booking.applicationId,
+  eventId: event.id,
+  slotId: booking.slotId,
+  bandId: band.id,
+  bandName: band.name,
+  message: "",
+  status: "accepted",
+  createdAt: "2025-12-01T12:00:00.000Z",
+  invitedAt: "2025-12-02T12:00:00.000Z",
+  respondedAt: "2026-01-01T12:00:00.000Z",
+  booking,
+};
+
+function submission(
+  reviewer: LocalAccount,
+  revieweeId: string,
+  reviewRatings: ReviewRatings = ratings,
+  feedback = "A positive and professional experience.",
+) {
+  return {
+    bookingId: booking.id,
+    reviewer,
+    revieweeId,
+    ratings: reviewRatings,
+    feedback,
+  };
+}
+
+describe("createReviewStore", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([event]),
+    );
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([acceptedApplication]),
+    );
+  });
+
+  it.each([
+    [band, promoter.id],
+    [band, venue.id],
+    [promoter, band.id],
+    [promoter, venue.id],
+    [venue, band.id],
+    [venue, promoter.id],
+  ] as const)(
+    "allows %s to review an event participant",
+    (reviewer, revieweeId) => {
+      const store = createReviewStore(localStorage);
+
+      const review = store.submit(
+        submission(reviewer, revieweeId),
+      );
+
+      expect(review).toMatchObject({
+        bookingId: booking.id,
+        eventId: event.id,
+        reviewerId: reviewer.id,
+        revieweeId,
+        ratings,
+        feedback: "A positive and professional experience.",
+      });
+      expect(store.getForProfile(revieweeId))
+        .toEqual([review]);
+    },
+  );
+
+  it("requires a completed past event and a matching booking", () => {
+    const store = createReviewStore(localStorage);
+
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([{ ...event, status: "open" }]),
+    );
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow("Reviews require a completed event.");
+
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([{
+        ...event,
+        startsAt: new Date(
+          Date.now() + 86_400_000,
+        ).toISOString(),
+      }]),
+    );
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow("Reviews require a completed past event.");
+
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([{ ...event, venueId: undefined }]),
+    );
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow("This booking does not match the event.");
+  });
+
+  it("requires a stored confirmed booking", () => {
+    localStorage.removeItem("live-music-applications");
+    const store = createReviewStore(localStorage);
+
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow("A confirmed booking is required to review.");
+  });
+
+  it("requires the event associated with a confirmed booking", () => {
+    localStorage.removeItem("live-music-events");
+    const store = createReviewStore(localStorage);
+
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow(
+      "A confirmed booking event is required to review.",
+    );
+  });
+
+  it("allows band and promoter reviews when no venue was booked", () => {
+    const venueFreeEvent = {
+      ...event,
+      venueId: undefined,
+    };
+    const venueFreeBooking = {
+      ...booking,
+      venueId: undefined,
+    };
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([venueFreeEvent]),
+    );
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        ...acceptedApplication,
+        booking: venueFreeBooking,
+      }]),
+    );
+    const store = createReviewStore(localStorage);
+
+    expect(store.submit(
+      submission(band, promoter.id),
+    ).revieweeId).toBe(promoter.id);
+    expect(store.submit(
+      submission(promoter, band.id),
+    ).revieweeId).toBe(band.id);
+    expect(() => store.submit(
+      submission(venue, band.id),
+    )).toThrow(
+      "Only confirmed event participants can review.",
+    );
+  });
+
+  it("rejects unrelated reviewers and reviewees", () => {
+    const store = createReviewStore(localStorage);
+    const unrelatedBand: LocalAccount = {
+      ...band,
+      id: "unrelated-band",
+    };
+
+    expect(() => store.submit(
+      submission(unrelatedBand, promoter.id),
+    )).toThrow("Only confirmed event participants can review.");
+
+    expect(() => store.submit(
+      submission(band, "unrelated-profile"),
+    )).toThrow("Reviews must be between event participants.");
+  });
+
+  it("prevents duplicate reviews for the same booking and participant", () => {
+    const store = createReviewStore(localStorage);
+    const reviewSubmission = submission(band, promoter.id);
+
+    store.submit(reviewSubmission);
+
+    expect(() => store.submit(reviewSubmission))
+      .toThrow("You have already reviewed this participant.");
+  });
+
+  it("validates category ratings and written feedback", () => {
+    const store = createReviewStore(localStorage);
+
+    expect(() => store.submit(
+      submission(
+        band,
+        promoter.id,
+        { ...ratings, reliability: 6 },
+      ),
+    )).toThrow("Ratings must be whole numbers from 1 to 5.");
+
+    expect(() => store.submit(
+      submission(band, promoter.id, ratings, " "),
+    )).toThrow("Add written feedback.");
+  });
+
+  it("calculates reputation from submitted ratings", () => {
+    const store = createReviewStore(localStorage);
+
+    store.submit(submission(
+      band,
+      promoter.id,
+      {
+        reliability: 5,
+        communication: 5,
+        professionalism: 5,
+        paymentReliability: 5,
+        organisation: 5,
+        fairness: 5,
+      },
+      "Great organiser.",
+    ));
+    store.submit(submission(
+      venue,
+      promoter.id,
+      {
+        reliability: 3,
+        communication: 3,
+        professionalism: 3,
+        paymentReliability: 3,
+        organisation: 3,
+        fairness: 3,
+      },
+      "Could communicate sooner.",
+    ));
+
+    expect(store.getReputationFor(promoter.id))
+      .toEqual({ average: 4, reviewCount: 2 });
+    expect(store.getReputationFor(band.id))
+      .toEqual({ average: 0, reviewCount: 0 });
+  });
+
+  it("rejects malformed stored reviews", () => {
+    localStorage.setItem("live-music-reviews", "{bad");
+    const store = createReviewStore(localStorage);
+
+    expect(() => store.getAll())
+      .toThrow("Stored reviews are invalid.");
+
+    localStorage.setItem(
+      "live-music-reviews",
+      JSON.stringify([{}]),
+    );
+    expect(() => store.getAll())
+      .toThrow("Stored reviews are invalid.");
+  });
+});

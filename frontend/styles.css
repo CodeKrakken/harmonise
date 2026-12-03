@@ -148,7 +148,9 @@ h2 {
 .auth-form select,
 .event-form input,
 .event-form select,
-.event-form textarea {
+.event-form textarea,
+.review-form select,
+.review-form textarea {
   width: 100%;
   min-height: 2.8rem;
   padding: 0.6rem 0.75rem;
@@ -165,6 +167,7 @@ h2 {
 
 .auth-form button,
 .event-form button,
+.review-form button,
 .events-page > button {
   min-height: 2.9rem;
   margin-top: 0.75rem;
@@ -182,6 +185,28 @@ h2 {
   gap: 0.7rem;
   max-width: 42rem;
   margin: 1.5rem 0 3rem;
+}
+
+.review-form {
+  display: grid;
+  gap: 0.7rem;
+  max-width: 42rem;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid #514138;
+  border-radius: 0.75rem;
+  background: #231d19;
+}
+
+.review-form label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+.review-form textarea {
+  min-height: 6rem;
+  resize: vertical;
 }
 
 .event-form label {

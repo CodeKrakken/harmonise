@@ -134,10 +134,33 @@ export type ConfirmedBooking = {
   promoterId: string;
   bandId: string;
   bandName: string;
+  venueId?: string;
   startsAt: string;
   financialTerms: FinancialTerms;
   status: "confirmed";
   confirmedAt: string;
+};
+
+export type ReviewRatings = {
+  reliability: number;
+  communication: number;
+  professionalism: number;
+  paymentReliability: number;
+  organisation: number;
+  fairness: number;
+};
+
+export type Review = {
+  id: string;
+  bookingId: string;
+  eventId: string;
+  eventTitle: string;
+  reviewerId: string;
+  reviewerName: string;
+  revieweeId: string;
+  ratings: ReviewRatings;
+  feedback: string;
+  createdAt: string;
 };
 
 export type GigApplication = {

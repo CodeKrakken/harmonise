@@ -5,6 +5,7 @@ import { ProfileView } from "./ProfileView";
 import type {
   BandProfile,
   PromoterProfile,
+  Review,
   VenueProfile,
 } from "../../../shared.types";
 
@@ -59,6 +60,26 @@ const venue: VenueProfile = {
   facilities: ["PA", "Drum kit"],
 };
 
+const review: Review = {
+  id: "review-1",
+  bookingId: "booking-1",
+  eventId: "event-1",
+  eventTitle: "North Star Sessions",
+  reviewerId: "promoter-1",
+  reviewerName: "North Star",
+  revieweeId: band.id,
+  ratings: {
+    reliability: 5,
+    communication: 4,
+    professionalism: 5,
+    paymentReliability: 5,
+    organisation: 4,
+    fairness: 5,
+  },
+  feedback: "A great band to work with.",
+  createdAt: "2026-04-15T12:00:00.000Z",
+};
+
 describe("ProfileView", () => {
   it("shows band-specific links and tech details", () => {
     render(<ProfileView profile={band} />);
@@ -102,6 +123,31 @@ describe("ProfileView", () => {
     expect(
       screen.getByText("Not yet reviewed"),
     ).toBeInTheDocument();
+  });
+
+  it("shows individual ratings and written feedback", () => {
+    render(
+      <ProfileView
+        profile={band}
+        reviews={[review]}
+      />,
+    );
+
+    const reviews = screen.getByRole("region", {
+      name: "Reviews",
+    });
+    expect(reviews).toHaveTextContent("North Star Sessions");
+    expect(reviews).toHaveTextContent("North Star");
+    expect(
+      screen.getByText("Reliability"),
+    ).toBeInTheDocument();
+    expect(reviews).toHaveTextContent("5 out of 5");
+    expect(reviews).toHaveTextContent(
+      "4 out of 5",
+    );
+    expect(reviews).toHaveTextContent(
+      "A great band to work with.",
+    );
   });
 
   it("shows venue capacity, address and facilities", () => {

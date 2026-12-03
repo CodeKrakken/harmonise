@@ -49,17 +49,24 @@ async function createEvent(
     fixedFee?: string;
     revenuePercentage?: string;
     guaranteedMinimum?: string;
+    startsAt?: string;
+    venueName?: string;
   },
 ): Promise<void> {
   await page.getByRole("link", { name: "Events" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill(options.title);
   await page.getByLabel("Description").fill("A live music night.");
-  await page.getByLabel("Date and time").fill("2027-04-14T19:00");
+  await page.getByLabel("Date and time")
+    .fill(options.startsAt ?? "2027-04-14T19:00");
   await page.getByLabel("Location", { exact: true }).fill("Camden, London");
   await page.getByLabel("Ticket price (£)").fill("12");
   await page.getByLabel("Capacity").fill("100");
-  await page.getByLabel("Venue").selectOption("");
+  await page.getByLabel("Venue").selectOption(
+    options.venueName
+      ? { label: options.venueName }
+      : "",
+  );
   await page.getByLabel("Slot title").fill("Opening act");
   await page.getByLabel("Genre", { exact: true }).fill("Soul");
   await page.getByLabel("Slot start time").fill("19:30");
@@ -81,6 +88,46 @@ async function createEvent(
 
   await page.getByRole("button", { name: "Publish event" }).click();
   await expect(page.getByRole("status")).toHaveText("Event published.");
+}
+
+function pastDateTimeInput(): string {
+  const yesterday = new Date(Date.now() - 86_400_000);
+  const localDate = new Date(
+    yesterday.getTime() -
+      yesterday.getTimezoneOffset() * 60_000,
+  );
+
+  return localDate.toISOString().slice(0, 16);
+}
+
+async function submitReview(
+  page: Page,
+  revieweeName: string,
+  rating: string,
+): Promise<void> {
+  const form = page.getByRole("form", {
+    name: `Review ${revieweeName}`,
+  });
+
+  for (const category of [
+    "Reliability",
+    "Communication",
+    "Professionalism",
+    "Payment reliability",
+    "Organisation",
+    "Fairness",
+  ]) {
+    await form.getByLabel(category, { exact: true })
+      .selectOption(rating);
+  }
+
+  await form.getByLabel("Written feedback")
+    .fill("A positive and professional experience.");
+  await form.getByRole("button", {
+    name: `Submit review for ${revieweeName}`,
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText(`Review submitted for ${revieweeName}.`);
 }
 
 test("people can browse role-specific profiles", async ({
@@ -652,6 +699,102 @@ test("bands can filter gigs and apply for a slot", async ({
   }).click();
   await expect(secondBandApplication)
     .toContainText("Declined");
+});
+
+test("event participants review one another after completion", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await registerAccount(page, {
+    name: "Review Venue",
+    email: "review-venue@example.com",
+    accountType: "venue",
+  });
+  await signIn(page, "review-venue@example.com");
+  await signOut(page);
+
+  await registerAccount(page, {
+    name: "Review Band",
+    email: "review-band@example.com",
+    accountType: "band",
+  });
+  await signIn(page, "review-band@example.com");
+  await signOut(page);
+
+  await registerAccount(page, {
+    name: "Review Promoter",
+    email: "review-promoter@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "review-promoter@example.com");
+
+  await createEvent(page, {
+    title: "Completed Review Night",
+    arrangement: "fixed_fee",
+    startsAt: pastDateTimeInput(),
+    venueName: "Review Venue",
+    fixedFee: "50",
+  });
+
+  await signOut(page);
+  await signIn(page, "review-band@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Apply for Opening act",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Application sent for Opening act.");
+
+  await signOut(page);
+  await signIn(page, "review-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Invite Review Band for Opening act",
+  }).click();
+
+  await signOut(page);
+  await signIn(page, "review-band@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Accept invitation for Opening act",
+  }).click();
+
+  await expect(page.getByRole("form", {
+    name: "Review Review Promoter",
+  })).toHaveCount(0);
+
+  await signOut(page);
+  await signIn(page, "review-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Mark Completed Review Night complete",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Event marked as completed.");
+
+  await submitReview(page, "Review Band", "5");
+  await submitReview(page, "Review Venue", "5");
+
+  await signOut(page);
+  await signIn(page, "review-band@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await submitReview(page, "Review Promoter", "5");
+  await submitReview(page, "Review Venue", "4");
+
+  await signOut(page);
+  await signIn(page, "review-venue@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await submitReview(page, "Review Promoter", "3");
+  await submitReview(page, "Review Band", "3");
+
+  await page.getByRole("link", { name: "Harmonise" }).click();
+  await page.getByRole("link", { name: "Review Band" }).click();
+  await expect(page.getByText("4.0 from 2 reviews"))
+    .toBeVisible();
+  await expect(page.getByRole("region", {
+    name: "Reviews",
+  })).toContainText("A positive and professional experience.");
 });
 
 test("promoters can publish the remaining financial arrangements", async ({

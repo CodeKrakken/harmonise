@@ -35,14 +35,22 @@ can discover available gigs by location, genre and date,
 then submit one application per slot. Applications are
 stored locally and remain pending. Promoters can review
 applications to their own events. Anyone can browse;
-publishing and reviewing require a signed-in promoter
-account, and applying requires a signed-in band account.
-Venue choices still use sample venue profiles.
+publishing events and reviewing applications require a
+signed-in promoter account, and applying requires a
+signed-in band account.
+Events can use sample or registered venue profiles.
 
 Promoters can send one active invitation per performance
 slot. Bands can accept or decline invitations; acceptance
 creates a confirmed booking, while promoters can decline
 other applications individually or in bulk.
 
-Ticket sales, post-event reviews and promoter dashboards
-are future milestones.
+Promoters can mark past events complete. After a confirmed
+booking is completed, participating bands, promoters and
+the selected venue can review one another. Reviews include
+six category ratings and written feedback; reputation
+scores are calculated from submitted reviews and displayed
+on public profiles.
+
+Ticket sales and role-specific dashboards are future
+milestones.
