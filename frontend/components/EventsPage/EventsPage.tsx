@@ -4,6 +4,7 @@ import { createApplicationStore } from "../../../backend/components/applicationS
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
 import { createProfileStore } from "../../../backend/components/profileStore/profileStore";
 import { createReviewStore } from "../../../backend/components/reviewStore/reviewStore";
+import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import { filterAvailableEvents } from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
 import type {
@@ -14,6 +15,7 @@ import type {
   LocalAccount,
   LiveEvent,
   ReviewRatings,
+  VenueAvailability,
 } from "../../../shared.types";
 import { EventForm } from "../EventForm/EventForm";
 
@@ -27,6 +29,9 @@ const profileStore = createProfileStore(
   window.localStorage,
 );
 const reviewStore = createReviewStore(
+  window.localStorage,
+);
+const venueBookingStore = createVenueBookingStore(
   window.localStorage,
 );
 
@@ -98,6 +103,13 @@ function EventsPage({
   const [reviews, setReviews] = useState(
     () => reviewStore.getAll(),
   );
+  const [venueRequests, setVenueRequests] = useState(
+    () => venueBookingStore.getAll(),
+  );
+  const [savedAvailability, setSavedAvailability] =
+    useState<VenueAvailability>();
+  const [newAvailabilityDate, setNewAvailabilityDate] =
+    useState("");
   const [selectedApplicationIds, setSelectedApplicationIds] =
     useState<string[]>([]);
   const bookedSlots = new Set(
@@ -129,6 +141,15 @@ function EventsPage({
       .map((profile) => [profile.id, profile]),
   );
   const venues = [...venuesById.values()];
+  const registeredVenues = profileStore.getAll().filter(
+    (profile) => profile.accountType === "venue",
+  );
+  const venueAvailability =
+    currentAccount?.accountType === "venue"
+      ? savedAvailability?.venueId === currentAccount.id
+        ? savedAvailability
+        : venueBookingStore.getAvailability(currentAccount.id)
+      : undefined;
   const promoterEvents =
     currentAccount?.accountType === "promoter"
       ? eventsWithBookings.filter(
@@ -142,6 +163,13 @@ function EventsPage({
           promoterEvents.map((event) => event.id),
         )
       : [];
+  const venueRequestsForAccount =
+    currentAccount?.accountType === "venue"
+      ? venueRequests.filter(
+          (request) =>
+            request.venueId === currentAccount.id,
+        )
+      : [];
   const bandInvitations =
     currentAccount?.accountType === "band"
       ? applications.filter(
@@ -151,8 +179,23 @@ function EventsPage({
         )
       : [];
   const confirmedBookings = applications.flatMap(
-    (application) =>
-      application.booking ? [application.booking] : [],
+    (application) => {
+      if (!application.booking) {
+        return [];
+      }
+
+      const booking = { ...application.booking };
+      delete booking.venueId;
+      const venueBooking = venueBookingStore
+        .getConfirmedForEvent(booking.eventId);
+
+      return [{
+        ...booking,
+        ...(venueBooking
+          ? { venueId: venueBooking.venueId }
+          : {}),
+      }];
+    },
   );
   const visibleBookings = confirmedBookings.filter(
     (booking) =>
@@ -243,6 +286,106 @@ function EventsPage({
         error instanceof Error
           ? error.message
           : "Event could not be published.",
+      );
+    }
+  }
+
+  function updateVenueAvailability(
+    venue: LocalAccount,
+    calendarEnabled: boolean,
+    availableDates: string[],
+  ) {
+    try {
+      const updated = venueBookingStore.saveAvailability(
+        venue,
+        calendarEnabled,
+        availableDates,
+      );
+      setSavedAvailability(updated);
+      setVenueRequests(venueBookingStore.getAll());
+      setNotice("Venue availability updated.");
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Venue availability could not be updated.",
+      );
+    }
+  }
+
+  function addVenueAvailabilityDate(
+    event: React.FormEvent<HTMLFormElement>,
+    venue: LocalAccount,
+    availability: VenueAvailability,
+  ) {
+    event.preventDefault();
+    updateVenueAvailability(
+      venue,
+      availability.calendarEnabled,
+      [...availability.availableDates, newAvailabilityDate],
+    );
+    setNewAvailabilityDate("");
+  }
+
+  function removeVenueAvailabilityDate(
+    venue: LocalAccount,
+    date: string,
+    availability: VenueAvailability,
+  ) {
+    updateVenueAvailability(
+      venue,
+      availability.calendarEnabled,
+      availability.availableDates.filter(
+        (availableDate) => availableDate !== date,
+      ),
+    );
+  }
+
+  function requestVenue(
+    promoter: LocalAccount,
+    event: LiveEvent,
+    venueId: string,
+  ) {
+    try {
+      const request = venueBookingStore.request({
+        eventId: event.id,
+        promoter,
+        venueId,
+      });
+      setVenueRequests(venueBookingStore.getAll());
+      setNotice(`Venue request sent for ${request.eventTitle}.`);
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Venue request could not be sent.",
+      );
+    }
+  }
+
+  function respondToVenueRequest(
+    venue: LocalAccount,
+    requestId: string,
+    decision: "accept" | "reject",
+  ) {
+    try {
+      venueBookingStore.respond({
+        requestId,
+        venue,
+        decision,
+      });
+      setVenueRequests(venueBookingStore.getAll());
+      setEvents(eventStore.getAll());
+      setNotice(
+        decision === "accept"
+          ? "Venue booking confirmed."
+          : "Venue request rejected.",
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Venue request could not be updated.",
       );
     }
   }
@@ -454,7 +597,6 @@ function EventsPage({
           <h2>Publish an event</h2>
           <EventForm
             promoter={currentAccount}
-            venues={venues}
             onSubmit={(details) =>
               publishEvent(currentAccount.id, details)
             }
@@ -496,6 +638,283 @@ function EventsPage({
                   )}
                 </li>
               ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {currentAccount?.accountType === "promoter" && (
+        <section aria-label="Venue bookings for your events">
+          <h2>Venue bookings</h2>
+          {promoterEvents.length === 0 ? (
+            <p>No events to book venues for.</p>
+          ) : (
+            <ul>
+              {promoterEvents.map((event) => {
+                const eventRequests = venueRequests.filter(
+                  (request) => request.eventId === event.id,
+                );
+                const activeRequest = eventRequests.find(
+                  (request) =>
+                    request.status === "pending" ||
+                    request.status === "accepted",
+                );
+                const latestRequest =
+                  eventRequests[eventRequests.length - 1];
+                const confirmedRequest =
+                  venueBookingStore.getConfirmedForEvent(
+                    event.id,
+                  );
+                const requestableVenues =
+                  registeredVenues.filter(
+                    (profile) =>
+                      venueBookingStore.isAvailableOn(
+                        event,
+                        profile.id,
+                      ),
+                  );
+
+                return (
+                  <li key={event.id}>
+                    <strong>{event.title}</strong>
+                    {activeRequest?.status === "pending" && (
+                      <p>
+                        Venue request pending with{" "}
+                        {registeredVenues.find(
+                          (profile) =>
+                            profile.id === activeRequest.venueId,
+                        )?.name ?? activeRequest.venueId}.
+                      </p>
+                    )}
+                    {confirmedRequest && (
+                      <p>
+                        Venue booking confirmed with{" "}
+                        {registeredVenues.find(
+                          (profile) =>
+                            profile.id === confirmedRequest.venueId,
+                        )?.name ?? confirmedRequest.venueId}.
+                      </p>
+                    )}
+                    {!activeRequest &&
+                      latestRequest?.status === "rejected" && (
+                      <p>Previous venue request rejected.</p>
+                    )}
+                    {!activeRequest &&
+                      !event.venueId &&
+                      event.status === "open" && (
+                      registeredVenues.length === 0 ? (
+                        <p>No registered venues available.</p>
+                      ) : (
+                        <form
+                          onSubmit={(submitEvent) => {
+                            submitEvent.preventDefault();
+                            const formData = new FormData(
+                              submitEvent.currentTarget,
+                            );
+                            requestVenue(
+                              currentAccount,
+                              event,
+                              String(formData.get("venueId")),
+                            );
+                          }}
+                        >
+                          <label
+                            htmlFor={`venue-request-${event.id}`}
+                          >
+                            Venue for {event.title}
+                          </label>
+                          <select
+                            id={`venue-request-${event.id}`}
+                            name="venueId"
+                            required
+                            defaultValue=""
+                          >
+                            <option value="">
+                              Choose a venue
+                            </option>
+                            {requestableVenues.map((venue) => (
+                              <option
+                                key={venue.id}
+                                value={venue.id}
+                              >
+                                {venue.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit">
+                            Request venue for {event.title}
+                          </button>
+                        </form>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {currentAccount?.accountType === "venue" &&
+        venueAvailability && (
+        <section aria-label="Venue availability">
+          <h2>Venue availability</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={venueAvailability.calendarEnabled}
+              onChange={(change) =>
+                updateVenueAvailability(
+                  currentAccount,
+                  change.target.checked,
+                  venueAvailability.availableDates,
+                )
+              }
+            />
+            Use an availability calendar
+          </label>
+          {venueAvailability.calendarEnabled ? (
+            <form
+              onSubmit={(submitEvent) =>
+                addVenueAvailabilityDate(
+                  submitEvent,
+                  currentAccount,
+                  venueAvailability,
+                )
+              }
+            >
+              <label htmlFor="venue-available-date">
+                Available date
+              </label>
+              <input
+                id="venue-available-date"
+                type="date"
+                required
+                value={newAvailabilityDate}
+                onChange={(change) =>
+                  setNewAvailabilityDate(change.target.value)
+                }
+              />
+              <button type="submit">
+                Add available date
+              </button>
+              {venueAvailability.availableDates.length > 0 && (
+                <ul>
+                  {venueAvailability.availableDates.map(
+                    (date) => (
+                      <li key={date}>
+                        <time dateTime={date}>{date}</time>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${date} from availability`}
+                          onClick={() =>
+                            removeVenueAvailabilityDate(
+                              currentAccount,
+                              date,
+                              venueAvailability,
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </form>
+          ) : (
+            <p>
+              Promoters may request any event date.
+            </p>
+          )}
+        </section>
+      )}
+
+      {currentAccount?.accountType === "venue" && (
+        <section aria-label="Venue booking requests">
+          <h2>Venue booking requests</h2>
+          {venueRequestsForAccount.length === 0 ? (
+            <p>No venue booking requests yet.</p>
+          ) : (
+            <ul>
+              {venueRequestsForAccount.map((request) => {
+                const event = events.find(
+                  (item) => item.id === request.eventId,
+                );
+
+                return (
+                  <li key={request.id}>
+                    <strong>{request.eventTitle}</strong>
+                    <p>
+                      Requested by {request.promoterName}
+                      {event
+                        ? ` · ${new Date(event.startsAt)
+                            .toLocaleString("en-GB")}`
+                        : ""}
+                    </p>
+                    {event && (
+                      <>
+                        <p>{event.description}</p>
+                        <p>
+                          {event.location} · {event.capacity}{" "}
+                          capacity · £
+                          {(event.ticketPricePence / 100)
+                            .toFixed(2)} tickets
+                        </p>
+                        <ul>
+                          {event.slots.map((slot) => (
+                            <li key={slot.id}>
+                              {slot.title} · {slot.genre} ·{" "}
+                              {slot.startTime} ·{" "}
+                              {formatFinancialTerms(
+                                slot.financialTerms,
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    <p>
+                      {request.status === "pending"
+                        ? "Pending"
+                        : request.status === "accepted"
+                          ? "Accepted"
+                          : "Rejected"}
+                    </p>
+                    {request.status === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            respondToVenueRequest(
+                              currentAccount,
+                              request.id,
+                              "accept",
+                            )
+                          }
+                        >
+                          Accept venue request for{" "}
+                          {request.eventTitle}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            respondToVenueRequest(
+                              currentAccount,
+                              request.id,
+                              "reject",
+                            )
+                          }
+                        >
+                          Reject venue request for{" "}
+                          {request.eventTitle}
+                        </button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

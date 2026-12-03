@@ -4,12 +4,10 @@ import type {
   FinancialTerms,
   LiveEvent,
   LocalAccount,
-  Profile,
 } from "../../../shared.types";
 
 type EventFormProps = {
   promoter: LocalAccount;
-  venues: Profile[];
   onSubmit: (
     event: Omit<
       LiveEvent,
@@ -33,7 +31,6 @@ function toPence(value: string): number {
 
 function EventForm({
   promoter,
-  venues,
   onSubmit,
 }: EventFormProps) {
   const [arrangement, setArrangement] =
@@ -45,7 +42,6 @@ function EventForm({
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
-    const venueId = readField(formData, "venueId");
     const startDate = new Date(
       readField(formData, "startsAt"),
     );
@@ -93,7 +89,6 @@ function EventForm({
       description: readField(formData, "description").trim(),
       startsAt: startDate.toISOString(),
       location: readField(formData, "location").trim(),
-      ...(venueId ? { venueId } : {}),
       ticketPricePence: toPence(
         readField(formData, "ticketPrice"),
       ),
@@ -150,24 +145,6 @@ function EventForm({
 
       <label htmlFor="event-location">Location</label>
       <input id="event-location" name="location" required />
-
-      <label htmlFor="event-venue">Venue</label>
-      <select
-        id="event-venue"
-        name="venueId"
-        defaultValue=""
-      >
-        <option value="">No venue booked</option>
-        {venues
-          .filter(
-            (profile) => profile.accountType === "venue",
-          )
-          .map((venue) => (
-            <option key={venue.id} value={venue.id}>
-              {venue.name}
-            </option>
-          ))}
-      </select>
 
       <label htmlFor="event-ticket-price">
         Ticket price (£)

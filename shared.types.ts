@@ -118,6 +118,24 @@ export type LiveEvent = {
   slots: PerformanceSlot[];
 };
 
+export type VenueAvailability = {
+  venueId: string;
+  calendarEnabled: boolean;
+  availableDates: string[];
+};
+
+export type VenueBookingRequest = {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  venueId: string;
+  promoterId: string;
+  promoterName: string;
+  status: "pending" | "accepted" | "rejected";
+  requestedAt: string;
+  respondedAt?: string;
+};
+
 export type EventFilters = {
   location?: string;
   genre?: string;

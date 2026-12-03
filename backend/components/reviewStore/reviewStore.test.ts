@@ -6,6 +6,8 @@ import {
 } from "vitest";
 
 import { createReviewStore } from "./reviewStore";
+import { createEventStore } from "../eventStore/eventStore";
+import { createVenueBookingStore } from "../venueBookingStore/venueBookingStore";
 import type {
   ConfirmedBooking,
   GigApplication,
@@ -123,10 +125,27 @@ function submission(
 describe("createReviewStore", () => {
   beforeEach(() => {
     localStorage.clear();
+    const eventStore = createEventStore(localStorage);
     localStorage.setItem(
       "live-music-events",
-      JSON.stringify([event]),
+      JSON.stringify([{
+        ...event,
+        venueId: undefined,
+        status: "open",
+      }]),
     );
+    const venueStore = createVenueBookingStore(localStorage);
+    const venueRequest = venueStore.request({
+      eventId: event.id,
+      promoter,
+      venueId: venue.id,
+    });
+    venueStore.respond({
+      requestId: venueRequest.id,
+      venue,
+      decision: "accept",
+    });
+    eventStore.save(event);
     localStorage.setItem(
       "live-music-applications",
       JSON.stringify([acceptedApplication]),
@@ -195,6 +214,24 @@ describe("createReviewStore", () => {
     )).toThrow("This booking does not match the event.");
   });
 
+  it("rejects a confirmed booking whose event details have changed", () => {
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        ...acceptedApplication,
+        booking: {
+          ...booking,
+          eventTitle: "A different event",
+        },
+      }]),
+    );
+    const store = createReviewStore(localStorage);
+
+    expect(() => store.submit(
+      submission(band, promoter.id),
+    )).toThrow("This booking does not match the event.");
+  });
+
   it("requires a stored confirmed booking", () => {
     localStorage.removeItem("live-music-applications");
     const store = createReviewStore(localStorage);
@@ -216,6 +253,7 @@ describe("createReviewStore", () => {
   });
 
   it("allows band and promoter reviews when no venue was booked", () => {
+    localStorage.removeItem("live-music-venue-bookings");
     const venueFreeEvent = {
       ...event,
       venueId: undefined,
@@ -248,6 +286,39 @@ describe("createReviewStore", () => {
     )).toThrow(
       "Only confirmed event participants can review.",
     );
+  });
+
+  it("does not treat a directly assigned venue as a confirmed participant", () => {
+    localStorage.removeItem("live-music-venue-bookings");
+    const store = createReviewStore(localStorage);
+
+    expect(store.submit(
+      submission(band, promoter.id),
+    ).revieweeId).toBe(promoter.id);
+    expect(() => store.submit(
+      submission(band, venue.id),
+    )).toThrow(
+      "Reviews must be between event participants.",
+    );
+  });
+
+  it("recognizes a venue booked after the band booking was confirmed", () => {
+    const bookingBeforeVenueConfirmation = {
+      ...booking,
+      venueId: undefined,
+    };
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        ...acceptedApplication,
+        booking: bookingBeforeVenueConfirmation,
+      }]),
+    );
+    const store = createReviewStore(localStorage);
+
+    expect(store.submit(
+      submission(venue, band.id),
+    ).revieweeId).toBe(band.id);
   });
 
   it("rejects unrelated reviewers and reviewees", () => {

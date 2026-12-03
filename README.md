@@ -26,9 +26,9 @@ Profile, account and event storage are isolated behind
 local-storage adapters for a future Neon Postgres and
 Hasura backend.
 
-Event models and persistence support optional venues,
-available performance slots, capacity and ticket price,
-and explicit financial arrangements: fixed fee,
+Event models and persistence support optional venue
+bookings, available performance slots, capacity and
+ticket price, and explicit financial arrangements: fixed fee,
 percentage, door split, guarantee plus percentage, or
 no guarantee. Promoters can publish events, and bands
 can discover available gigs by location, genre and date,
@@ -38,7 +38,12 @@ applications to their own events. Anyone can browse;
 publishing events and reviewing applications require a
 signed-in promoter account, and applying requires a
 signed-in band account.
-Events can use sample or registered venue profiles.
+Promoters can request a registered venue after publishing
+an event. Venues can accept requests on any date or enable
+an availability calendar and list the dates they will
+consider. Venue owners can review, accept or reject requests;
+an event is assigned to a venue only after acceptance.
+Sample venue profiles are display-only.
 
 Promoters can send one active invitation per performance
 slot. Bands can accept or decline invitations; acceptance
@@ -46,11 +51,11 @@ creates a confirmed booking, while promoters can decline
 other applications individually or in bulk.
 
 Promoters can mark past events complete. After a confirmed
-booking is completed, participating bands, promoters and
-the selected venue can review one another. Reviews include
-six category ratings and written feedback; reputation
-scores are calculated from submitted reviews and displayed
-on public profiles.
+band booking and, where applicable, an accepted venue
+booking, participating bands, promoters and venues can
+review one another. Reviews include six category ratings
+and written feedback; reputation scores are calculated
+from submitted reviews and displayed on public profiles.
 
 Ticket sales and role-specific dashboards are future
 milestones.

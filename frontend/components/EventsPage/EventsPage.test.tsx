@@ -14,6 +14,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { createBasicProfile, createProfileStore } from "../../../backend/components/profileStore/profileStore";
+import { createEventStore } from "../../../backend/components/eventStore/eventStore";
+import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import { EventsPage } from "./EventsPage";
 import type {
   FinancialTerms,
@@ -155,6 +158,30 @@ function acceptedApplicationFor(
   };
 }
 
+function confirmVenueBookingFor(event: LiveEvent): void {
+  const eventStore = createEventStore(localStorage);
+  eventStore.save({
+    ...event,
+    venueId: undefined,
+    status: "open",
+  });
+  const venueStore = createVenueBookingStore(localStorage);
+  const request = venueStore.request({
+    eventId: event.id,
+    promoter: promoterAccount,
+    venueId: venueAccount.id,
+  });
+  venueStore.respond({
+    requestId: request.id,
+    venue: venueAccount,
+    decision: "accept",
+  });
+  eventStore.save({
+    ...event,
+    venueId: venueAccount.id,
+  });
+}
+
 function fillNewEventForm(): void {
   fireEvent.change(
     screen.getByLabelText("Event title"),
@@ -243,6 +270,387 @@ describe("EventsPage", () => {
         name: "Create event",
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets a venue publish a calendar of available dates", async () => {
+    const user = userEvent.setup();
+
+    render(<EventsPage currentAccount={venueAccount} />);
+
+    await user.click(
+      screen.getByLabelText("Use an availability calendar"),
+    );
+    await user.type(
+      screen.getByLabelText("Available date"),
+      "2027-02-14",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Add available date",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent("Venue availability updated.");
+    expect(
+      createVenueBookingStore(localStorage)
+        .getAvailability(venueAccount.id),
+    ).toEqual({
+      venueId: venueAccount.id,
+      calendarEnabled: true,
+      availableDates: ["2027-02-14"],
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove 2027-02-14 from availability",
+      }),
+    );
+    expect(
+      createVenueBookingStore(localStorage)
+        .getAvailability(venueAccount.id).availableDates,
+    ).toEqual([]);
+  });
+
+  it("lets promoters request a venue and venues accept the request", async () => {
+    const user = userEvent.setup();
+    const eventWithoutVenue = {
+      ...promoterEvent,
+      venueId: undefined,
+    };
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+      createBasicProfile(venueAccount),
+    );
+
+    const promoterPage = render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+    await user.selectOptions(
+      screen.getByLabelText(
+        "Venue for North Star Sessions",
+      ),
+      venueAccount.id,
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Request venue for North Star Sessions",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent(
+        "Venue request sent for North Star Sessions.",
+      );
+    promoterPage.unmount();
+
+    const venuePage = render(
+      <EventsPage currentAccount={venueAccount} />,
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Accept venue request for North Star Sessions",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent("Venue booking confirmed.");
+    expect(
+      JSON.parse(
+        localStorage.getItem("live-music-events") ?? "[]",
+      )[0],
+    ).toHaveProperty("venueId", venueAccount.id);
+
+    venuePage.unmount();
+    render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+    expect(
+      screen.getByRole("region", {
+        name: "Venue bookings for your events",
+      }),
+    ).toHaveTextContent(
+      "Venue booking confirmed with The Lantern Room.",
+    );
+  });
+
+  it("does not offer a calendar venue on an unavailable event date", () => {
+    const eventWithoutVenue = {
+      ...promoterEvent,
+      venueId: undefined,
+    };
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+      createBasicProfile(venueAccount),
+    );
+    createVenueBookingStore(localStorage).saveAvailability(
+      venueAccount,
+      true,
+      ["2027-03-14"],
+    );
+
+    render(<EventsPage currentAccount={promoterAccount} />);
+
+    expect(
+      screen.getByLabelText("Venue for North Star Sessions")
+        .querySelector(`option[value="${venueAccount.id}"]`),
+    ).toBeNull();
+  });
+
+  it("shows a pending venue request if its profile is unavailable", () => {
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    createVenueBookingStore(localStorage).request({
+    eventId: eventWithoutVenue.id,
+    promoter: promoterAccount,
+    venueId: "missing-venue-profile",
+    });
+
+    render(<EventsPage currentAccount={promoterAccount} />);
+
+    expect(
+    screen.getByRole("region", {
+      name: "Venue bookings for your events",
+    }),
+    ).toHaveTextContent(
+    "Venue request pending with missing-venue-profile.",
+    );
+  });
+
+  it("reports when an event closes before a venue request is sent", async () => {
+    const user = userEvent.setup();
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+    createBasicProfile(venueAccount),
+    );
+    render(<EventsPage currentAccount={promoterAccount} />);
+
+    createEventStore(localStorage).save({
+    ...eventWithoutVenue,
+    status: "completed",
+    });
+    await user.selectOptions(
+    screen.getByLabelText(
+      "Venue for North Star Sessions",
+    ),
+    venueAccount.id,
+    );
+    await user.click(
+    screen.getByRole("button", {
+      name: "Request venue for North Star Sessions",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent(
+      "Only open events can request a venue.",
+    );
+  });
+
+  it("reports missing events in a venue request inbox", async () => {
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    const request = createVenueBookingStore(localStorage)
+    .request({
+      eventId: eventWithoutVenue.id,
+      promoter: promoterAccount,
+      venueId: venueAccount.id,
+    });
+    localStorage.setItem("live-music-events", "[]");
+
+    const user = userEvent.setup();
+    render(<EventsPage currentAccount={venueAccount} />);
+    const inbox = screen.getByRole("region", {
+    name: "Venue booking requests",
+    });
+    expect(inbox).toHaveTextContent(
+    "Requested by North Star",
+    );
+    expect(inbox).not.toHaveTextContent("19:00");
+
+    await user.click(
+    screen.getByRole("button", {
+      name: `Accept venue request for ${request.eventTitle}`,
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Event not found.");
+  });
+
+  it("lets a venue reject a request so a promoter can try again", async () => {
+    const user = userEvent.setup();
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+    createBasicProfile(venueAccount),
+    );
+
+    const promoterPage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    await user.selectOptions(
+    screen.getByLabelText(
+      "Venue for North Star Sessions",
+    ),
+    venueAccount.id,
+    );
+    await user.click(
+    screen.getByRole("button", {
+      name: "Request venue for North Star Sessions",
+    }),
+    );
+    promoterPage.unmount();
+
+    render(<EventsPage currentAccount={venueAccount} />);
+    await user.click(
+    screen.getByRole("button", {
+      name: "Reject venue request for North Star Sessions",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Venue request rejected.");
+
+    const promoterRetryPage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    const requestSection = screen.getByRole("region", {
+    name: "Venue bookings for your events",
+    });
+    expect(requestSection)
+    .toHaveTextContent("Previous venue request rejected.");
+    expect(
+    within(requestSection).getByLabelText(
+      "Venue for North Star Sessions",
+    ),
+    ).toBeInTheDocument();
+    promoterRetryPage.unmount();
+  });
+
+  it("reports errors while saving venue availability", async () => {
+    const user = userEvent.setup();
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    setItem.mockImplementationOnce(() => {
+    throw new Error("Storage is unavailable.");
+    });
+
+    render(<EventsPage currentAccount={venueAccount} />);
+    const calendarToggle = screen.getByLabelText(
+    "Use an availability calendar",
+    );
+    await user.click(calendarToggle);
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+
+    setItem.mockImplementationOnce(() => {
+    throw "storage failure";
+    });
+    await user.click(calendarToggle);
+    expect(screen.getByRole("status"))
+    .toHaveTextContent(
+      "Venue availability could not be updated.",
+    );
+  });
+
+  it("reports unknown failures when sending venue requests", async () => {
+    const user = userEvent.setup();
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+    createBasicProfile(venueAccount),
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw "storage failure";
+    });
+
+    render(<EventsPage currentAccount={promoterAccount} />);
+    await user.selectOptions(
+    screen.getByLabelText(
+      "Venue for North Star Sessions",
+    ),
+    venueAccount.id,
+    );
+    await user.click(
+    screen.getByRole("button", {
+      name: "Request venue for North Star Sessions",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Venue request could not be sent.");
+  });
+
+  it("reports unknown failures when responding to venue requests", async () => {
+    const eventWithoutVenue = {
+    ...promoterEvent,
+    venueId: undefined,
+    };
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([eventWithoutVenue]),
+    );
+    createProfileStore(localStorage).save(
+    createBasicProfile(venueAccount),
+    );
+    createVenueBookingStore(localStorage).request({
+    eventId: eventWithoutVenue.id,
+    promoter: promoterAccount,
+    venueId: venueAccount.id,
+    });
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw "storage failure";
+    });
+
+    const user = userEvent.setup();
+    render(<EventsPage currentAccount={venueAccount} />);
+    await user.click(
+    screen.getByRole("button", {
+      name: "Accept venue request for North Star Sessions",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent(
+      "Venue request could not be updated.",
+    );
   });
 
   it("shows a promoter applications for their events only", () => {
@@ -773,7 +1181,7 @@ describe("EventsPage", () => {
     const pastEvent = {
     ...promoterEvent,
     startsAt: pastStartAt,
-    venueId: venueAccount.id,
+    venueId: undefined,
     slots: promoterEvent.slots.slice(0, 1),
     };
     const booking = {
@@ -885,6 +1293,7 @@ describe("EventsPage", () => {
     "live-music-events",
     JSON.stringify([completedEvent]),
     );
+    confirmVenueBookingFor(completedEvent);
     localStorage.setItem(
     "live-music-applications",
     JSON.stringify([application]),

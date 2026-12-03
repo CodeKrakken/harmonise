@@ -1,5 +1,6 @@
 import { createApplicationStore } from "../applicationStore/applicationStore";
 import { createEventStore } from "../eventStore/eventStore";
+import { createVenueBookingStore } from "../venueBookingStore/venueBookingStore";
 import type {
   LocalAccount,
   Reputation,
@@ -156,6 +157,7 @@ function createReviewStore(
 ): ReviewStore {
   const applicationStore = createApplicationStore(storage);
   const eventStore = createEventStore(storage);
+  const venueBookingStore = createVenueBookingStore(storage);
 
   function getAll(): Review[] {
     return readReviews(storage);
@@ -228,6 +230,27 @@ function createReviewStore(
       );
     }
 
+    const confirmedVenueBooking =
+      venueBookingStore.getConfirmedForEvent(event.id);
+    if (
+      confirmedVenueBooking &&
+      event.venueId !== confirmedVenueBooking.venueId
+    ) {
+      throw new Error(
+        "This booking does not match the event.",
+      );
+    }
+
+    const bookingForReview: typeof booking = {
+      ...booking,
+      ...(confirmedVenueBooking
+        ? { venueId: confirmedVenueBooking.venueId }
+        : {}),
+    };
+    if (!confirmedVenueBooking) {
+      delete bookingForReview.venueId;
+    }
+
     const eventSlot = event.slots.find(
       (slot) => slot.id === booking.slotId,
     );
@@ -236,7 +259,6 @@ function createReviewStore(
       booking.eventId !== event.id ||
       booking.eventTitle !== event.title ||
       booking.promoterId !== event.promoterId ||
-      booking.venueId !== event.venueId ||
       booking.startsAt !== event.startsAt ||
       !eventSlot ||
       eventSlot.title !== booking.slotTitle
@@ -247,7 +269,7 @@ function createReviewStore(
     }
 
     const allowedReviewees = getAllowedReviewees(
-      booking,
+      bookingForReview,
       reviewer,
     );
     if (allowedReviewees.length === 0) {

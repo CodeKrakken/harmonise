@@ -7,7 +7,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { EventForm } from "./EventForm";
-import { sampleProfiles } from "../../../shared.data";
 import type { LocalAccount } from "../../../shared.types";
 
 const promoter: LocalAccount = {
@@ -25,17 +24,10 @@ describe("EventForm", () => {
     const { unmount } = render(
       <EventForm
         promoter={promoter}
-        venues={sampleProfiles.filter(
-          (profile) => profile.accountType === "venue",
-        )}
         onSubmit={onSubmit}
       />,
     );
 
-    await user.selectOptions(
-      screen.getByLabelText("Venue"),
-      "venue-lantern-room",
-    );
     fireEvent.change(
       screen.getByLabelText("Event title"),
       { target: { value: "February Soul Session" } },
@@ -88,7 +80,6 @@ describe("EventForm", () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        venueId: "venue-lantern-room",
         title: "February Soul Session",
         startsAt: "2027-02-14T19:00:00.000Z",
         ticketPricePence: 1200,
@@ -104,6 +95,8 @@ describe("EventForm", () => {
         ],
       }),
     );
+    expect(onSubmit.mock.calls[0][0])
+      .not.toHaveProperty("venueId");
     unmount();
   });
 
@@ -113,9 +106,6 @@ describe("EventForm", () => {
     render(
       <EventForm
         promoter={promoter}
-        venues={sampleProfiles.filter(
-          (profile) => profile.accountType === "venue",
-        )}
         onSubmit={vi.fn()}
       />,
     );
@@ -161,10 +151,6 @@ describe("EventForm", () => {
       const { unmount } = render(
         <EventForm
           promoter={promoter}
-          venues={sampleProfiles.filter(
-            (profile) =>
-              profile.accountType === "venue",
-          )}
           onSubmit={onSubmit}
         />,
       );

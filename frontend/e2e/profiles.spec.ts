@@ -50,7 +50,6 @@ async function createEvent(
     revenuePercentage?: string;
     guaranteedMinimum?: string;
     startsAt?: string;
-    venueName?: string;
   },
 ): Promise<void> {
   await page.getByRole("link", { name: "Events" }).click();
@@ -62,11 +61,6 @@ async function createEvent(
   await page.getByLabel("Location", { exact: true }).fill("Camden, London");
   await page.getByLabel("Ticket price (£)").fill("12");
   await page.getByLabel("Capacity").fill("100");
-  await page.getByLabel("Venue").selectOption(
-    options.venueName
-      ? { label: options.venueName }
-      : "",
-  );
   await page.getByLabel("Slot title").fill("Opening act");
   await page.getByLabel("Genre", { exact: true }).fill("Soul");
   await page.getByLabel("Slot start time").fill("19:30");
@@ -384,9 +378,6 @@ test("bands can filter gigs and apply for a slot", async ({
     .fill("12");
   await page.getByLabel("Capacity")
     .fill("100");
-  await page.getByLabel("Venue")
-    .selectOption("");
-
   await page.getByLabel("Slot title")
     .fill("Opening act");
   await page.getByLabel("Genre", { exact: true })
@@ -433,9 +424,6 @@ test("bands can filter gigs and apply for a slot", async ({
     .fill("10");
   await page.getByLabel("Capacity")
     .fill("120");
-  await page.getByLabel("Venue")
-    .selectOption("venue-lantern-room");
-
   await page.getByLabel("Slot title")
     .fill("Headline act");
   await page.getByLabel("Genre", { exact: true })
@@ -461,8 +449,8 @@ test("bands can filter gigs and apply for a slot", async ({
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("The Lantern Room"),
-  ).toBeVisible();
+    page.getByText("No venue booked through Harmonise"),
+  ).toHaveCount(2);
   await expect(
     page.getByText("65% door split"),
   ).toBeVisible();
@@ -733,11 +721,26 @@ test("event participants review one another after completion", async ({
     title: "Completed Review Night",
     arrangement: "fixed_fee",
     startsAt: pastDateTimeInput(),
-    venueName: "Review Venue",
     fixedFee: "50",
   });
+  await page.getByLabel("Venue for Completed Review Night")
+    .selectOption({ label: "Review Venue" });
+  await page.getByRole("button", {
+    name: "Request venue for Completed Review Night",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue request sent for Completed Review Night.");
 
   await signOut(page);
+  await signIn(page, "review-venue@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Accept venue request for Completed Review Night",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue booking confirmed.");
+  await signOut(page);
+
   await signIn(page, "review-band@example.com");
   await page.getByRole("link", { name: "Events" }).click();
   await page.getByRole("button", {
@@ -933,4 +936,102 @@ test("a declined invitation releases the slot for another band", async ({
     }).click();
   await expect(page.getByRole("status"))
     .toHaveText("Booking confirmed for Opening act.");
+});
+
+test("venues choose calendar-based or open-date booking requests", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "Calendar Venue",
+    email: "calendar-venue@example.com",
+    accountType: "venue",
+  });
+  await signIn(page, "calendar-venue@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByLabel("Use an availability calendar").check();
+  await page.getByLabel("Available date").fill("2027-04-14");
+  await page.getByRole("button", {
+    name: "Add available date",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue availability updated.");
+  await signOut(page);
+
+  await registerAccount(page, {
+    name: "Venue Requests Promoter",
+    email: "venue-requests-promoter@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "venue-requests-promoter@example.com");
+  await createEvent(page, {
+    title: "Calendar Date Event",
+    arrangement: "fixed_fee",
+    startsAt: "2027-04-14T19:00",
+    fixedFee: "50",
+  });
+  await page.getByLabel("Venue for Calendar Date Event")
+    .selectOption({ label: "Calendar Venue" });
+  await page.getByRole("button", {
+    name: "Request venue for Calendar Date Event",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue request sent for Calendar Date Event.");
+  await signOut(page);
+
+  await signIn(page, "calendar-venue@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  const venueInbox = page.getByRole("region", {
+    name: "Venue booking requests",
+  });
+  await expect(venueInbox).toContainText("A live music night.");
+  await expect(venueInbox).toContainText("Camden, London");
+  await expect(venueInbox).toContainText("Opening act · Soul · 19:30");
+  await page.getByRole("button", {
+    name: "Accept venue request for Calendar Date Event",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue booking confirmed.");
+  await signOut(page);
+
+  await signIn(page, "venue-requests-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await createEvent(page, {
+    title: "Any Date Event",
+    arrangement: "fixed_fee",
+    startsAt: "2027-04-15T19:00",
+    fixedFee: "50",
+  });
+  await expect(
+    page.getByLabel("Venue for Any Date Event")
+      .locator("option", { hasText: "Calendar Venue" }),
+  ).toHaveCount(0);
+  await signOut(page);
+
+  await registerAccount(page, {
+    name: "Open Date Venue",
+    email: "open-date-venue@example.com",
+    accountType: "venue",
+  });
+  await signIn(page, "open-date-venue@example.com");
+  await signOut(page);
+
+  await signIn(page, "venue-requests-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByLabel("Venue for Any Date Event")
+    .selectOption({ label: "Open Date Venue" });
+  await page.getByRole("button", {
+    name: "Request venue for Any Date Event",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue request sent for Any Date Event.");
+  await signOut(page);
+
+  await signIn(page, "open-date-venue@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", {
+    name: "Reject venue request for Any Date Event",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Venue request rejected.");
 });
