@@ -1035,3 +1035,53 @@ test("venues choose calendar-based or open-date booking requests", async ({
   await expect(page.getByRole("status"))
     .toHaveText("Venue request rejected.");
 });
+
+test("each account type has a distinct dashboard", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const accounts: AccountInput[] = [
+    {
+      name: "Dashboard Band",
+      email: "dashboard-band@example.com",
+      accountType: "band",
+    },
+    {
+      name: "Dashboard Promoter",
+      email: "dashboard-promoter@example.com",
+      accountType: "promoter",
+    },
+    {
+      name: "Dashboard Venue",
+      email: "dashboard-venue@example.com",
+      accountType: "venue",
+    },
+  ];
+
+  for (const account of accounts) {
+    await registerAccount(page, account);
+    await signIn(page, account.email);
+    await page.getByRole("link", { name: "Dashboard" }).click();
+    await expect(page.getByRole("heading", {
+      name: `${account.accountType[0].toUpperCase()}${account.accountType.slice(1)} dashboard`,
+    })).toBeVisible();
+    await expect(page.getByRole("region", {
+      name: `${account.accountType[0].toUpperCase()}${account.accountType.slice(1)} dashboard`,
+    })).toBeVisible();
+    await signOut(page);
+  }
+
+  await page.setViewportSize({
+    width: 390,
+    height: 844,
+  });
+  await page.goto("/");
+  await signIn(page, "dashboard-promoter@example.com");
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect.poll(
+    () => page.evaluate(
+      () => document.documentElement.scrollWidth,
+    ),
+  ).toBeLessThanOrEqual(390);
+});

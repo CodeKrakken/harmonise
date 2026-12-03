@@ -142,6 +142,21 @@ describe("App routes", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the dashboard sign-in prompt when signed out", () => {
+    window.history.pushState({}, "", "/dashboard");
+
+    render(<App />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Your backstage starts here",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Dashboard" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("returns to the profile previews when the details pane is clicked", async () => {
     const user = userEvent.setup();
 

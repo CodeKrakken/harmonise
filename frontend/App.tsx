@@ -17,6 +17,7 @@ import {
 import { createReviewStore } from "../backend/components/reviewStore/reviewStore";
 import { sampleProfiles } from "../shared.data";
 import type { LocalAccount, Profile } from "../shared.types";
+import { Dashboard } from "./components/Dashboard/Dashboard";
 import { AuthForm } from "./components/AuthForm/AuthForm";
 import type { AuthSubmission } from "./components/AuthForm/AuthForm";
 import { EventsPage } from "./components/EventsPage/EventsPage";
@@ -219,20 +220,19 @@ function App() {
   return (
     <BrowserRouter>
       <View className="app-shell">
-        <header 
+        <header
           className="site-header"
-          style={{ display: "flex", flexDirection: "column", gap: "1rem", alignItems: "center" }}
         >
           <Link className="brand" to="/">
             Harmonise
           </Link>
-          <nav 
+          <nav
             aria-label="Main navigation"
-            style={{ display: "flex", flexDirection: "row" }}
           >
             <Link to="/events">Events</Link>
             {currentAccount ? (
               <>
+                <Link to="/dashboard">Dashboard</Link>
                 <span>
                   {currentAccount.name}
                 </span>
@@ -255,6 +255,12 @@ function App() {
         <main>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <Dashboard currentAccount={currentAccount} />
+              }
+            />
             <Route
               path="/events"
               element={
