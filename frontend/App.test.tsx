@@ -85,6 +85,7 @@ describe("App routes", () => {
         name: "The Lantern Room",
       }),
     ).toBeInTheDocument();
+
     expect(localStorage.getItem("live-music-profiles"))
       .toBeNull();
   });
@@ -101,6 +102,40 @@ describe("App routes", () => {
     expect(
       screen.getByRole("heading", {
         name: "Profile not found",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("returns to the profile previews when the details pane is clicked", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(
+      screen.getByRole("link", {
+        name: /the night owls/i,
+      }),
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "The Night Owls",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("article"));
+
+    expect(
+      screen.getByRole("link", {
+        name: /the night owls/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: /north star sessions/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: /the lantern room/i,
       }),
     ).toBeInTheDocument();
   });

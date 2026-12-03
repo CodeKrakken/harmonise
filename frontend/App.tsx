@@ -4,6 +4,7 @@ import {
   Link,
   Route,
   Routes,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import { View } from "react-native-web";
@@ -165,6 +166,7 @@ function AuthPage({
 
 function ProfilePage() {
   const { profileId } = useParams();
+  const navigate = useNavigate();
   const profile = getProfiles().find(
     (item) => item.id === profileId,
   );
@@ -173,7 +175,24 @@ function ProfilePage() {
     return <h1>Profile not found</h1>;
   }
 
-  return <ProfileView profile={profile} />;
+  return (
+    <section
+      className="profile-details-pane"
+      aria-label="Profile details"
+      onClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("a, button")
+        ) {
+          return;
+        }
+
+        navigate("/");
+      }}
+    >
+      <ProfileView profile={profile} />
+    </section>
+  );
 }
 
 function App() {

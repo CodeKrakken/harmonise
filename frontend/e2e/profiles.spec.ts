@@ -100,6 +100,17 @@ test("people can browse role-specific profiles", async ({
   await expect(
     page.getByText("Four vocal microphones."),
   ).toBeVisible();
+
+  await page.getByRole("article").click();
+  await expect(
+    page.getByRole("link", { name: /The Night Owls/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /North Star Sessions/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /The Lantern Room/ }),
+  ).toBeVisible();
 });
 
 test("registration provides all account types", async ({
