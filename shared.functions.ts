@@ -18,16 +18,18 @@ function validateCommonProfile(
     errors.push("Add a profile name.");
   }
 
-  if (!profile.location.trim()) {
-    errors.push("Add a location.");
-  }
+  if (!profile.isBasic) {
+    if (!profile.location.trim()) {
+      errors.push("Add a location.");
+    }
 
-  if (!profile.description.trim()) {
-    errors.push("Add a profile description.");
-  }
+    if (!profile.description.trim()) {
+      errors.push("Add a profile description.");
+    }
 
-  if (!profile.genre.trim()) {
-    errors.push("Add a genre.");
+    if (!profile.genre.trim()) {
+      errors.push("Add a genre.");
+    }
   }
 
   if (!isEmail(profile.contactEmail)) {
@@ -40,6 +42,10 @@ function validateCommonProfile(
 function validateProfileDetails(
   profile: Profile,
 ): string[] {
+  if (profile.isBasic) {
+    return [];
+  }
+
   if (
     profile.accountType === "venue" &&
     (!Number.isFinite(profile.capacity) ||

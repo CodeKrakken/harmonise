@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createProfileStore } from "./profileStore";
+import {
+  createBasicProfile,
+  createProfileStore,
+} from "./profileStore";
 import { sampleProfiles } from "../../../shared.data";
-import type { BandProfile } from "../../../shared.types";
+import type {
+  BandProfile,
+  LocalAccount,
+} from "../../../shared.types";
 
 const band: BandProfile = {
   id: "band-1",
@@ -21,6 +27,27 @@ const band: BandProfile = {
   mediaLinks: [],
   technicalDetails: "",
 };
+
+const accounts: LocalAccount[] = [
+  {
+    id: "new-band",
+    name: "New Band",
+    email: "band@example.com",
+    accountType: "band",
+  },
+  {
+    id: "new-promoter",
+    name: "New Promoter",
+    email: "promoter@example.com",
+    accountType: "promoter",
+  },
+  {
+    id: "new-venue",
+    name: "New Venue",
+    email: "venue@example.com",
+    accountType: "venue",
+  },
+];
 
 describe("createProfileStore", () => {
   beforeEach(() => {
@@ -60,12 +87,51 @@ describe("createProfileStore", () => {
       .toBe("Night Owls");
   });
 
+  it("removes one profile without affecting other profiles", () => {
+    const store = createProfileStore(localStorage);
+    store.save(band);
+    store.save(sampleProfiles[0]);
+
+    store.remove(sampleProfiles[0].id);
+    store.remove("missing-profile");
+
+    expect(store.getAll()).toEqual([band]);
+  });
+
   it("persists each supported profile type", () => {
     const store = createProfileStore(localStorage);
 
     sampleProfiles.forEach((profile) => store.save(profile));
 
     expect(store.getAll()).toEqual(sampleProfiles);
+  });
+
+  it("creates valid basic profiles for every account type", () => {
+    const store = createProfileStore(localStorage);
+    const profiles = accounts.map(createBasicProfile);
+
+    profiles.forEach((profile) => store.save(profile));
+
+    expect(store.getAll()).toEqual(profiles);
+    expect(profiles).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: "new-band",
+        accountType: "band",
+        isBasic: true,
+      }),
+      expect.objectContaining({
+        id: "new-promoter",
+        accountType: "promoter",
+        isBasic: true,
+      }),
+      expect.objectContaining({
+        id: "new-venue",
+        accountType: "venue",
+        isBasic: true,
+      }),
+    ]),
+    );
   });
 
   it("rejects invalid profiles", () => {

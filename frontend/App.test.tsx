@@ -12,6 +12,9 @@ import {
 } from "vitest";
 
 import { App } from "./App";
+import { sampleProfiles } from "../shared.data";
+import { createBasicProfile } from "../backend/components/profileStore/profileStore";
+import type { LocalAccount } from "../shared.types";
 
 describe("App routes", () => {
   beforeEach(() => {
@@ -37,6 +40,34 @@ describe("App routes", () => {
         name: /the lantern room/i,
       }),
     ).toBeInTheDocument();
+    expect(localStorage.getItem("live-music-profiles"))
+      .toBeNull();
+  });
+
+  it("removes stored sample profiles but still shows their placeholders", () => {
+    const userProfile = {
+      ...sampleProfiles[0],
+      id: "user-profile",
+      name: "User Profile",
+    };
+    localStorage.setItem(
+      "live-music-profiles",
+      JSON.stringify([...sampleProfiles, userProfile]),
+    );
+
+    render(<App />);
+
+    expect(
+      screen.getByRole("link", { name: /User Profile/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /The Night Owls/ }),
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(
+        localStorage.getItem("live-music-profiles") ?? "[]",
+      ).map((profile: { id: string }) => profile.id),
+    ).toEqual(["user-profile"]);
   });
 
   it("opens a selected profile", async () => {
@@ -54,6 +85,8 @@ describe("App routes", () => {
         name: "The Lantern Room",
       }),
     ).toBeInTheDocument();
+    expect(localStorage.getItem("live-music-profiles"))
+      .toBeNull();
   });
 
   it("shows a clear message for unknown profiles", () => {
@@ -105,6 +138,103 @@ describe("App routes", () => {
       .toHaveTextContent(
         "Account created for North Star.",
       );
+  });
+
+  it("creates a basic profile when registering an account", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(
+      screen.getByRole("link", { name: "Join" }),
+    );
+    fireEvent.change(
+      screen.getByLabelText("Name"),
+      { target: { value: "Fresh Band" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Email"),
+      { target: { value: "fresh@example.com" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Password"),
+      { target: { value: "stagepass123" } },
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Account type"),
+      "band",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Join" }),
+    );
+    expect(await screen.findByRole("status"))
+      .toHaveTextContent("Account created for Fresh Band.");
+
+    await user.click(
+      screen.getByRole("link", { name: "Harmonise" }),
+    );
+    expect(
+      screen.getByRole("link", { name: /The Night Owls/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /North Star Sessions/ }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("link", { name: /Fresh Band/ }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Fresh Band" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Contact" }),
+    ).toHaveAttribute("href", "mailto:fresh@example.com");
+    const storedProfiles = JSON.parse(
+      localStorage.getItem("live-music-profiles") ?? "[]",
+    ) as Array<{ id: string }>;
+    expect(storedProfiles).toHaveLength(1);
+    expect(storedProfiles.some((profile) =>
+      sampleProfiles.some((sample) => sample.id === profile.id),
+    )).toBe(false);
+  });
+
+  it("does not display placeholders when three real profiles exist", () => {
+    const accounts: LocalAccount[] = [
+      {
+        id: "user-band",
+        name: "User Band",
+        email: "band@example.com",
+        accountType: "band",
+      },
+      {
+        id: "user-promoter",
+        name: "User Promoter",
+        email: "promoter@example.com",
+        accountType: "promoter",
+      },
+      {
+        id: "user-venue",
+        name: "User Venue",
+        email: "venue@example.com",
+        accountType: "venue",
+      },
+    ];
+    localStorage.setItem(
+      "live-music-profiles",
+      JSON.stringify(accounts.map(createBasicProfile)),
+    );
+
+    render(<App />);
+
+    for (const account of accounts) {
+      expect(
+        screen.getByRole("link", {
+          name: new RegExp(account.name),
+        }),
+      ).toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole("link", { name: /The Night Owls/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("reports incorrect login credentials", async () => {

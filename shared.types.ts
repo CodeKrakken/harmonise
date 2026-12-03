@@ -36,6 +36,7 @@ export type ProfileBase = {
   reputation: Reputation;
   completedEvents: CompletedEvent[];
   additionalInfo: string;
+  isBasic?: boolean;
 };
 
 export type BandProfile = ProfileBase & {

@@ -1,4 +1,87 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+type AccountInput = {
+  name: string;
+  email: string;
+  accountType: "band" | "promoter" | "venue";
+};
+
+async function registerAccount(
+  page: Page,
+  account: AccountInput,
+): Promise<void> {
+  await page.getByRole("link", { name: "Join" }).click();
+  await page.getByLabel("Name").fill(account.name);
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill("stagepass123");
+  await page.getByLabel("Account type")
+    .selectOption(account.accountType);
+  await page.getByRole("button", { name: "Join" }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText(`Account created for ${account.name}.`);
+}
+
+async function signIn(
+  page: Page,
+  email: string,
+  password = "stagepass123",
+): Promise<void> {
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText(/Signed in as/);
+}
+
+async function signOut(
+  page: Page,
+): Promise<void> {
+  await page.getByRole("button", { name: "Sign out" }).click();
+}
+
+async function createEvent(
+  page: Page,
+  options: {
+    title: string;
+    arrangement: string;
+    fixedFee?: string;
+    revenuePercentage?: string;
+    guaranteedMinimum?: string;
+  },
+): Promise<void> {
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("button", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill(options.title);
+  await page.getByLabel("Description").fill("A live music night.");
+  await page.getByLabel("Date and time").fill("2027-04-14T19:00");
+  await page.getByLabel("Location", { exact: true }).fill("Camden, London");
+  await page.getByLabel("Ticket price (£)").fill("12");
+  await page.getByLabel("Capacity").fill("100");
+  await page.getByLabel("Venue").selectOption("");
+  await page.getByLabel("Slot title").fill("Opening act");
+  await page.getByLabel("Genre", { exact: true }).fill("Soul");
+  await page.getByLabel("Slot start time").fill("19:30");
+  await page.getByLabel("Slot duration (minutes)").fill("45");
+  await page.getByLabel("Financial arrangement")
+    .selectOption(options.arrangement);
+
+  if (options.fixedFee) {
+    await page.getByLabel("Fixed fee (£)").fill(options.fixedFee);
+  }
+  if (options.guaranteedMinimum) {
+    await page.getByLabel("Guaranteed minimum (£)")
+      .fill(options.guaranteedMinimum);
+  }
+  if (options.revenuePercentage) {
+    await page.getByLabel("Revenue percentage (%)")
+      .fill(options.revenuePercentage);
+  }
+
+  await page.getByRole("button", { name: "Publish event" }).click();
+  await expect(page.getByRole("status")).toHaveText("Event published.");
+}
 
 test("people can browse role-specific profiles", async ({
   page,
@@ -35,6 +118,86 @@ test("registration provides all account types", async ({
     "Promoter",
     "Venue",
   ]);
+});
+
+test("registration creates a persistent profile that can be opened", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "Harbour Test Venue",
+    email: "bookings@harbour-test.example",
+    accountType: "venue",
+  });
+
+  await page.reload();
+  await page.getByRole("link", { name: "Harmonise" }).click();
+  const profileLink = page.getByRole("link", {
+    name: /Harbour Test Venue/,
+  });
+  await expect(profileLink).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /The Night Owls/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /North Star Sessions/ }),
+  ).toBeVisible();
+  await profileLink.click();
+
+  await expect(
+    page.getByRole("heading", { name: "Harbour Test Venue" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Profile not found" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Contact" }),
+  ).toHaveAttribute(
+    "href",
+    "mailto:bookings@harbour-test.example",
+  );
+
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Harbour Test Venue" }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Events" }).click();
+  await expect(
+    page.getByRole("button", { name: "Create event" }),
+  ).toHaveCount(0);
+});
+
+test("registration rejects duplicate email and login rejects incorrect credentials", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "North Star",
+    email: "northstar@example.com",
+    accountType: "promoter",
+  });
+
+  await page.getByRole("link", { name: "Join" }).click();
+  await page.getByLabel("Name").fill("Another North Star");
+  await page.getByLabel("Email").fill("NorthStar@example.com");
+  await page.getByLabel("Password").fill("stagepass123");
+  await page.getByLabel("Account type").selectOption("promoter");
+  await page.getByRole("button", { name: "Join" }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("An account already uses that email.");
+
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByLabel("Email").fill("northstar@example.com");
+  await page.getByLabel("Password").fill("wrongpassword");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Email or password is incorrect.");
+
+  await page.getByLabel("Password").fill("stagepass123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Signed in as North Star.");
 });
 
 test("registration can be corrected and then used to log in", async ({
@@ -278,6 +441,16 @@ test("bands can filter gigs and apply for a slot", async ({
       name: "February Soul Session",
     }),
   ).toBeVisible();
+  await page.getByLabel("Filter by location").fill("Brighton");
+  await expect(
+    page.getByText("No available gigs match your filters."),
+  ).toBeVisible();
+  await page.getByLabel("Filter by location").fill("camden");
+  await expect(
+    page.getByRole("heading", {
+      name: "February Soul Session",
+    }),
+  ).toBeVisible();
 
   await page.getByRole("button", {
     name: "Apply for Opening act",
@@ -452,4 +625,142 @@ test("bands can filter gigs and apply for a slot", async ({
   }).click();
   await expect(secondBandApplication)
     .toContainText("Declined");
+});
+
+test("promoters can publish the remaining financial arrangements", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "Terms Promoter",
+    email: "terms@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "terms@example.com");
+
+  await createEvent(page, {
+    title: "Ticket Revenue Night",
+    arrangement: "percentage_ticket_revenue",
+    revenuePercentage: "30",
+  });
+  await expect(page.getByText("30% of ticket revenue"))
+    .toBeVisible();
+
+  await createEvent(page, {
+    title: "Guaranteed Night",
+    arrangement: "guaranteed_minimum_plus_percentage",
+    guaranteedMinimum: "25",
+    revenuePercentage: "40",
+  });
+  await expect(page.getByText("£25.00 guarantee + 40%"))
+    .toBeVisible();
+
+  await createEvent(page, {
+    title: "No Guarantee Night",
+    arrangement: "no_guarantee",
+  });
+  await expect(page.getByText(
+    "Opening act · Soul · 19:30 · No guarantee",
+  ))
+    .toBeVisible();
+});
+
+test("a declined invitation releases the slot for another band", async ({
+  page,
+}) => {
+  const bands = [
+    {
+      name: "First Band",
+      email: "first-band@example.com",
+      accountType: "band" as const,
+    },
+    {
+      name: "Second Band",
+      email: "second-band@example.com",
+      accountType: "band" as const,
+    },
+    {
+      name: "Third Band",
+      email: "third-band@example.com",
+      accountType: "band" as const,
+    },
+  ];
+
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "Booking Promoter",
+    email: "booking-promoter@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "booking-promoter@example.com");
+  await createEvent(page, {
+    title: "Invitation Journey",
+    arrangement: "fixed_fee",
+    fixedFee: "50",
+  });
+  await signOut(page);
+
+  for (const band of bands) {
+    await registerAccount(page, band);
+    await signIn(page, band.email);
+    await page.getByRole("link", { name: "Events" }).click();
+    await page.getByRole("button", {
+      name: "Apply for Opening act",
+    }).click();
+    await expect(page.getByRole("status"))
+      .toHaveText("Application sent for Opening act.");
+    await signOut(page);
+  }
+
+  await signIn(page, "booking-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  const inbox = page.getByRole("region", {
+    name: "Applications to your events",
+  });
+  await inbox.getByRole("button", {
+    name: "Invite First Band for Opening act",
+  }).click();
+  await expect(inbox).toContainText("Invitation sent");
+  await expect(inbox.getByRole("button", {
+    name: "Invite Second Band for Opening act",
+  })).toHaveCount(0);
+  await signOut(page);
+
+  await signIn(page, bands[0].email);
+  await page.getByRole("link", { name: "Events" }).click();
+  const invitations = page.getByRole("region", {
+    name: "Invitations",
+  });
+  await invitations.getByRole("button", {
+    name: "Decline invitation for Opening act",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Invitation declined for Opening act.");
+  await signOut(page);
+
+  await signIn(page, "booking-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  const reviewedInbox = page.getByRole("region", {
+    name: "Applications to your events",
+  });
+  await expect(reviewedInbox.getByRole("listitem")
+    .filter({ hasText: "First Band" })).toContainText("Declined");
+  await reviewedInbox.getByRole("button", {
+    name: "Invite Second Band for Opening act",
+  }).click();
+  await reviewedInbox.getByRole("button", {
+    name: "Decline Third Band application",
+  }).click();
+  await expect(reviewedInbox.getByRole("listitem")
+    .filter({ hasText: "Third Band" })).toContainText("Declined");
+  await signOut(page);
+
+  await signIn(page, bands[1].email);
+  await page.getByRole("link", { name: "Events" }).click();
+  await page.getByRole("region", { name: "Invitations" })
+    .getByRole("button", {
+      name: "Accept invitation for Opening act",
+    }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Booking confirmed for Opening act.");
 });

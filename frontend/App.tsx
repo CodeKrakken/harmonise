@@ -9,6 +9,10 @@ import {
 import { View } from "react-native-web";
 
 import { createAccountStore } from "../backend/components/accountStore/accountStore";
+import {
+  createBasicProfile,
+  createProfileStore,
+} from "../backend/components/profileStore/profileStore";
 import { sampleProfiles } from "../shared.data";
 import type { LocalAccount, Profile } from "../shared.types";
 import { AuthForm } from "./components/AuthForm/AuthForm";
@@ -20,12 +24,51 @@ import "./styles.css";
 const accountStore = createAccountStore(
   window.localStorage,
 );
+const profileStore = createProfileStore(
+  window.localStorage,
+);
 
-const retrievedProfiles = localStorage.getItem("live-music-accounts");
+function getProfiles(): Profile[] {
+  const profiles = profileStore.getAll();
+  const sampleProfileIds = new Set(
+    sampleProfiles.map((profile) => profile.id),
+  );
+  const containsStoredSamples = profiles.some(
+    (profile) => sampleProfileIds.has(profile.id),
+  );
 
-const displayProfiles = JSON.parse(retrievedProfiles!) || sampleProfiles
+  if (containsStoredSamples) {
+    sampleProfileIds.forEach((id) => profileStore.remove(id));
+  }
+
+  const userProfiles = containsStoredSamples
+    ? profileStore.getAll()
+    : profiles;
+  const placeholderCount = Math.max(
+    0,
+    sampleProfiles.length - userProfiles.length,
+  );
+  const placeholders = sampleProfiles
+    .filter(
+      (sample) =>
+        !userProfiles.some(
+          (profile) => profile.id === sample.id,
+        ),
+    )
+    .slice(0, placeholderCount);
+
+  return [...userProfiles, ...placeholders];
+}
+
+function ensureProfile(account: LocalAccount): void {
+  if (!profileStore.getById(account.id)) {
+    profileStore.save(createBasicProfile(account));
+  }
+}
 
 function HomePage() {
+  const profiles = getProfiles();
+
   return (
     <section>
       <p className="eyebrow"></p>
@@ -34,7 +77,7 @@ function HomePage() {
 
       <h2></h2>
       <div className="profile-list">
-        {displayProfiles.map((profile: Profile) => (
+        {profiles.map((profile) => (
           <Link
             className="profile-link"
             key={profile.id}
@@ -78,6 +121,7 @@ function AuthPage({
           email: data.email,
           password: data.password,
         });
+        ensureProfile(account);
 
         setNotice(
           `Account created for ${account.name}.`,
@@ -91,6 +135,7 @@ function AuthPage({
       );
 
       if (account) {
+        ensureProfile(account);
         accountStore.setCurrentAccount(account.id);
         onAuthenticated(account);
       }
@@ -120,7 +165,7 @@ function AuthPage({
 
 function ProfilePage() {
   const { profileId } = useParams();
-  const profile = sampleProfiles.find(
+  const profile = getProfiles().find(
     (item) => item.id === profileId,
   );
 

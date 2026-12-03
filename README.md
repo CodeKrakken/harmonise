@@ -16,7 +16,11 @@ TypeScript.
 
 The app shows sample band, promoter and venue profiles
 and provides accessible registration and login forms.
-Local account creation and login are implemented.
+Local account creation and login are implemented. Signing
+up creates a basic role-specific profile in local storage,
+which appears on the landing page and can be opened.
+Bundled sample profiles are a read-only fallback when
+profile storage is empty.
 
 Profile, account and event storage are isolated behind
 local-storage adapters for a future Neon Postgres and
@@ -35,5 +39,10 @@ publishing and reviewing require a signed-in promoter
 account, and applying requires a signed-in band account.
 Venue choices still use sample venue profiles.
 
-Promoter booking requests, reviews, ticket sales and
-dashboards are also future milestones.
+Promoters can send one active invitation per performance
+slot. Bands can accept or decline invitations; acceptance
+creates a confirmed booking, while promoters can decline
+other applications individually or in bulk.
+
+Ticket sales, post-event reviews and promoter dashboards
+are future milestones.

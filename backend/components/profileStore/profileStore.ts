@@ -1,5 +1,8 @@
 import { validateProfile } from "../../../shared.functions";
-import type { Profile } from "../../../shared.types";
+import type {
+  LocalAccount,
+  Profile,
+} from "../../../shared.types";
 
 const STORAGE_KEY = "live-music-profiles";
 
@@ -7,6 +10,7 @@ type ProfileStore = {
   getAll: () => Profile[];
   getById: (id: string) => Profile | undefined;
   save: (profile: Profile) => void;
+  remove: (id: string) => void;
 };
 
 type ProfileStorage = {
@@ -34,6 +38,10 @@ function isProfile(value: unknown): value is Profile {
     typeof value.profileImage !== "string" ||
     typeof value.contactEmail !== "string" ||
     typeof value.additionalInfo !== "string" ||
+    (
+      value.isBasic !== undefined &&
+      typeof value.isBasic !== "boolean"
+    ) ||
     !Array.isArray(value.completedEvents) ||
     !isObject(value.reputation) ||
     typeof value.reputation.average !== "number" ||
@@ -67,6 +75,53 @@ function isProfile(value: unknown): value is Profile {
   }
 
   return false;
+}
+
+function createBasicProfile(
+  account: LocalAccount,
+): Profile {
+  const base = {
+    id: account.id,
+    accountType: account.accountType,
+    name: account.name,
+    location: "",
+    description: "",
+    genre: "",
+    profileImage: "",
+    contactEmail: account.email,
+    reputation: { average: 0, reviewCount: 0 },
+    completedEvents: [],
+    additionalInfo: "",
+    isBasic: true,
+  };
+
+  if (account.accountType === "band") {
+    return {
+      ...base,
+      accountType: "band",
+      website: "",
+      socialLinks: [],
+      mediaLinks: [],
+      technicalDetails: "",
+    };
+  }
+
+  if (account.accountType === "promoter") {
+    return {
+      ...base,
+      accountType: "promoter",
+      eventHistory: [],
+      typicalEventSizes: "",
+    };
+  }
+
+  return {
+    ...base,
+    accountType: "venue",
+    capacity: 0,
+    address: "",
+    facilities: [],
+  };
 }
 
 function readProfiles(storage: ProfileStorage): Profile[] {
@@ -137,7 +192,21 @@ function createProfileStore(
     );
   }
 
-  return { getAll, getById, save };
+  function remove(id: string): void {
+    const profiles = getAll();
+    const remaining = profiles.filter(
+      (profile) => profile.id !== id,
+    );
+
+    if (remaining.length !== profiles.length) {
+      storage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(remaining),
+      );
+    }
+  }
+
+  return { getAll, getById, save, remove };
 }
 
-export { createProfileStore };
+export { createBasicProfile, createProfileStore };

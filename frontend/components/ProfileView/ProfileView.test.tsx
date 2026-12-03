@@ -117,4 +117,54 @@ describe("ProfileView", () => {
       screen.getByText("PA, Drum kit"),
     ).toBeInTheDocument();
   });
+
+  it("shows clear placeholders for an automatically created basic profile", () => {
+    render(
+    <ProfileView
+      profile={{
+        ...venue,
+        isBasic: true,
+        location: "",
+        description: "",
+        genre: "",
+        capacity: 0,
+        address: "",
+        facilities: [],
+      }}
+    />,
+    );
+
+    expect(screen.getByText("Location not provided"))
+    .toBeInTheDocument();
+    expect(
+    screen.getByText("Profile description not added yet."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Genre: Not specified"))
+    .toBeInTheDocument();
+    expect(screen.getByText("Capacity not provided"))
+    .toBeInTheDocument();
+    expect(screen.getByText("Address not provided"))
+    .toBeInTheDocument();
+    expect(screen.getByText("Facilities not listed"))
+    .toBeInTheDocument();
+  });
+
+  it("shows a placeholder for basic promoters without event size details", () => {
+    render(
+    <ProfileView
+      profile={{
+        ...promoter,
+        isBasic: true,
+        location: "",
+        description: "",
+        genre: "",
+        typicalEventSizes: "",
+      }}
+    />,
+    );
+
+    expect(
+    screen.getByText("Typical event size: Not specified"),
+    ).toBeInTheDocument();
+  });
 });
