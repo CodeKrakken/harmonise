@@ -111,6 +111,22 @@ test("people can browse role-specific profiles", async ({
   await expect(
     page.getByRole("link", { name: /The Lantern Room/ }),
   ).toBeVisible();
+
+  await page.getByRole("link", { name: /The Night Owls/ }).click();
+  const websiteLink = page.getByRole("link", {
+    name: "Website",
+  });
+  await websiteLink.evaluate((link) => {
+    link.addEventListener(
+      "click",
+      (event) => event.preventDefault(),
+      { once: true },
+    );
+  });
+  await websiteLink.click();
+  await expect(
+    page.getByRole("heading", { name: "The Night Owls" }),
+  ).toBeVisible();
 });
 
 test("registration provides all account types", async ({

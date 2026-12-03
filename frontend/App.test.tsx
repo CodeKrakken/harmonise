@@ -140,6 +140,33 @@ describe("App routes", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not return to previews when a profile link is clicked", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(
+      screen.getByRole("link", {
+        name: /the night owls/i,
+      }),
+    );
+
+    const contactLink = screen.getByRole("link", {
+      name: "Contact",
+    });
+    contactLink.addEventListener(
+      "click",
+      (event) => event.preventDefault(),
+      { once: true },
+    );
+    await user.click(contactLink);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "The Night Owls",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("registers a local account", async () => {
     const user = userEvent.setup();
 
