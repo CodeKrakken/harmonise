@@ -283,8 +283,55 @@ h2 {
   line-height: 1.45;
 }
 
+.ticket-order {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border: 1px solid #554668;
+  border-radius: 0.6rem 1rem 0.6rem 1rem;
+  background: #241c31;
+}
+
+.ticket-order h4,
+.ticket-order p {
+  margin: 0;
+}
+
+.ticket-order form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.ticket-order label {
+  font-weight: 700;
+}
+
+.ticket-order input {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #796759;
+  border-radius: 0.35rem;
+  color: #f5efe5;
+  background: #181411;
+}
+
+.ticket-order button {
+  min-height: 2.9rem;
+  margin-top: 0.35rem;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  color: #20172d;
+  background: #d8ff52;
+  cursor: pointer;
+  font-weight: 800;
+}
+
 .auth-form button:focus-visible,
 .event-form button:focus-visible,
+.ticket-order button:focus-visible,
 .events-page > button:focus-visible,
 a:focus-visible,
 input:focus-visible,

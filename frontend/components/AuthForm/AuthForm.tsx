@@ -68,6 +68,9 @@ function AuthForm({
 
   return (
     <form
+      aria-label={
+        registering ? "Registration form" : "Sign-in form"
+      }
       className="auth-form"
       onSubmit={handleSubmit}
       noValidate

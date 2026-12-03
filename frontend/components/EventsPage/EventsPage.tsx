@@ -4,6 +4,7 @@ import { createApplicationStore } from "../../../backend/components/applicationS
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
 import { createProfileStore } from "../../../backend/components/profileStore/profileStore";
 import { createReviewStore } from "../../../backend/components/reviewStore/reviewStore";
+import { createTicketOrderStore } from "../../../backend/components/ticketOrderStore/ticketOrderStore";
 import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import { filterAvailableEvents } from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
@@ -18,6 +19,7 @@ import type {
   VenueAvailability,
 } from "../../../shared.types";
 import { EventForm } from "../EventForm/EventForm";
+import { TicketOrderForm } from "../TicketOrderForm/TicketOrderForm";
 
 const eventStore = createEventStore(
   window.localStorage,
@@ -29,6 +31,9 @@ const profileStore = createProfileStore(
   window.localStorage,
 );
 const reviewStore = createReviewStore(
+  window.localStorage,
+);
+const ticketOrderStore = createTicketOrderStore(
   window.localStorage,
 );
 const venueBookingStore = createVenueBookingStore(
@@ -105,6 +110,9 @@ function EventsPage({
   );
   const [venueRequests, setVenueRequests] = useState(
     () => venueBookingStore.getAll(),
+  );
+  const [ticketOrders, setTicketOrders] = useState(
+    () => ticketOrderStore.getAll(),
   );
   const [savedAvailability, setSavedAvailability] =
     useState<VenueAvailability>();
@@ -286,6 +294,35 @@ function EventsPage({
         error instanceof Error
           ? error.message
           : "Event could not be published.",
+      );
+    }
+  }
+
+  function reserveTickets(
+    event: LiveEvent,
+    details: {
+      attendeeName: string;
+      attendeeEmail: string;
+      quantity: number;
+    },
+  ) {
+    try {
+      const order = ticketOrderStore.reserve({
+        event,
+        ...details,
+      });
+      setTicketOrders(ticketOrderStore.getAll());
+      setNotice(
+        `${order.quantity} ticket${
+          order.quantity === 1 ? "" : "s"
+        } reserved for ${event.title}. No payment was collected. ` +
+          `Reservation total: £${(order.totalPence / 100).toFixed(2)}.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Ticket reservation failed.",
       );
     }
   }
@@ -638,6 +675,56 @@ function EventsPage({
                   )}
                 </li>
               ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {currentAccount?.accountType === "promoter" && (
+        <section aria-label="Ticket reservations">
+          <h2>Ticket reservations</h2>
+          {promoterEvents.length === 0 ? (
+            <p>Publish an event to start selling tickets.</p>
+          ) : (
+            <ul>
+              {promoterEvents.map((event) => {
+                const eventOrders = ticketOrders.filter(
+                  (order) => order.eventId === event.id,
+                );
+                const reservedQuantity = eventOrders.reduce(
+                  (total, order) => total + order.quantity,
+                  0,
+                );
+
+                return (
+                  <li key={event.id}>
+                    <strong>{event.title}</strong>
+                    <p>
+                      Tickets reserved: {reservedQuantity}.{" "}
+                      Orders: {eventOrders.length}. No payments
+                      have been processed.
+                    </p>
+                    {eventOrders.length === 0 ? (
+                      <p>No ticket reservations yet.</p>
+                    ) : (
+                      <ul>
+                        {eventOrders.map((order) => (
+                          <li key={order.id}>
+                            <strong>{order.attendeeName}</strong>
+                            {" · "}
+                            {order.attendeeEmail}
+                            {" · "}
+                            {order.quantity} ticket
+                            {order.quantity === 1 ? "" : "s"}
+                            {" · £"}
+                            {(order.totalPence / 100).toFixed(2)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -1055,6 +1142,21 @@ function EventsPage({
                       );
                     })}
                   </ul>
+                  <TicketOrderForm
+                    event={event}
+                    reservedQuantity={ticketOrders
+                      .filter(
+                        (order) => order.eventId === event.id,
+                      )
+                      .reduce(
+                        (total, order) =>
+                          total + order.quantity,
+                        0,
+                      )}
+                    onReserve={(details) =>
+                      reserveTickets(event, details)
+                    }
+                  />
                 </article>
               );
             })}

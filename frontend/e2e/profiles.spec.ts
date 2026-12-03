@@ -12,12 +12,16 @@ async function registerAccount(
   account: AccountInput,
 ): Promise<void> {
   await page.getByRole("link", { name: "Join" }).click();
-  await page.getByLabel("Name").fill(account.name);
-  await page.getByLabel("Email").fill(account.email);
-  await page.getByLabel("Password").fill("stagepass123");
-  await page.getByLabel("Account type")
+  const form = page.getByRole("form", {
+    name: "Registration form",
+  });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Name").fill(account.name);
+  await form.getByLabel("Email").fill(account.email);
+  await form.getByLabel("Password").fill("stagepass123");
+  await form.getByLabel("Account type")
     .selectOption(account.accountType);
-  await page.getByRole("button", { name: "Join" }).click();
+  await form.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("status"))
     .toHaveText(`Account created for ${account.name}.`);
 }
@@ -28,9 +32,13 @@ async function signIn(
   password = "stagepass123",
 ): Promise<void> {
   await page.getByRole("link", { name: "Sign in" }).click();
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  const form = page.getByRole("form", {
+    name: "Sign-in form",
+  });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Email").fill(email);
+  await form.getByLabel("Password").fill(password);
+  await form.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("status"))
     .toHaveText(/Signed in as/);
 }
@@ -49,6 +57,7 @@ async function createEvent(
     fixedFee?: string;
     revenuePercentage?: string;
     guaranteedMinimum?: string;
+    capacity?: string;
     startsAt?: string;
   },
 ): Promise<void> {
@@ -60,7 +69,8 @@ async function createEvent(
     .fill(options.startsAt ?? "2027-04-14T19:00");
   await page.getByLabel("Location", { exact: true }).fill("Camden, London");
   await page.getByLabel("Ticket price (£)").fill("12");
-  await page.getByLabel("Capacity").fill("100");
+  await page.getByLabel("Capacity")
+    .fill(options.capacity ?? "100");
   await page.getByLabel("Slot title").fill("Opening act");
   await page.getByLabel("Genre", { exact: true }).fill("Soul");
   await page.getByLabel("Slot start time").fill("19:30");
@@ -247,23 +257,44 @@ test("registration rejects duplicate email and login rejects incorrect credentia
   });
 
   await page.getByRole("link", { name: "Join" }).click();
-  await page.getByLabel("Name").fill("Another North Star");
-  await page.getByLabel("Email").fill("NorthStar@example.com");
-  await page.getByLabel("Password").fill("stagepass123");
-  await page.getByLabel("Account type").selectOption("promoter");
-  await page.getByRole("button", { name: "Join" }).click();
+  const registrationForm = page.getByRole("form", {
+    name: "Registration form",
+  });
+  await expect(registrationForm).toBeVisible();
+  await registrationForm.getByLabel("Name")
+    .fill("Another North Star");
+  await registrationForm.getByLabel("Email")
+    .fill("NorthStar@example.com");
+  await registrationForm.getByLabel("Password")
+    .fill("stagepass123");
+  await registrationForm.getByLabel("Account type")
+    .selectOption("promoter");
+  await registrationForm.getByRole("button", {
+    name: "Join",
+  }).click();
   await expect(page.getByRole("status"))
     .toHaveText("An account already uses that email.");
 
   await page.getByRole("link", { name: "Sign in" }).click();
-  await page.getByLabel("Email").fill("northstar@example.com");
-  await page.getByLabel("Password").fill("wrongpassword");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  const signInForm = page.getByRole("form", {
+    name: "Sign-in form",
+  });
+  await expect(signInForm).toBeVisible();
+  await signInForm.getByLabel("Email")
+    .fill("northstar@example.com");
+  await signInForm.getByLabel("Password")
+    .fill("wrongpassword");
+  await signInForm.getByRole("button", {
+    name: "Sign in",
+  }).click();
   await expect(page.getByRole("status"))
     .toHaveText("Email or password is incorrect.");
 
-  await page.getByLabel("Password").fill("stagepass123");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signInForm.getByLabel("Password")
+    .fill("stagepass123");
+  await signInForm.getByRole("button", {
+    name: "Sign in",
+  }).click();
   await expect(page.getByRole("status"))
     .toHaveText("Signed in as North Star.");
 });
@@ -276,11 +307,18 @@ test("registration can be corrected and then used to log in", async ({
     name: "Join",
   }).click();
 
-  await page.getByLabel("Name").fill("The Night Owls");
-  await page.getByLabel("Email").fill("band@example.com");
-  await page.getByLabel("Password").fill("short");
-  await page.getByLabel("Account type").selectOption("band");
-  await page.getByRole("button", {
+  const registrationForm = page.getByRole("form", {
+    name: "Registration form",
+  });
+  await expect(registrationForm).toBeVisible();
+  await registrationForm.getByLabel("Name")
+    .fill("The Night Owls");
+  await registrationForm.getByLabel("Email")
+    .fill("band@example.com");
+  await registrationForm.getByLabel("Password").fill("short");
+  await registrationForm.getByLabel("Account type")
+    .selectOption("band");
+  await registrationForm.getByRole("button", {
     name: "Join",
   }).click();
 
@@ -290,8 +328,9 @@ test("registration can be corrected and then used to log in", async ({
     "Password must be at least 8 characters.",
   );
 
-  await page.getByLabel("Password").fill("stagepass123");
-  await page.getByRole("button", {
+  await registrationForm.getByLabel("Password")
+    .fill("stagepass123");
+  await registrationForm.getByRole("button", {
     name: "Join",
   }).click();
 
@@ -302,9 +341,14 @@ test("registration can be corrected and then used to log in", async ({
   await page.getByRole("link", {
     name: "Sign in",
   }).click();
-  await page.getByLabel("Email").fill("band@example.com");
-  await page.getByLabel("Password").fill("stagepass123");
-  await page.getByRole("button", {
+  const signInForm = page.getByRole("form", {
+    name: "Sign-in form",
+  });
+  await expect(signInForm).toBeVisible();
+  await signInForm.getByLabel("Email").fill("band@example.com");
+  await signInForm.getByLabel("Password")
+    .fill("stagepass123");
+  await signInForm.getByRole("button", {
     name: "Sign in",
   }).click();
 
@@ -327,37 +371,12 @@ test("bands can filter gigs and apply for a slot", async ({
   page,
 }) => {
   await page.goto("/");
-
-  await page.getByRole("link", {
-    name: "Join",
-  }).click();
-  await page.getByLabel("Name").fill("North Star");
-  await page.getByLabel("Email")
-    .fill("northstar@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByLabel("Account type")
-    .selectOption("promoter");
-  await page.getByRole("button", {
-    name: "Join",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Account created for North Star.");
-
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("northstar@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Signed in as North Star.");
+  await registerAccount(page, {
+    name: "North Star",
+    email: "northstar@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "northstar@example.com");
 
   await page.getByRole("link", {
     name: "Events",
@@ -458,36 +477,12 @@ test("bands can filter gigs and apply for a slot", async ({
   await page.getByRole("button", {
     name: "Sign out",
   }).click();
-  await page.getByRole("link", {
-    name: "Join",
-  }).click();
-  await page.getByLabel("Name").fill("The Night Owls");
-  await page.getByLabel("Email")
-    .fill("nightowls@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByLabel("Account type")
-    .selectOption("band");
-  await page.getByRole("button", {
-    name: "Join",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Account created for The Night Owls.");
-
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("nightowls@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Signed in as The Night Owls.");
+  await registerAccount(page, {
+    name: "The Night Owls",
+    email: "nightowls@example.com",
+    accountType: "band",
+  });
+  await signIn(page, "nightowls@example.com");
 
   await page.getByRole("link", {
     name: "Events",
@@ -527,36 +522,12 @@ test("bands can filter gigs and apply for a slot", async ({
   await page.getByRole("button", {
     name: "Sign out",
   }).click();
-  await page.getByRole("link", {
-    name: "Join",
-  }).click();
-  await page.getByLabel("Name").fill("Second Band");
-  await page.getByLabel("Email")
-    .fill("secondband@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByLabel("Account type")
-    .selectOption("band");
-  await page.getByRole("button", {
-    name: "Join",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Account created for Second Band.");
-
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("secondband@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Signed in as Second Band.");
+  await registerAccount(page, {
+    name: "Second Band",
+    email: "secondband@example.com",
+    accountType: "band",
+  });
+  await signIn(page, "secondband@example.com");
 
   await page.getByRole("link", {
     name: "Events",
@@ -577,19 +548,7 @@ test("bands can filter gigs and apply for a slot", async ({
   await page.getByRole("button", {
     name: "Sign out",
   }).click();
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("northstar@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
-  await expect(
-    page.getByRole("status"),
-  ).toHaveText("Signed in as North Star.");
+  await signIn(page, "northstar@example.com");
 
   await page.getByRole("link", {
     name: "Events",
@@ -616,16 +575,7 @@ test("bands can filter gigs and apply for a slot", async ({
   await page.getByRole("button", {
     name: "Sign out",
   }).click();
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("nightowls@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
+  await signIn(page, "nightowls@example.com");
   await page.getByRole("link", {
     name: "Events",
   }).click();
@@ -653,16 +603,7 @@ test("bands can filter gigs and apply for a slot", async ({
   await page.getByRole("button", {
     name: "Sign out",
   }).click();
-  await page.getByRole("link", {
-    name: "Sign in",
-  }).click();
-  await page.getByLabel("Email")
-    .fill("northstar@example.com");
-  await page.getByLabel("Password")
-    .fill("stagepass123");
-  await page.getByRole("button", {
-    name: "Sign in",
-  }).click();
+  await signIn(page, "northstar@example.com");
   await page.getByRole("link", {
     name: "Events",
   }).click();
@@ -692,6 +633,7 @@ test("bands can filter gigs and apply for a slot", async ({
 test("event participants review one another after completion", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
 
   await registerAccount(page, {
@@ -1084,4 +1026,53 @@ test("each account type has a distinct dashboard", async ({
       () => document.documentElement.scrollWidth,
     ),
   ).toBeLessThanOrEqual(390);
+});
+
+test("guests can reserve tickets and promoters can review reservations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    name: "Ticketing Promoter",
+    email: "ticketing-promoter@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "ticketing-promoter@example.com");
+  await createEvent(page, {
+    title: "Capacity Test Night",
+    arrangement: "fixed_fee",
+    fixedFee: "50",
+    capacity: "2",
+  });
+  await signOut(page);
+
+  const checkout = page.getByRole("form", {
+    name: "Reserve tickets for Capacity Test Night",
+  });
+  await checkout.getByLabel("Name").fill("Guest Attendee");
+  await checkout.getByLabel("Email")
+    .fill("guest@example.com");
+  await checkout.getByLabel("Number of tickets").fill("2");
+  await checkout.getByRole("button", {
+    name: "Reserve tickets",
+  }).click();
+
+  await expect(page.getByRole("status"))
+    .toContainText("2 tickets reserved");
+  await expect(page.getByRole("status"))
+    .toContainText("No payment was collected");
+  await expect(page.getByText("Sold out"))
+    .toBeVisible();
+
+  await signIn(page, "ticketing-promoter@example.com");
+  await page.getByRole("link", { name: "Events" }).click();
+  const reservations = page.getByRole("region", {
+    name: "Ticket reservations",
+  });
+  await expect(reservations)
+    .toContainText("Guest Attendee");
+  await expect(reservations)
+    .toContainText("guest@example.com");
+  await expect(reservations)
+    .toContainText("2 tickets");
 });

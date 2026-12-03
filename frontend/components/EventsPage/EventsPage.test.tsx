@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 
 import { createBasicProfile, createProfileStore } from "../../../backend/components/profileStore/profileStore";
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
+import { createTicketOrderStore } from "../../../backend/components/ticketOrderStore/ticketOrderStore";
 import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import { EventsPage } from "./EventsPage";
 import type {
@@ -260,6 +261,152 @@ describe("EventsPage", () => {
         name: "Publish an event",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("lets a guest reserve tickets without processing payment", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([promoterEvent]),
+    );
+
+    render(<EventsPage />);
+
+    const checkout = screen.getByRole("form", {
+      name: "Reserve tickets for North Star Sessions",
+    });
+    await user.type(
+      within(checkout).getByLabelText("Name"),
+      "Guest Attendee",
+    );
+    await user.type(
+      within(checkout).getByLabelText("Email"),
+      "guest@example.com",
+    );
+    await user.click(
+      within(checkout).getByRole("button", {
+        name: "Reserve tickets",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent(
+        "1 ticket reserved for North Star Sessions. No payment was collected.",
+      );
+    expect(screen.getByText(/Reservation total: £12\.00/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/99 remaining/))
+      .toBeInTheDocument();
+    expect(
+      createTicketOrderStore(localStorage)
+        .getReservedQuantity(promoterEvent.id),
+    ).toBe(1);
+
+    await user.clear(
+      within(checkout).getByLabelText("Number of tickets"),
+    );
+    await user.type(
+      within(checkout).getByLabelText("Number of tickets"),
+      "2",
+    );
+    await user.click(
+      within(checkout).getByRole("button", {
+        name: "Reserve tickets",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent(
+        "2 tickets reserved for North Star Sessions.",
+      );
+    expect(screen.getByText(/97 remaining/))
+      .toBeInTheDocument();
+    expect(
+      createTicketOrderStore(localStorage)
+        .getReservedQuantity(promoterEvent.id),
+    ).toBe(3);
+  });
+
+  it("shows event ticket reservations to its promoter", () => {
+    const ticketStore = createTicketOrderStore(localStorage);
+    ticketStore.reserve({
+      event: promoterEvent,
+      attendeeName: "Guest Attendee",
+      attendeeEmail: "guest@example.com",
+      quantity: 1,
+    });
+    ticketStore.reserve({
+      event: promoterEvent,
+      attendeeName: "Another Guest",
+      attendeeEmail: "another@example.com",
+      quantity: 2,
+    });
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([promoterEvent]),
+    );
+
+    render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    const reservations = screen.getByRole("region", {
+      name: "Ticket reservations",
+    });
+    expect(reservations).toHaveTextContent("Tickets reserved: 3");
+    expect(reservations).toHaveTextContent("Orders: 2");
+    expect(reservations).toHaveTextContent("Guest Attendee");
+    expect(reservations).toHaveTextContent("guest@example.com");
+    expect(reservations).toHaveTextContent("1 ticket · £12.00");
+    expect(reservations).toHaveTextContent("2 tickets · £24.00");
+    expect(reservations)
+      .toHaveTextContent("No payments have been processed.");
+  });
+
+  it.each([
+    {
+      failure: new Error("Storage is unavailable."),
+      expected: "Storage is unavailable.",
+    },
+    {
+      failure: "storage failure",
+      expected: "Ticket reservation failed.",
+    },
+  ])("reports ticket storage failures", async ({
+    failure,
+    expected,
+  }) => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([promoterEvent]),
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw failure;
+      });
+
+    render(<EventsPage />);
+
+    const checkout = screen.getByRole("form", {
+      name: "Reserve tickets for North Star Sessions",
+    });
+    await user.type(
+      within(checkout).getByLabelText("Name"),
+      "Guest Attendee",
+    );
+    await user.type(
+      within(checkout).getByLabelText("Email"),
+      "guest@example.com",
+    );
+    await user.click(
+      within(checkout).getByRole("button", {
+        name: "Reserve tickets",
+      }),
+    );
+
+    expect(screen.getByRole("status"))
+      .toHaveTextContent(expected);
   });
 
   it("does not offer event creation to bands", () => {

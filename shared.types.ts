@@ -118,6 +118,18 @@ export type LiveEvent = {
   slots: PerformanceSlot[];
 };
 
+export type TicketOrder = {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  quantity: number;
+  unitPricePence: number;
+  totalPence: number;
+  createdAt: string;
+};
+
 export type VenueAvailability = {
   venueId: string;
   calendarEnabled: boolean;
