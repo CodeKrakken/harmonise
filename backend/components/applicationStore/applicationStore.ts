@@ -1,4 +1,6 @@
+import { isFinancialTerms } from "../../../shared.functions";
 import type {
+  ConfirmedBooking,
   GigApplication,
   LocalAccount,
   LiveEvent,
@@ -19,17 +21,82 @@ type ApplicationSubmission = {
   message: string;
 };
 
+type ApplicationInvitation = {
+  applicationId: string;
+  promoter: LocalAccount;
+  event: LiveEvent;
+};
+
+type InvitationResponse = {
+  applicationId: string;
+  band: LocalAccount;
+  event: LiveEvent;
+  decision: "accept" | "decline";
+};
+
+type ApplicationDecision = {
+  applicationId: string;
+  promoter: LocalAccount;
+  events: LiveEvent[];
+};
+
+type BulkApplicationDecision = {
+  applicationIds: string[];
+  promoter: LocalAccount;
+  events: LiveEvent[];
+};
+
 type ApplicationStore = {
   getAll: () => GigApplication[];
   getByBandId: (bandId: string) => GigApplication[];
   getByEventIds: (eventIds: string[]) => GigApplication[];
+  getConfirmedBookings: () => ConfirmedBooking[];
   submit: (submission: ApplicationSubmission) => GigApplication;
+  invite: (invitation: ApplicationInvitation) => GigApplication;
+  respondToInvitation: (
+    response: InvitationResponse,
+  ) => GigApplication;
+  decline: (decision: ApplicationDecision) => GigApplication;
+  declineMany: (
+    decision: BulkApplicationDecision,
+  ) => GigApplication[];
 };
 
 function isObject(
   value: unknown,
 ): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function isTimestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
+function isConfirmedBooking(
+  value: unknown,
+): value is ConfirmedBooking {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  return (
+    typeof value.id === "string" &&
+    typeof value.applicationId === "string" &&
+    typeof value.eventId === "string" &&
+    typeof value.eventTitle === "string" &&
+    typeof value.slotId === "string" &&
+    typeof value.slotTitle === "string" &&
+    typeof value.promoterId === "string" &&
+    typeof value.bandId === "string" &&
+    typeof value.bandName === "string" &&
+    isTimestamp(value.startsAt) &&
+    isFinancialTerms(value.financialTerms) &&
+    value.status === "confirmed" &&
+    isTimestamp(value.confirmedAt)
+  );
 }
 
 function isGigApplication(
@@ -39,16 +106,56 @@ function isGigApplication(
     return false;
   }
 
-  return (
+  const isValidBase = (
     typeof value.id === "string" &&
     typeof value.eventId === "string" &&
     typeof value.slotId === "string" &&
     typeof value.bandId === "string" &&
     typeof value.bandName === "string" &&
     typeof value.message === "string" &&
-    value.status === "pending" &&
-    typeof value.createdAt === "string" &&
-    Number.isFinite(Date.parse(value.createdAt))
+    isTimestamp(value.createdAt)
+  );
+
+  if (!isValidBase) {
+    return false;
+  }
+
+  if (value.status === "pending") {
+    return (
+      value.invitedAt === undefined &&
+      value.respondedAt === undefined &&
+      value.booking === undefined
+    );
+  }
+
+  if (value.status === "invited") {
+    return (
+      isTimestamp(value.invitedAt) &&
+      value.respondedAt === undefined &&
+      value.booking === undefined
+    );
+  }
+
+  if (value.status === "accepted") {
+    return (
+      isTimestamp(value.invitedAt) &&
+      isTimestamp(value.respondedAt) &&
+      isConfirmedBooking(value.booking) &&
+      value.booking.applicationId === value.id &&
+      value.booking.eventId === value.eventId &&
+      value.booking.slotId === value.slotId &&
+      value.booking.bandId === value.bandId
+    );
+  }
+
+  return (
+    value.status === "declined" &&
+    isTimestamp(value.respondedAt) &&
+    (
+      value.invitedAt === undefined ||
+      isTimestamp(value.invitedAt)
+    ) &&
+    value.booking === undefined
   );
 }
 
@@ -105,6 +212,86 @@ function createApplicationStore(
     );
   }
 
+  function getConfirmedBookings(): ConfirmedBooking[] {
+    return getAll().flatMap((application) =>
+      application.status === "accepted" &&
+        application.booking
+        ? [application.booking]
+        : [],
+    );
+  }
+
+  function saveApplications(
+    applications: GigApplication[],
+  ): void {
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(applications),
+    );
+  }
+
+  function getApplicationIndex(
+    applications: GigApplication[],
+    applicationId: string,
+  ): number {
+    const index = applications.findIndex(
+      (application) => application.id === applicationId,
+    );
+
+    if (index < 0) {
+      throw new Error("Application not found.");
+    }
+
+    return index;
+  }
+
+  function assertPromoter(
+    promoter: LocalAccount,
+  ): void {
+    if (promoter.accountType !== "promoter") {
+      throw new Error(
+        "Only promoters can manage applications.",
+      );
+    }
+  }
+
+  function assertOwnedApplication(
+    application: GigApplication,
+    promoter: LocalAccount,
+    events: LiveEvent[],
+  ): void {
+    if (
+      !events.some(
+        (event) =>
+          event.id === application.eventId &&
+          event.promoterId === promoter.id,
+      )
+    ) {
+      throw new Error(
+        "This application does not belong to your events.",
+      );
+    }
+  }
+
+  function getAvailableSlot(
+    event: LiveEvent,
+    slotId: string,
+  ): PerformanceSlot {
+    const slot = event.slots.find(
+      (item) =>
+        item.id === slotId &&
+        item.status === "available",
+    );
+
+    if (event.status !== "open" || !slot) {
+      throw new Error(
+        "This performance slot is not available.",
+      );
+    }
+
+    return slot;
+  }
+
   function submit({
     event,
     slot,
@@ -141,6 +328,19 @@ function createApplicationStore(
       );
     }
 
+    const slotAlreadyBooked = applications.some(
+      (application) =>
+        application.eventId === event.id &&
+        application.slotId === availableSlot.id &&
+        application.status === "accepted",
+    );
+
+    if (slotAlreadyBooked) {
+      throw new Error(
+        "This performance slot is not available.",
+      );
+    }
+
     const application: GigApplication = {
       id: globalThis.crypto.randomUUID(),
       eventId: event.id,
@@ -160,11 +360,271 @@ function createApplicationStore(
     return application;
   }
 
+  function invite({
+    applicationId,
+    promoter,
+    event,
+  }: ApplicationInvitation): GigApplication {
+    assertPromoter(promoter);
+    const applications = getAll();
+    const index = getApplicationIndex(
+      applications,
+      applicationId,
+    );
+    const application = applications[index];
+
+    if (
+      application.eventId !== event.id ||
+      event.promoterId !== promoter.id
+    ) {
+      throw new Error(
+        "This application does not belong to your events.",
+      );
+    }
+
+    if (application.status !== "pending") {
+      throw new Error(
+        "Only pending applications can receive an invitation.",
+      );
+    }
+
+    const slot = getAvailableSlot(event, application.slotId);
+    const anotherInvitationIsPending = applications.some(
+      (item) =>
+        item.eventId === event.id &&
+        item.slotId === slot.id &&
+        (
+          item.status === "invited" ||
+          item.status === "accepted"
+        ),
+    );
+
+    if (anotherInvitationIsPending) {
+      throw new Error(
+        "An invitation is already pending for this slot.",
+      );
+    }
+
+    const invited: GigApplication = {
+      ...application,
+      status: "invited",
+      invitedAt: new Date().toISOString(),
+    };
+    const updated = applications.map((item, itemIndex) =>
+      itemIndex === index ? invited : item,
+    );
+    saveApplications(updated);
+
+    return invited;
+  }
+
+  function respondToInvitation({
+    applicationId,
+    band,
+    event,
+    decision,
+  }: InvitationResponse): GigApplication {
+    if (band.accountType !== "band") {
+      throw new Error(
+        "Only bands can respond to invitations.",
+      );
+    }
+
+    const applications = getAll();
+    const index = getApplicationIndex(
+      applications,
+      applicationId,
+    );
+    const application = applications[index];
+
+    if (application.bandId !== band.id) {
+      throw new Error(
+        "This invitation does not belong to your band.",
+      );
+    }
+
+    if (
+      application.status !== "invited" ||
+      application.eventId !== event.id
+    ) {
+      throw new Error("This invitation is no longer active.");
+    }
+
+    const slot = event.slots.find(
+      (item) => item.id === application.slotId,
+    );
+
+    if (!slot) {
+      throw new Error(
+        "This performance slot is not available.",
+      );
+    }
+
+    const respondedAt = new Date().toISOString();
+    let updatedApplication: GigApplication;
+
+    if (decision === "decline") {
+      updatedApplication = {
+        ...application,
+        status: "declined",
+        respondedAt,
+      };
+    } else {
+      const availableSlot = getAvailableSlot(
+        event,
+        slot.id,
+      );
+      const alreadyBooked = applications.some(
+        (item) =>
+          item.eventId === event.id &&
+          item.slotId === availableSlot.id &&
+          item.status === "accepted",
+      );
+
+      if (alreadyBooked) {
+        throw new Error(
+          "This performance slot is not available.",
+        );
+      }
+
+      const booking: ConfirmedBooking = {
+        id: globalThis.crypto.randomUUID(),
+        applicationId: application.id,
+        eventId: event.id,
+        eventTitle: event.title,
+        slotId: availableSlot.id,
+        slotTitle: availableSlot.title,
+        promoterId: event.promoterId,
+        bandId: band.id,
+        bandName: band.name,
+        startsAt: event.startsAt,
+        financialTerms: availableSlot.financialTerms,
+        status: "confirmed",
+        confirmedAt: respondedAt,
+      };
+
+      updatedApplication = {
+        ...application,
+        status: "accepted",
+        respondedAt,
+        booking,
+      };
+    }
+
+    const updated = applications.map((item, itemIndex) =>
+      itemIndex === index ? updatedApplication : item,
+    );
+    saveApplications(updated);
+
+    return updatedApplication;
+  }
+
+  function decline({
+    applicationId,
+    promoter,
+    events,
+  }: ApplicationDecision): GigApplication {
+    const applicationIds: [string] = [applicationId];
+    const declined = declineMany({
+      applicationIds,
+      promoter,
+      events,
+    });
+    const [application] = declined;
+    return application;
+  }
+
+  function declineMany(
+    decision: BulkApplicationDecision & {
+      applicationIds: [string, ...string[]];
+    },
+  ): [GigApplication, ...GigApplication[]];
+  function declineMany(
+    decision: BulkApplicationDecision,
+  ): GigApplication[];
+  function declineMany({
+    applicationIds,
+    promoter,
+    events,
+  }: BulkApplicationDecision): GigApplication[] {
+    assertPromoter(promoter);
+
+    const uniqueIds = [...new Set(applicationIds)];
+
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+
+    const applications = getAll();
+    if (
+      uniqueIds.some(
+        (applicationId) =>
+          !applications.some(
+            (application) =>
+              application.id === applicationId,
+          ),
+      )
+    ) {
+      throw new Error(
+        "One or more applications cannot be declined.",
+      );
+    }
+
+    const selected = uniqueIds.map((applicationId) => {
+      const index = getApplicationIndex(
+        applications,
+        applicationId,
+      );
+      const application = applications[index];
+
+      assertOwnedApplication(
+        application,
+        promoter,
+        events,
+      );
+
+      if (application.status !== "pending") {
+        throw new Error(
+          "One or more applications cannot be declined.",
+        );
+      }
+
+      return application;
+    });
+
+    const respondedAt = new Date().toISOString();
+    const declinedApplications = selected.map(
+      (application) => ({
+        ...application,
+        status: "declined" as const,
+        respondedAt,
+      }),
+    );
+    const declinedById = new Map(
+      declinedApplications.map((application) => [
+        application.id,
+        application,
+      ]),
+    );
+    const updated = applications.map(
+      (application) =>
+        declinedById.get(application.id) ?? application,
+    );
+    saveApplications(updated);
+
+    return declinedApplications;
+  }
+
   return {
     getAll,
     getByBandId,
     getByEventIds,
+    getConfirmedBookings,
     submit,
+    invite,
+    respondToInvitation,
+    decline,
+    declineMany,
   };
 }
 

@@ -10,7 +10,7 @@ import { View } from "react-native-web";
 
 import { createAccountStore } from "../backend/components/accountStore/accountStore";
 import { sampleProfiles } from "../shared.data";
-import type { LocalAccount } from "../shared.types";
+import type { LocalAccount, Profile } from "../shared.types";
 import { AuthForm } from "./components/AuthForm/AuthForm";
 import type { AuthSubmission } from "./components/AuthForm/AuthForm";
 import { EventsPage } from "./components/EventsPage/EventsPage";
@@ -21,6 +21,10 @@ const accountStore = createAccountStore(
   window.localStorage,
 );
 
+const retrievedProfiles = localStorage.getItem("live-music-accounts");
+
+const displayProfiles = JSON.parse(retrievedProfiles!) || sampleProfiles
+
 function HomePage() {
   return (
     <section>
@@ -30,7 +34,7 @@ function HomePage() {
 
       <h2></h2>
       <div className="profile-list">
-        {sampleProfiles.map((profile) => (
+        {displayProfiles.map((profile: Profile) => (
           <Link
             className="profile-link"
             key={profile.id}

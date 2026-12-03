@@ -27,6 +27,13 @@ const promoter: LocalAccount = {
   accountType: "promoter",
 };
 
+const secondBand: LocalAccount = {
+  id: "band-2",
+  name: "The Second Band",
+  email: "second@example.com",
+  accountType: "band",
+};
+
 const event: LiveEvent = {
   id: "event-1",
   promoterId: promoter.id,
@@ -131,6 +138,466 @@ describe("createApplicationStore", () => {
     expect(store.getByEventIds([event.id]))
       .toEqual([ownApplication]);
     expect(store.getByEventIds([])).toEqual([]);
+  });
+
+  it("allows only one active invitation per slot", () => {
+    const store = createApplicationStore(localStorage);
+    const first = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    const second = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+
+    expect(store.invite({
+      applicationId: first.id,
+      promoter,
+      event,
+    })).toMatchObject({
+      status: "invited",
+      eventId: event.id,
+      slotId: slot.id,
+    });
+    expect(() => store.invite({
+      applicationId: second.id,
+      promoter,
+      event,
+    })).toThrow(
+      "An invitation is already pending for this slot.",
+    );
+  });
+
+  it("rejects invitations for missing, foreign, closed, filled, or already-invited applications", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+
+    expect(() => store.invite({
+      applicationId: "missing-application",
+      promoter,
+      event,
+    })).toThrow("Application not found.");
+    expect(() => store.invite({
+      applicationId: application.id,
+      promoter: band,
+      event,
+    })).toThrow("Only promoters can manage applications.");
+    expect(() => store.invite({
+      applicationId: application.id,
+      promoter,
+      event: { ...event, promoterId: "another-promoter" },
+    })).toThrow("This application does not belong to your events.");
+    expect(() => store.invite({
+      applicationId: application.id,
+      promoter,
+      event: { ...event, status: "draft" },
+    })).toThrow("This performance slot is not available.");
+    expect(() => store.invite({
+      applicationId: application.id,
+      promoter,
+      event: {
+        ...event,
+        slots: event.slots.map((eventSlot) => ({
+          ...eventSlot,
+          status: "filled",
+        })),
+      },
+    })).toThrow("This performance slot is not available.");
+
+    store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    });
+    expect(() => store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    })).toThrow(
+      "Only pending applications can receive an invitation.",
+    );
+  });
+
+  it("lets a band decline an invitation so another can be invited", () => {
+    const store = createApplicationStore(localStorage);
+    const first = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    const second = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+
+    store.invite({
+      applicationId: first.id,
+      promoter,
+      event,
+    });
+    const declined = store.respondToInvitation({
+      applicationId: first.id,
+      band,
+      event,
+      decision: "decline",
+    });
+
+    expect(declined.status).toBe("declined");
+    expect(store.getConfirmedBookings()).toEqual([]);
+    expect(store.invite({
+      applicationId: second.id,
+      promoter,
+      event,
+    }).status).toBe("invited");
+  });
+
+  it("confirms bookings and preserves other pending applications", () => {
+    const store = createApplicationStore(localStorage);
+    const selected = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "We would love to play.",
+    });
+    const other = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+    const third = store.submit({
+      event,
+      slot,
+      applicant: { ...secondBand, id: "band-4" },
+      message: "",
+    });
+
+    store.invite({
+      applicationId: selected.id,
+      promoter,
+      event,
+    });
+    const accepted = store.respondToInvitation({
+      applicationId: selected.id,
+      band,
+      event,
+      decision: "accept",
+    });
+
+    expect(accepted).toMatchObject({
+      status: "accepted",
+      booking: {
+        applicationId: selected.id,
+        eventId: event.id,
+        slotId: slot.id,
+        bandId: band.id,
+        promoterId: promoter.id,
+        financialTerms: slot.financialTerms,
+        status: "confirmed",
+      },
+    });
+    expect(store.getConfirmedBookings()).toEqual([
+      accepted.booking,
+    ]);
+    expect(
+      store.getAll().find((application) =>
+        application.id === other.id,
+      )?.status,
+    ).toBe("pending");
+    expect(
+      store.getAll().find((application) =>
+        application.id === third.id,
+      )?.status,
+    ).toBe("pending");
+    expect(() => store.submit({
+      event,
+      slot,
+      applicant: {
+        ...secondBand,
+        id: "band-3",
+      },
+      message: "",
+    })).toThrow("This performance slot is not available.");
+  });
+
+  it("declines selected applications in bulk without auto-declining others", () => {
+    const store = createApplicationStore(localStorage);
+    const first = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    const second = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+
+    const declined = store.declineMany({
+      applicationIds: [first.id, second.id],
+      promoter,
+      events: [event],
+    });
+
+    expect(declined.map((application) => application.status))
+      .toEqual(["declined", "declined"]);
+  });
+
+  it("allows a promoter to decline an application they own", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+
+    expect(store.decline({
+      applicationId: application.id,
+      promoter,
+      events: [event],
+    }).status).toBe("declined");
+    expect(() => store.decline({
+      applicationId: application.id,
+      promoter: {
+        ...promoter,
+        id: "another-promoter",
+      },
+      events: [event],
+    })).toThrow("This application does not belong to your events.");
+  });
+
+  it("creates a confirmed booking when the invited band accepts", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+
+    store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    });
+    const accepted = store.respondToInvitation({
+      applicationId: application.id,
+      band,
+      event,
+      decision: "accept",
+    });
+
+    expect(accepted.status).toBe("accepted");
+    expect(accepted.booking).toMatchObject({
+      applicationId: application.id,
+      eventId: event.id,
+      slotId: slot.id,
+      bandId: band.id,
+      promoterId: promoter.id,
+      eventTitle: event.title,
+      slotTitle: slot.title,
+      financialTerms: slot.financialTerms,
+      status: "confirmed",
+    });
+    expect(store.getConfirmedBookings())
+      .toEqual([accepted.booking]);
+  });
+
+  it("requires the invited band to respond to an invitation", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+
+    store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    });
+
+    expect(() => store.respondToInvitation({
+      applicationId: application.id,
+      band: secondBand,
+      event,
+      decision: "accept",
+    })).toThrow("This invitation does not belong to your band.");
+  });
+
+  it("rejects responses from non-bands and inactive or stale invitations", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+
+    expect(() => store.respondToInvitation({
+      applicationId: application.id,
+      band: promoter,
+      event,
+      decision: "accept",
+    })).toThrow("Only bands can respond to invitations.");
+    expect(() => store.respondToInvitation({
+      applicationId: application.id,
+      band,
+      event,
+      decision: "accept",
+    })).toThrow("This invitation is no longer active.");
+
+    store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    });
+    expect(() => store.respondToInvitation({
+      applicationId: application.id,
+      band,
+      event: { ...event, id: "another-event" },
+      decision: "accept",
+    })).toThrow("This invitation is no longer active.");
+    expect(() => store.respondToInvitation({
+      applicationId: application.id,
+      band,
+      event: { ...event, slots: [] },
+      decision: "decline",
+    })).toThrow("This performance slot is not available.");
+  });
+
+  it("prevents accepting an invitation when the slot was already booked", () => {
+    const store = createApplicationStore(localStorage);
+    const acceptedApplication = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    const waitingApplication = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+
+    store.invite({
+      applicationId: acceptedApplication.id,
+      promoter,
+      event,
+    });
+    store.respondToInvitation({
+      applicationId: acceptedApplication.id,
+      band,
+      event,
+      decision: "accept",
+    });
+
+    const applications = store.getAll();
+    const storedWaitingApplication = applications.find(
+      (application) => application.id === waitingApplication.id,
+    );
+    expect(storedWaitingApplication).toBeDefined();
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify(applications.map((application) =>
+        application.id === waitingApplication.id
+          ? {
+              ...application,
+              status: "invited",
+              invitedAt: "2027-01-04T00:00:00.000Z",
+            }
+          : application,
+      )),
+    );
+
+    expect(() => store.respondToInvitation({
+      applicationId: waitingApplication.id,
+      band: secondBand,
+      event,
+      decision: "accept",
+    })).toThrow("This performance slot is not available.");
+  });
+
+  it("declines selected applications in bulk without partial changes", () => {
+    const store = createApplicationStore(localStorage);
+    const first = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    const second = store.submit({
+      event,
+      slot,
+      applicant: secondBand,
+      message: "",
+    });
+
+    expect(() => store.declineMany({
+      applicationIds: [
+        first.id,
+        second.id,
+        "missing-application",
+      ],
+      promoter,
+      events: [event],
+    })).toThrow("One or more applications cannot be declined.");
+    expect(store.getAll().map((application) =>
+      application.status,
+    )).toEqual(["pending", "pending"]);
+  });
+
+  it("returns no declined applications when the bulk selection is empty", () => {
+    const store = createApplicationStore(localStorage);
+
+    expect(store.declineMany({
+      applicationIds: [],
+      promoter,
+      events: [event],
+    })).toEqual([]);
+    expect(store.getAll()).toEqual([]);
+  });
+
+  it("does not bulk-decline an application that is no longer pending", () => {
+    const store = createApplicationStore(localStorage);
+    const application = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    store.invite({
+      applicationId: application.id,
+      promoter,
+      event,
+    });
+
+    expect(() => store.declineMany({
+      applicationIds: [application.id],
+      promoter,
+      events: [event],
+    })).toThrow(
+      "One or more applications cannot be declined.",
+    );
+    expect(store.getAll()[0].status).toBe("invited");
   });
 
   it("prevents a band applying to the same slot twice", () => {
@@ -244,6 +711,17 @@ describe("createApplicationStore", () => {
     localStorage.setItem(
       "live-music-applications",
       JSON.stringify([{
+        id: "application-missing-required-fields",
+      }]),
+    );
+
+    expect(() =>
+      createApplicationStore(localStorage).getAll(),
+    ).toThrow("Stored applications are invalid.");
+
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
         id: "app-1",
         eventId: event.id,
         slotId: slot.id,
@@ -262,6 +740,64 @@ describe("createApplicationStore", () => {
     localStorage.setItem(
       "live-music-applications",
       JSON.stringify({ not: "an array" }),
+    );
+
+    expect(() =>
+      createApplicationStore(localStorage).getAll(),
+    ).toThrow("Stored applications are invalid.");
+  });
+
+  it("rejects accepted applications with malformed booking terms", () => {
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        id: "application-1",
+        eventId: event.id,
+        slotId: slot.id,
+        bandId: band.id,
+        bandName: band.name,
+        message: "",
+        status: "accepted",
+        createdAt: "2027-01-01T00:00:00.000Z",
+        invitedAt: "2027-01-02T00:00:00.000Z",
+        respondedAt: "2027-01-03T00:00:00.000Z",
+        booking: null,
+      }]),
+    );
+
+    expect(() =>
+      createApplicationStore(localStorage).getAll(),
+    ).toThrow("Stored applications are invalid.");
+
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        id: "application-1",
+        eventId: event.id,
+        slotId: slot.id,
+        bandId: band.id,
+        bandName: band.name,
+        message: "",
+        status: "accepted",
+        createdAt: "2027-01-01T00:00:00.000Z",
+        invitedAt: "2027-01-02T00:00:00.000Z",
+        respondedAt: "2027-01-03T00:00:00.000Z",
+        booking: {
+          id: "booking-1",
+          applicationId: "application-1",
+          eventId: event.id,
+          eventTitle: event.title,
+          slotId: slot.id,
+          slotTitle: slot.title,
+          promoterId: promoter.id,
+          bandId: band.id,
+          bandName: band.name,
+          startsAt: event.startsAt,
+          financialTerms: { type: "unknown" },
+          status: "confirmed",
+          confirmedAt: "2027-01-03T00:00:00.000Z",
+        },
+      }]),
     );
 
     expect(() =>

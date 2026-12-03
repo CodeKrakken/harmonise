@@ -293,6 +293,56 @@ test("bands can filter gigs and apply for a slot", async ({
     name: "Sign out",
   }).click();
   await page.getByRole("link", {
+    name: "Join",
+  }).click();
+  await page.getByLabel("Name").fill("Second Band");
+  await page.getByLabel("Email")
+    .fill("secondband@example.com");
+  await page.getByLabel("Password")
+    .fill("stagepass123");
+  await page.getByLabel("Account type")
+    .selectOption("band");
+  await page.getByRole("button", {
+    name: "Join",
+  }).click();
+  await expect(
+    page.getByRole("status"),
+  ).toHaveText("Account created for Second Band.");
+
+  await page.getByRole("link", {
+    name: "Sign in",
+  }).click();
+  await page.getByLabel("Email")
+    .fill("secondband@example.com");
+  await page.getByLabel("Password")
+    .fill("stagepass123");
+  await page.getByRole("button", {
+    name: "Sign in",
+  }).click();
+  await expect(
+    page.getByRole("status"),
+  ).toHaveText("Signed in as Second Band.");
+
+  await page.getByRole("link", {
+    name: "Events",
+  }).click();
+  await page.getByLabel("Filter by location")
+    .fill("camden");
+  await page.getByLabel("Filter by genre")
+    .fill("soul");
+  await page.getByLabel("Filter by date")
+    .fill("2027-02-14");
+  await page.getByRole("button", {
+    name: "Apply for Opening act",
+  }).click();
+  await expect(
+    page.getByRole("status"),
+  ).toHaveText("Application sent for Opening act.");
+
+  await page.getByRole("button", {
+    name: "Sign out",
+  }).click();
+  await page.getByRole("link", {
     name: "Sign in",
   }).click();
   await page.getByLabel("Email")
@@ -318,7 +368,88 @@ test("bands can filter gigs and apply for a slot", async ({
     }),
   ).toBeVisible();
   await expect(inbox).toContainText("The Night Owls");
+  await expect(inbox).toContainText("Second Band");
   await expect(inbox).toContainText("February Soul Session");
   await expect(inbox).toContainText("Opening act");
   await expect(inbox).toContainText("Pending");
+
+  await inbox.getByRole("button", {
+    name: "Invite The Night Owls for Opening act",
+  }).click();
+  await expect(inbox).toContainText("Invitation sent");
+
+  await page.getByRole("button", {
+    name: "Sign out",
+  }).click();
+  await page.getByRole("link", {
+    name: "Sign in",
+  }).click();
+  await page.getByLabel("Email")
+    .fill("nightowls@example.com");
+  await page.getByLabel("Password")
+    .fill("stagepass123");
+  await page.getByRole("button", {
+    name: "Sign in",
+  }).click();
+  await page.getByRole("link", {
+    name: "Events",
+  }).click();
+
+  const invitations = page.getByRole("region", {
+    name: "Invitations",
+  });
+  await expect(invitations).toContainText("Opening act");
+  await invitations.getByRole("button", {
+    name: "Accept invitation for Opening act",
+  }).click();
+  await expect(page.getByRole("status"))
+    .toHaveText("Booking confirmed for Opening act.");
+
+  const bookings = page.getByRole("region", {
+    name: "Confirmed bookings",
+  });
+  await expect(bookings).toContainText(
+    "February Soul Session",
+  );
+  await expect(bookings).toContainText(
+    "Fixed fee £50.00",
+  );
+
+  await page.getByRole("button", {
+    name: "Sign out",
+  }).click();
+  await page.getByRole("link", {
+    name: "Sign in",
+  }).click();
+  await page.getByLabel("Email")
+    .fill("northstar@example.com");
+  await page.getByLabel("Password")
+    .fill("stagepass123");
+  await page.getByRole("button", {
+    name: "Sign in",
+  }).click();
+  await page.getByRole("link", {
+    name: "Events",
+  }).click();
+
+  const reviewedInbox = page.getByRole("region", {
+    name: "Applications to your events",
+  });
+  const secondBandApplication = reviewedInbox
+    .getByRole("listitem")
+    .filter({ hasText: "Second Band" });
+  await expect(secondBandApplication)
+    .toContainText("Pending");
+  await expect(secondBandApplication.getByRole("button", {
+    name: /Invite/,
+  })).toHaveCount(0);
+
+  await reviewedInbox.getByRole("checkbox", {
+    name: "Select application from Second Band for Opening act",
+  }).check();
+  await reviewedInbox.getByRole("button", {
+    name: "Decline selected applications (1)",
+  }).click();
+  await expect(secondBandApplication)
+    .toContainText("Declined");
 });

@@ -123,6 +123,22 @@ export type EventFilters = {
   date?: string;
 };
 
+export type ConfirmedBooking = {
+  id: string;
+  applicationId: string;
+  eventId: string;
+  eventTitle: string;
+  slotId: string;
+  slotTitle: string;
+  promoterId: string;
+  bandId: string;
+  bandName: string;
+  startsAt: string;
+  financialTerms: FinancialTerms;
+  status: "confirmed";
+  confirmedAt: string;
+};
+
 export type GigApplication = {
   id: string;
   eventId: string;
@@ -130,7 +146,10 @@ export type GigApplication = {
   bandId: string;
   bandName: string;
   message: string;
-  status: "pending";
+  status: "pending" | "invited" | "accepted" | "declined";
   createdAt: string;
+  invitedAt?: string;
+  respondedAt?: string;
+  booking?: ConfirmedBooking;
 };
 

@@ -1,5 +1,6 @@
 import type {
   EventFilters,
+  FinancialTerms,
   LiveEvent,
   Profile,
 } from "./shared.types";
@@ -185,6 +186,43 @@ function validateEvent(event: LiveEvent): string[] {
   return errors;
 }
 
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isFinancialTerms(
+  value: unknown,
+): value is FinancialTerms {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  if (value.type === "fixed_fee") {
+    return typeof value.amountPence === "number";
+  }
+
+  if (value.type === "percentage_ticket_revenue") {
+    return typeof value.percentage === "number";
+  }
+
+  if (value.type === "door_split") {
+    return typeof value.bandPercentage === "number";
+  }
+
+  if (
+    value.type === "guaranteed_minimum_plus_percentage"
+  ) {
+    return (
+      typeof value.minimumPence === "number" &&
+      typeof value.percentage === "number"
+    );
+  }
+
+  return value.type === "no_guarantee";
+}
+
 function localDate(value: string): string {
   const date = new Date(value);
 
@@ -223,6 +261,7 @@ function filterAvailableEvents(
 
 export {
   filterAvailableEvents,
+  isFinancialTerms,
   validateEvent,
   validateProfile,
 };

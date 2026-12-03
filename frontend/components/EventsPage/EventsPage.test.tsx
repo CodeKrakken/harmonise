@@ -71,6 +71,45 @@ const bandAccount: LocalAccount = {
   accountType: "band",
 };
 
+const secondBandAccount: LocalAccount = {
+  id: "account-band-2",
+  name: "Second Band",
+  email: "secondband@example.com",
+  accountType: "band",
+};
+
+const venueAccount: LocalAccount = {
+  id: "account-venue",
+  name: "The Lantern Room",
+  email: "venue@example.com",
+  accountType: "venue",
+};
+
+const promoterEvent: LiveEvent = {
+  ...event,
+  promoterId: promoterAccount.id,
+};
+
+function applicationFor(
+  applicant: LocalAccount,
+  id: string,
+  status: "pending" | "invited" = "pending",
+) {
+  return {
+    id,
+    eventId: promoterEvent.id,
+    slotId: promoterEvent.slots[0].id,
+    bandId: applicant.id,
+    bandName: applicant.name,
+    message: "We would love to play.",
+    status,
+    createdAt: "2027-01-01T12:00:00.000Z",
+    ...(status === "invited"
+      ? { invitedAt: "2027-01-02T12:00:00.000Z" }
+      : {}),
+  };
+}
+
 function fillNewEventForm(): void {
   fireEvent.change(
     screen.getByLabelText("Event title"),
@@ -522,6 +561,444 @@ describe("EventsPage", () => {
       await screen.findByRole("status"),
     ).toHaveTextContent(
       "Event could not be published.",
+    );
+  });
+
+  it("lets a promoter invite one applicant and bulk-decline selected applicants", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(bandAccount, "application-band"),
+      applicationFor(
+        secondBandAccount,
+        "application-second-band",
+      ),
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    const secondBandCheckbox = screen.getByRole(
+    "checkbox",
+    { name: /Second Band/ },
+    );
+    await user.click(secondBandCheckbox);
+    await user.click(secondBandCheckbox);
+    await user.click(secondBandCheckbox);
+    await user.click(
+    screen.getByRole("button", {
+      name: "Invite The Night Owls for Act 0",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Invitation sent to The Night Owls.");
+    expect(
+    screen.queryByRole("button", {
+      name: "Invite Second Band for Act 0",
+    }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline selected applications (1)",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Selected applications declined.");
+    expect(
+    JSON.parse(
+      localStorage.getItem("live-music-applications") ?? "[]",
+    ).map((application: { status: string }) => application.status),
+    ).toEqual(["invited", "declined"]);
+  });
+
+  it("lets a promoter decline an individual application", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(bandAccount, "application-band"),
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    await user.click(
+    screen.getByRole("checkbox", {
+      name: /The Night Owls/,
+    }),
+    );
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline The Night Owls application",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent(
+      "Declined application from The Night Owls.",
+    );
+    expect(
+    JSON.parse(
+      localStorage.getItem("live-music-applications") ?? "[]",
+    )[0].status,
+    ).toBe("declined");
+  });
+
+  it("lets a band accept an invitation and shows the confirmed booking to both accounts", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(
+        bandAccount,
+        "application-band",
+        "invited",
+      ),
+    ]),
+    );
+
+    const bandPage = render(
+    <EventsPage currentAccount={bandAccount} />,
+    );
+    await user.click(
+    screen.getByRole("button", {
+      name: "Accept invitation for Act 0",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Booking confirmed for Act 0.");
+    expect(
+    screen.getByRole("region", {
+      name: "Confirmed bookings",
+    }),
+    ).toHaveTextContent("Fixed fee £50.00");
+    expect(
+    screen.queryByRole("button", {
+      name: "Apply for Act 0",
+    }),
+    ).not.toBeInTheDocument();
+
+    bandPage.unmount();
+    const promoterPage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    expect(
+    screen.getByRole("region", {
+      name: "Confirmed bookings",
+    }),
+    ).toHaveTextContent("The Night Owls");
+    expect(
+    screen.getByRole("region", {
+      name: "Applications to your events",
+    }),
+    ).toHaveTextContent("Booking confirmed");
+
+    promoterPage.unmount();
+    render(<EventsPage currentAccount={venueAccount} />);
+    expect(
+    screen.getByRole("region", {
+      name: "Confirmed bookings",
+    }),
+    ).toHaveTextContent("No confirmed bookings yet.");
+  });
+
+  it("lets a band decline an invitation without creating a booking", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(
+        bandAccount,
+        "application-band",
+        "invited",
+      ),
+    ]),
+    );
+
+    render(<EventsPage currentAccount={bandAccount} />);
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline invitation for Act 0",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Invitation declined for Act 0.");
+    expect(
+    screen.getByText("No invitations received yet."),
+    ).toBeInTheDocument();
+    expect(
+    screen.getByRole("region", {
+      name: "Confirmed bookings",
+    }),
+    ).toHaveTextContent("No confirmed bookings yet.");
+  });
+
+  it("reports invitations that refer to unavailable slots", () => {
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      {
+        ...applicationFor(
+          bandAccount,
+          "application-stale-invitation",
+          "invited",
+        ),
+        slotId: "missing-slot",
+      },
+    ]),
+    );
+
+    render(<EventsPage currentAccount={bandAccount} />);
+
+    expect(screen.getByRole("alert"))
+    .toHaveTextContent(
+      "This invitation refers to an unavailable event or performance slot.",
+    );
+  });
+
+  it("reports errors when a promoter invitation cannot be saved", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(bandAccount, "application-band"),
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("Storage is unavailable.");
+    });
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Invite The Night Owls for Act 0",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+  });
+
+  it("reports errors when an individual decline cannot be saved", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(bandAccount, "application-band"),
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("Storage is unavailable.");
+    });
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline The Night Owls application",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+  });
+
+  it("reports errors when bulk declines cannot be saved", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(bandAccount, "application-band"),
+    ]),
+    );
+
+    render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    await user.click(
+    screen.getByRole("checkbox", {
+      name: /The Night Owls/,
+    }),
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("Storage is unavailable.");
+    });
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline selected applications (1)",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+  });
+
+  it("reports errors when an invitation response cannot be saved", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+    "live-music-events",
+    JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+    "live-music-applications",
+    JSON.stringify([
+      applicationFor(
+        bandAccount,
+        "application-band",
+        "invited",
+      ),
+    ]),
+    );
+
+    render(<EventsPage currentAccount={bandAccount} />);
+    vi.spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("Storage is unavailable.");
+    });
+
+    await user.click(
+    screen.getByRole("button", {
+      name: "Accept invitation for Act 0",
+    }),
+    );
+
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Storage is unavailable.");
+  });
+
+  it("reports fallback errors for promoter and band actions", async () => {
+    const user = userEvent.setup();
+    const seed = (status: "pending" | "invited" = "pending") => {
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([promoterEvent]),
+    );
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([
+        applicationFor(bandAccount, "application-band", status),
+      ]),
+    );
+    };
+    const failStorageWrite = () => {
+    vi.spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw "storage failure";
+      });
+    };
+
+    seed();
+    const invitationPage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    failStorageWrite();
+    await user.click(
+    screen.getByRole("button", {
+      name: "Invite The Night Owls for Act 0",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Invitation could not be sent.");
+    invitationPage.unmount();
+    vi.restoreAllMocks();
+
+    seed();
+    const declinePage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    failStorageWrite();
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline The Night Owls application",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Application could not be declined.");
+    declinePage.unmount();
+    vi.restoreAllMocks();
+
+    seed();
+    const bulkDeclinePage = render(
+    <EventsPage currentAccount={promoterAccount} />,
+    );
+    await user.click(
+    screen.getByRole("checkbox", {
+      name: /The Night Owls/,
+    }),
+    );
+    failStorageWrite();
+    await user.click(
+    screen.getByRole("button", {
+      name: "Decline selected applications (1)",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent("Applications could not be declined.");
+    bulkDeclinePage.unmount();
+    vi.restoreAllMocks();
+
+    seed("invited");
+    render(<EventsPage currentAccount={bandAccount} />);
+    failStorageWrite();
+    await user.click(
+    screen.getByRole("button", {
+      name: "Accept invitation for Act 0",
+    }),
+    );
+    expect(screen.getByRole("status"))
+    .toHaveTextContent(
+      "Invitation response could not be saved.",
     );
   });
 });

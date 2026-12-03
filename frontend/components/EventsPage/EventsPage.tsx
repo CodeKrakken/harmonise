@@ -7,6 +7,7 @@ import { sampleProfiles } from "../../../shared.data";
 import type {
   EventFilters,
   FinancialTerms,
+  GigApplication,
   LocalAccount,
   LiveEvent,
 } from "../../../shared.types";
@@ -62,8 +63,28 @@ function EventsPage({
   const [applications, setApplications] = useState(
     () => applicationStore.getAll(),
   );
+  const [selectedApplicationIds, setSelectedApplicationIds] =
+    useState<string[]>([]);
+  const bookedSlots = new Set(
+    applications
+      .filter(
+        (application) => application.status === "accepted",
+      )
+      .map(
+        (application) =>
+          `${application.eventId}:${application.slotId}`,
+      ),
+  );
+  const eventsWithBookings = events.map((event) => ({
+    ...event,
+    slots: event.slots.map((slot) =>
+      bookedSlots.has(`${event.id}:${slot.id}`)
+        ? { ...slot, status: "filled" as const }
+        : slot,
+    ),
+  }));
   const availableEvents = filterAvailableEvents(
-    events,
+    eventsWithBookings,
     filters,
   );
 
@@ -72,7 +93,7 @@ function EventsPage({
   );
   const promoterEvents =
     currentAccount?.accountType === "promoter"
-      ? events.filter(
+      ? eventsWithBookings.filter(
           (event) =>
             event.promoterId === currentAccount.id,
         )
@@ -83,6 +104,26 @@ function EventsPage({
           promoterEvents.map((event) => event.id),
         )
       : [];
+  const bandInvitations =
+    currentAccount?.accountType === "band"
+      ? applications.filter(
+          (application) =>
+            application.bandId === currentAccount.id &&
+            application.status === "invited",
+        )
+      : [];
+  const confirmedBookings = applications.flatMap(
+    (application) =>
+      application.booking ? [application.booking] : [],
+  );
+  const visibleBookings = confirmedBookings.filter(
+    (booking) =>
+      currentAccount?.accountType === "band"
+        ? booking.bandId === currentAccount.id
+        : currentAccount?.accountType === "promoter"
+          ? booking.promoterId === currentAccount.id
+          : false,
+  );
 
   function publishEvent(
     promoterId: string,
@@ -133,6 +174,115 @@ function EventsPage({
           : "Application could not be sent.",
       );
     }
+  }
+
+  function inviteApplication(
+    promoter: LocalAccount,
+    application: GigApplication,
+    event: LiveEvent,
+  ) {
+    try {
+      const invited = applicationStore.invite({
+        applicationId: application.id,
+        promoter,
+        event,
+      });
+      setApplications(applicationStore.getAll());
+      setNotice(`Invitation sent to ${invited.bandName}.`);
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Invitation could not be sent.",
+      );
+    }
+  }
+
+  function declineApplication(
+    promoter: LocalAccount,
+    applicationId: string,
+  ) {
+    try {
+      const declined = applicationStore.decline({
+        applicationId,
+        promoter,
+        events,
+      });
+      setApplications(applicationStore.getAll());
+      setSelectedApplicationIds((selected) =>
+        selected.filter((id) => id !== applicationId),
+      );
+      setNotice(
+        `Declined application from ${declined.bandName}.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Application could not be declined.",
+      );
+    }
+  }
+
+  function declineSelectedApplications(
+    promoter: LocalAccount,
+  ) {
+    try {
+      applicationStore.declineMany({
+        applicationIds: selectedApplicationIds,
+        promoter,
+        events,
+      });
+      setApplications(applicationStore.getAll());
+      setSelectedApplicationIds([]);
+      setNotice("Selected applications declined.");
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Applications could not be declined.",
+      );
+    }
+  }
+
+  function respondToInvitation(
+    band: LocalAccount,
+    application: GigApplication,
+    event: LiveEvent,
+    slot: LiveEvent["slots"][number],
+    decision: "accept" | "decline",
+  ) {
+    try {
+      applicationStore.respondToInvitation({
+        applicationId: application.id,
+        band,
+        event,
+        decision,
+      });
+      setApplications(applicationStore.getAll());
+      setNotice(
+        decision === "accept"
+          ? `Booking confirmed for ${slot.title}.`
+          : `Invitation declined for ${slot.title}.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Invitation response could not be saved.",
+      );
+    }
+  }
+
+  function toggleApplicationSelection(
+    applicationId: string,
+    selected: boolean,
+  ) {
+    setSelectedApplicationIds((current) =>
+      selected
+        ? [...current, applicationId]
+        : current.filter((id) => id !== applicationId),
+    );
   }
 
   return (
@@ -259,42 +409,55 @@ function EventsPage({
                       .toFixed(2)} tickets · {event.capacity} capacity
                   </p>
                   <ul>
-                    {event.slots.map((slot) => (
-                      <li key={slot.id}>
-                        <span>
-                          {slot.title} · {slot.genre} ·{" "}
-                          {slot.startTime} ·{" "}
-                          {formatFinancialTerms(
-                            slot.financialTerms,
-                          )}
-                        </span>
-                        {currentAccount?.accountType ===
-                          "band" &&
-                          slot.status === "available" &&
-                          (applications.some(
-                            (application) =>
-                              application.eventId === event.id &&
-                              application.slotId === slot.id &&
-                              application.bandId ===
-                                currentAccount.id,
-                          ) ? (
-                            <span>Application pending</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                applyForSlot(
-                                  currentAccount,
-                                  event,
-                                  slot,
-                                )
-                              }
-                            >
-                              Apply for {slot.title}
-                            </button>
-                          ))}
-                      </li>
-                    ))}
+                    {event.slots.map((slot) => {
+                      const bandApplication =
+                        currentAccount?.accountType === "band"
+                          ? applications.find(
+                              (application) =>
+                                application.eventId === event.id &&
+                                application.slotId === slot.id &&
+                                application.bandId ===
+                                  currentAccount.id,
+                            )
+                          : undefined;
+
+                      return (
+                        <li key={slot.id}>
+                          <span>
+                            {slot.title} · {slot.genre} ·{" "}
+                            {slot.startTime} ·{" "}
+                            {formatFinancialTerms(
+                              slot.financialTerms,
+                            )}
+                          </span>
+                          {currentAccount?.accountType ===
+                            "band" &&
+                            slot.status === "available" &&
+                            (bandApplication ? (
+                              <span>
+                                {bandApplication.status === "pending"
+                                  ? "Application pending"
+                                  : bandApplication.status === "invited"
+                                    ? "Invitation sent"
+                                    : "Application declined"}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyForSlot(
+                                    currentAccount,
+                                    event,
+                                    slot,
+                                  )
+                                }
+                              >
+                                Apply for {slot.title}
+                              </button>
+                            ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </article>
               );
@@ -309,9 +472,140 @@ function EventsPage({
           {promoterApplications.length === 0 ? (
             <p>No applications received yet.</p>
           ) : (
+            <>
+              <button
+                type="button"
+                disabled={selectedApplicationIds.length === 0}
+                onClick={() =>
+                  declineSelectedApplications(currentAccount)
+                }
+              >
+                Decline selected applications (
+                {selectedApplicationIds.length})
+              </button>
+              <ul>
+                {promoterApplications.map((application) => {
+                  const event = promoterEvents.find(
+                    (item) =>
+                      item.id === application.eventId,
+                  );
+                  const slot = event?.slots.find(
+                    (item) => item.id === application.slotId,
+                  );
+
+                  if (!event || !slot) {
+                    return (
+                      <li
+                        key={application.id}
+                        role="alert"
+                      >
+                        This application refers to an
+                        unavailable event or performance
+                        slot.
+                      </li>
+                    );
+                  }
+
+                  const invitationPending =
+                    promoterApplications.some(
+                      (item) =>
+                        item.status === "invited" &&
+                        item.eventId === event.id &&
+                        item.slotId === slot.id,
+                    );
+                  const canInvite =
+                    application.status === "pending" &&
+                    event.status === "open" &&
+                    slot.status === "available" &&
+                    !invitationPending;
+
+                  return (
+                    <li key={application.id}>
+                      <strong>{application.bandName}</strong>
+                      <span>
+                        {" "}applied for {slot.title} at{" "}
+                        {event.title}
+                      </span>
+                      <p>
+                        {application.status === "pending"
+                          ? "Pending"
+                          : application.status === "invited"
+                            ? "Invitation sent"
+                            : application.status === "accepted"
+                              ? "Booking confirmed"
+                              : "Declined"}
+                      </p>
+                      {application.message && (
+                        <p>{application.message}</p>
+                      )}
+                      <time dateTime={application.createdAt}>
+                        {new Date(application.createdAt)
+                          .toLocaleDateString("en-GB")}
+                      </time>
+                      {application.status === "pending" && (
+                        <>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={selectedApplicationIds
+                                .includes(application.id)}
+                              onChange={(change) =>
+                                toggleApplicationSelection(
+                                  application.id,
+                                  change.target.checked,
+                                )
+                              }
+                            />
+                            Select application from{" "}
+                            {application.bandName} for{" "}
+                            {slot.title}
+                          </label>
+                          {canInvite && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                inviteApplication(
+                                  currentAccount,
+                                  application,
+                                  event,
+                                )
+                              }
+                            >
+                              Invite {application.bandName} for{" "}
+                              {slot.title}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              declineApplication(
+                                currentAccount,
+                                application.id,
+                              )
+                            }
+                          >
+                            Decline {application.bandName} application
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
+      {currentAccount?.accountType === "band" && (
+        <section aria-label="Invitations">
+          <h2>Invitations</h2>
+          {bandInvitations.length === 0 ? (
+            <p>No invitations received yet.</p>
+          ) : (
             <ul>
-              {promoterApplications.map((application) => {
-                const event = promoterEvents.find(
+              {bandInvitations.map((application) => {
+                const event = eventsWithBookings.find(
                   (item) => item.id === application.eventId,
                 );
                 const slot = event?.slots.find(
@@ -324,7 +618,7 @@ function EventsPage({
                       key={application.id}
                       role="alert"
                     >
-                      This application refers to an
+                      This invitation refers to an
                       unavailable event or performance
                       slot.
                     </li>
@@ -333,22 +627,72 @@ function EventsPage({
 
                 return (
                   <li key={application.id}>
-                    <strong>{application.bandName}</strong>
-                    <span>
-                      {" "}applied for {slot.title} at{" "}
-                      {event.title}
-                    </span>
-                    <p>Pending</p>
-                    {application.message && (
-                      <p>{application.message}</p>
-                    )}
-                    <time dateTime={application.createdAt}>
-                      {new Date(application.createdAt)
-                        .toLocaleDateString("en-GB")}
-                    </time>
+                    <p>
+                      {event.title} · {slot.title} ·{" "}
+                      {formatFinancialTerms(
+                        slot.financialTerms,
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        respondToInvitation(
+                          currentAccount,
+                          application,
+                          event,
+                          slot,
+                          "accept",
+                        )
+                      }
+                    >
+                      Accept invitation for {slot.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        respondToInvitation(
+                          currentAccount,
+                          application,
+                          event,
+                          slot,
+                          "decline",
+                        )
+                      }
+                    >
+                      Decline invitation for {slot.title}
+                    </button>
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {currentAccount && (
+        <section aria-label="Confirmed bookings">
+          <h2>Confirmed bookings</h2>
+          {visibleBookings.length === 0 ? (
+            <p>No confirmed bookings yet.</p>
+          ) : (
+            <ul>
+              {visibleBookings.map((booking) => (
+                <li key={booking.id}>
+                  <strong>{booking.eventTitle}</strong>
+                  <span> · {booking.slotTitle}</span>
+                  <p>{booking.bandName}</p>
+                  <p>
+                    {new Date(booking.startsAt)
+                      .toLocaleString("en-GB")}
+                  </p>
+                  <p>
+                    {formatFinancialTerms(
+                      booking.financialTerms,
+                    )}
+                  </p>
+                  <p>Confirmed</p>
+                </li>
+              ))}
             </ul>
           )}
         </section>
