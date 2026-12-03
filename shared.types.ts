@@ -117,3 +117,20 @@ export type LiveEvent = {
   slots: PerformanceSlot[];
 };
 
+export type EventFilters = {
+  location?: string;
+  genre?: string;
+  date?: string;
+};
+
+export type GigApplication = {
+  id: string;
+  eventId: string;
+  slotId: string;
+  bandId: string;
+  bandName: string;
+  message: string;
+  status: "pending";
+  createdAt: string;
+};
+

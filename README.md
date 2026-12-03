@@ -26,10 +26,13 @@ Event models and persistence support optional venues,
 available performance slots, capacity and ticket price,
 and explicit financial arrangements: fixed fee,
 percentage, door split, guarantee plus percentage, or
-no guarantee. Promoters can create and browse event
-listings from the Events page. Anyone can browse;
-publishing requires a signed-in promoter account.
-Venue choices still use sample venue profiles.
+no guarantee. Promoters can publish events, and bands
+can discover available gigs by location, genre and date,
+then submit one application per slot. Applications are
+stored locally and remain pending. Anyone can browse;
+publishing requires a signed-in promoter account, and
+applying requires a signed-in band account. Venue choices
+still use sample venue profiles.
 
-Promoter booking requests, band applications, reviews,
-ticket sales and dashboards are also future milestones.
+Promoter booking requests, reviews, ticket sales and
+dashboards are also future milestones.

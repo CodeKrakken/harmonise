@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { validateProfile } from "./shared.functions";
+import {
+  filterAvailableEvents,
+  validateProfile,
+} from "./shared.functions";
 import type {
   BandProfile,
+  LiveEvent,
   PromoterProfile,
   VenueProfile,
 } from "./shared.types";
@@ -56,6 +60,32 @@ const venue: VenueProfile = {
   capacity: 120,
   address: "12 Rye Lane, London",
   facilities: ["PA"],
+};
+
+const gig: LiveEvent = {
+  id: "event-1",
+  promoterId: "promoter-1",
+  title: "North Star Sessions",
+  description: "Independent live music.",
+  startsAt: "2027-02-14T19:00:00.000Z",
+  location: "Camden, London",
+  ticketPricePence: 1200,
+  capacity: 100,
+  status: "open",
+  slots: [
+    {
+      id: "slot-1",
+      title: "Opening act",
+      genre: "Soul",
+      startTime: "19:30",
+      durationMinutes: 45,
+      financialTerms: {
+        type: "fixed_fee",
+        amountPence: 5000,
+      },
+      status: "available",
+    },
+  ],
 };
 
 describe("validateProfile", () => {
@@ -127,5 +157,79 @@ describe("validateProfile", () => {
     expect(validateProfile(promoter)).toContain(
       "Add typical event sizes.",
     );
+  });
+});
+
+describe("filterAvailableEvents", () => {
+  it("returns all open events with available slots", () => {
+    const closed = {
+      ...gig,
+      id: "event-closed",
+      status: "completed" as const,
+    };
+    const filled = {
+      ...gig,
+      id: "event-filled",
+      slots: gig.slots.map((slot) => ({
+        ...slot,
+        status: "filled" as const,
+      })),
+    };
+
+    expect(
+      filterAvailableEvents([gig, closed, filled], {}),
+    ).toEqual([gig]);
+  });
+
+  it("matches location, genre and date together", () => {
+    const otherDate = {
+      ...gig,
+      id: "event-other-date",
+      startsAt: "2027-03-14T19:00:00.000Z",
+    };
+    const otherGenre = {
+      ...gig,
+      id: "event-other-genre",
+      slots: gig.slots.map((slot) => ({
+        ...slot,
+        genre: "Jazz",
+      })),
+    };
+
+    expect(
+      filterAvailableEvents(
+        [gig, otherDate, otherGenre],
+        {
+          location: "camden",
+          genre: "sOuL",
+          date: "2027-02-14",
+        },
+      ),
+    ).toEqual([gig]);
+  });
+
+  it("excludes events without an available matching genre", () => {
+    const unavailableGenre = {
+      ...gig,
+      slots: gig.slots.map((slot) => ({
+        ...slot,
+        status: "filled" as const,
+      })),
+    };
+
+    expect(
+      filterAvailableEvents([unavailableGenre], {
+        genre: "soul",
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not match events with an invalid date", () => {
+    expect(
+      filterAvailableEvents(
+        [{ ...gig, startsAt: "not-a-date" }],
+        { date: "2027-02-14" },
+      ),
+    ).toEqual([]);
   });
 });

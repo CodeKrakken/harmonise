@@ -1,4 +1,5 @@
 import type {
+  EventFilters,
   LiveEvent,
   Profile,
 } from "./shared.types";
@@ -184,4 +185,44 @@ function validateEvent(event: LiveEvent): string[] {
   return errors;
 }
 
-export { validateEvent, validateProfile };
+function localDate(value: string): string {
+  const date = new Date(value);
+
+  if (!Number.isFinite(date.getTime())) {
+    return "";
+  }
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function filterAvailableEvents(
+  events: LiveEvent[],
+  filters: EventFilters,
+): LiveEvent[] {
+  const location = filters.location?.trim().toLowerCase();
+  const genre = filters.genre?.trim().toLowerCase();
+  const date = filters.date?.trim();
+
+  return events.filter((event) =>
+    event.status === "open" &&
+    event.slots.some((slot) => slot.status === "available") &&
+    (!location ||
+      event.location.toLowerCase().includes(location)) &&
+    (!genre ||
+      event.slots.some(
+        (slot) =>
+          slot.status === "available" &&
+          slot.genre.toLowerCase().includes(genre),
+      )) &&
+    (!date || localDate(event.startsAt) === date),
+  );
+}
+
+export {
+  filterAvailableEvents,
+  validateEvent,
+  validateProfile,
+};

@@ -252,6 +252,118 @@ describe("EventsPage", () => {
       .toBe(promoterAccount.id);
   });
 
+  it("lets a band filter gigs and submit a pending application", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([event]),
+    );
+
+    render(<EventsPage currentAccount={bandAccount} />);
+
+    await user.type(
+      screen.getByLabelText("Filter by location"),
+      "camden",
+    );
+    await user.type(
+      screen.getByLabelText("Filter by genre"),
+      "soul",
+    );
+    fireEvent.change(
+      screen.getByLabelText("Filter by date"),
+      { target: { value: "2027-02-14" } },
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "North Star Sessions",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Apply for Act 0",
+      }),
+    );
+
+    expect(
+      screen.getByRole("status"),
+    ).toHaveTextContent("Application sent for Act 0.");
+    expect(
+      screen.getByText("Application pending"),
+    ).toBeInTheDocument();
+    expect(
+      JSON.parse(
+        localStorage.getItem("live-music-applications") ?? "[]",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("shows an empty result when filters exclude available gigs", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([event]),
+    );
+
+    render(<EventsPage currentAccount={bandAccount} />);
+    await user.type(
+      screen.getByLabelText("Filter by location"),
+      "Brighton",
+    );
+
+    expect(
+      screen.getByText(
+        "No available gigs match your filters.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("reports application storage errors", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([event]),
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("Storage is unavailable.");
+      });
+
+    render(<EventsPage currentAccount={bandAccount} />);
+    await user.click(
+      screen.getByRole("button", {
+        name: "Apply for Act 0",
+      }),
+    );
+
+    expect(
+      screen.getByRole("status"),
+    ).toHaveTextContent("Storage is unavailable.");
+  });
+
+  it("reports an unknown application storage failure", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([event]),
+    );
+    vi.spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw "storage failure";
+      });
+
+    render(<EventsPage currentAccount={bandAccount} />);
+    await user.click(
+      screen.getByRole("button", {
+        name: "Apply for Act 0",
+      }),
+    );
+
+    expect(
+      screen.getByRole("status"),
+    ).toHaveTextContent("Application could not be sent.");
+  });
+
   it("reports storage errors when publishing", async () => {
     const user = userEvent.setup();
 
