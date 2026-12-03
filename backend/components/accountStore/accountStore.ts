@@ -4,6 +4,7 @@ import type {
 } from "../../../shared.types";
 
 const STORAGE_KEY = "live-music-accounts";
+const CURRENT_ACCOUNT_KEY = "live-music-current-account";
 
 type Registration = {
   name: string;
@@ -19,11 +20,15 @@ type StoredAccount = LocalAccount & {
 type AccountStorage = {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
 };
 
 type AccountStore = {
   getAll: () => LocalAccount[];
   getByEmail: (email: string) => LocalAccount | undefined;
+  getCurrentAccount: () => LocalAccount | undefined;
+  setCurrentAccount: (id: string) => void;
+  clearCurrentAccount: () => void;
   register: (
     registration: Registration,
   ) => Promise<LocalAccount>;
@@ -136,6 +141,41 @@ function createAccountStore(
     return account ? toPublicAccount(account) : undefined;
   }
 
+  function getCurrentAccount():
+    LocalAccount | undefined {
+    const id = storage.getItem(CURRENT_ACCOUNT_KEY);
+
+    if (id === null) {
+      return undefined;
+    }
+
+    const account = readAccounts(storage).find(
+      (item) => item.id === id,
+    );
+
+    if (!account) {
+      throw new Error("Current account is invalid.");
+    }
+
+    return toPublicAccount(account);
+  }
+
+  function setCurrentAccount(id: string): void {
+    const account = readAccounts(storage).find(
+      (item) => item.id === id,
+    );
+
+    if (!account) {
+      throw new Error("Account does not exist.");
+    }
+
+    storage.setItem(CURRENT_ACCOUNT_KEY, account.id);
+  }
+
+  function clearCurrentAccount(): void {
+    storage.removeItem(CURRENT_ACCOUNT_KEY);
+  }
+
   async function register(
     registration: Registration,
   ): Promise<LocalAccount> {
@@ -200,6 +240,9 @@ function createAccountStore(
   return {
     getAll,
     getByEmail,
+    getCurrentAccount,
+    setCurrentAccount,
+    clearCurrentAccount,
     register,
     login,
   };

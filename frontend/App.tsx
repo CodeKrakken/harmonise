@@ -10,8 +10,10 @@ import { View } from "react-native-web";
 
 import { createAccountStore } from "../backend/components/accountStore/accountStore";
 import { sampleProfiles } from "../shared.data";
+import type { LocalAccount } from "../shared.types";
 import { AuthForm } from "./components/AuthForm/AuthForm";
 import type { AuthSubmission } from "./components/AuthForm/AuthForm";
+import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
 import "./styles.css";
 
@@ -22,14 +24,11 @@ const accountStore = createAccountStore(
 function HomePage() {
   return (
     <section>
-      <p className="eyebrow">Independent live music</p>
-      <h1>Good gigs start with good people.</h1>
-      <p className="lead">
-        Find your next collaborator in London's
-        independent music scene.
-      </p>
+      <p className="eyebrow"></p>
+      <h1></h1>
+      <p className="lead"></p>
 
-      <h2>On the scene</h2>
+      <h2></h2>
       <div className="profile-list">
         {sampleProfiles.map((profile) => (
           <Link
@@ -49,7 +48,15 @@ function HomePage() {
   );
 }
 
-function AuthPage({ mode }: { mode: "login" | "register" }) {
+type AuthPageProps = {
+  mode: "login" | "register";
+  onAuthenticated: (account: LocalAccount) => void;
+};
+
+function AuthPage({
+  mode,
+  onAuthenticated,
+}: AuthPageProps) {
   const [notice, setNotice] = useState("");
 
   async function handleSubmit(data: AuthSubmission) {
@@ -78,6 +85,11 @@ function AuthPage({ mode }: { mode: "login" | "register" }) {
         data.email,
         data.password,
       );
+
+      if (account) {
+        accountStore.setCurrentAccount(account.id);
+        onAuthenticated(account);
+      }
 
       setNotice(
         account
@@ -116,16 +128,41 @@ function ProfilePage() {
 }
 
 function App() {
+  const [currentAccount, setCurrentAccount] =
+    useState(() => accountStore.getCurrentAccount());
+
+  function signOut() {
+    accountStore.clearCurrentAccount();
+    setCurrentAccount(undefined);
+  }
+
   return (
     <BrowserRouter>
       <View className="app-shell">
         <header className="site-header">
           <Link className="brand" to="/">
-            Backline
+            Harmonise
           </Link>
           <nav aria-label="Main navigation">
-            <Link to="/register">Join</Link>
-            <Link to="/login">Sign in</Link>
+            <Link to="/events">Events</Link>
+            {currentAccount ? (
+              <>
+                <span>
+                  {currentAccount.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={signOut}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/register">Join</Link>
+                <Link to="/login">Sign in</Link>
+              </>
+            )}
           </nav>
         </header>
 
@@ -133,12 +170,30 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route
+              path="/events"
+              element={
+                <EventsPage
+                  currentAccount={currentAccount}
+                />
+              }
+            />
+            <Route
               path="/register"
-              element={<AuthPage mode="register" />}
+              element={
+                <AuthPage
+                  mode="register"
+                  onAuthenticated={setCurrentAccount}
+                />
+              }
             />
             <Route
               path="/login"
-              element={<AuthPage mode="login" />}
+              element={
+                <AuthPage
+                  mode="login"
+                  onAuthenticated={setCurrentAccount}
+                />
+              }
             />
             <Route
               path="/profiles/:profileId"

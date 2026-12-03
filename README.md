@@ -1,15 +1,14 @@
 # Backline
 
 Backline is an early-stage London live-music booking
-platform. The first milestone sets up a Vite, React
-Native Web and TypeScript frontend, shared profile
-types, and a local-storage profile store.
+platform built with Vite, React Native Web and
+TypeScript.
 
 ## Development
 
 - `npm run dev` starts the app.
 - `npm test` runs Vitest and Testing Library.
-- `npm run coverage` reports test coverage.
+- `npm run test:coverage` reports test coverage.
 - `npm run e2e` runs Playwright tests.
 - `npm run build` checks types and builds the app.
 
@@ -17,13 +16,20 @@ types, and a local-storage profile store.
 
 The app shows sample band, promoter and venue profiles
 and provides accessible registration and login forms.
-Authentication is not connected yet. Events, bookings,
-reviews, ticketing and dashboards are future milestones.
+Local account creation and login are implemented.
 
-Profile and account storage are isolated behind
-local-storage adapters so they can later be replaced
-by backend repositories for Neon Postgres and Hasura.
+Profile, account and event storage are isolated behind
+local-storage adapters for a future Neon Postgres and
+Hasura backend.
 
-Local registration and login are implemented. Passwords
-are hashed before storage, and duplicate email addresses
-are rejected without regard to letter case.
+Event models and persistence support optional venues,
+available performance slots, capacity and ticket price,
+and explicit financial arrangements: fixed fee,
+percentage, door split, guarantee plus percentage, or
+no guarantee. Promoters can create and browse event
+listings from the Events page. Anyone can browse;
+publishing requires a signed-in promoter account.
+Venue choices still use sample venue profiles.
+
+Promoter booking requests, band applications, reviews,
+ticket sales and dashboards are also future milestones.

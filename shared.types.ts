@@ -71,3 +71,49 @@ export type LocalAccount = {
   accountType: AccountType;
 };
 
+export type FinancialTerms =
+  | {
+      type: "fixed_fee";
+      amountPence: number;
+    }
+  | {
+      type: "percentage_ticket_revenue";
+      percentage: number;
+    }
+  | {
+      type: "door_split";
+      bandPercentage: number;
+    }
+  | {
+      type: "guaranteed_minimum_plus_percentage";
+      minimumPence: number;
+      percentage: number;
+    }
+  | {
+      type: "no_guarantee";
+    };
+
+export type PerformanceSlot = {
+  id: string;
+  title: string;
+  genre: string;
+  startTime: string;
+  durationMinutes: number;
+  financialTerms: FinancialTerms;
+  status: "available" | "filled" | "cancelled";
+};
+
+export type LiveEvent = {
+  id: string;
+  promoterId: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  location: string;
+  venueId?: string;
+  ticketPricePence: number;
+  capacity: number;
+  status: "draft" | "open" | "cancelled" | "completed";
+  slots: PerformanceSlot[];
+};
+

@@ -148,4 +148,54 @@ describe("createAccountStore", () => {
     expect(store.getByEmail("band@example.com"))
       .toBeUndefined();
   });
+
+  it("persists the signed-in account between store instances", async () => {
+    const store = createAccountStore(localStorage);
+    const account = await store.register({
+      name: "North Star",
+      email: "promoter@example.com",
+      password: "stagepass123",
+      accountType: "promoter",
+    });
+
+    store.setCurrentAccount(account.id);
+
+    expect(
+      createAccountStore(localStorage)
+        .getCurrentAccount(),
+    ).toEqual(account);
+  });
+
+  it("clears the signed-in account", async () => {
+    const store = createAccountStore(localStorage);
+    const account = await store.register({
+      name: "North Star",
+      email: "promoter@example.com",
+      password: "stagepass123",
+      accountType: "promoter",
+    });
+
+    store.setCurrentAccount(account.id);
+    store.clearCurrentAccount();
+
+    expect(store.getCurrentAccount()).toBeUndefined();
+  });
+
+  it("rejects an unknown session account id", () => {
+    const store = createAccountStore(localStorage);
+
+    expect(() => store.setCurrentAccount("missing"))
+      .toThrow("Account does not exist.");
+  });
+
+  it("surfaces stale session account data", () => {
+    localStorage.setItem(
+      "live-music-current-account",
+      "missing",
+    );
+
+    expect(() =>
+      createAccountStore(localStorage).getCurrentAccount(),
+    ).toThrow("Current account is invalid.");
+  });
 });

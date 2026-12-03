@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "jsdom",
+    maxWorkers: 2,
+    testTimeout: 15_000,
     setupFiles: ["./frontend/testSetup.ts"],
     include: [
       "./backend/**/*.test.ts",

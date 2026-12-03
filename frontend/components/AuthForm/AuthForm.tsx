@@ -72,11 +72,11 @@ function AuthForm({
       onSubmit={handleSubmit}
       noValidate
     >
-      <h2>{registering ? "Join the scene" : "Welcome back"}</h2>
+      <h2>{registering ? "Join" : "Welcome back"}</h2>
       <p>
         {registering
-          ? "Create your independent music profile."
-          : "Sign in to manage your music activity."}
+          ? "Create your profile"
+          : "Sign in"}
       </p>
 
       {registering && (
@@ -101,7 +101,7 @@ function AuthForm({
               )
             }
           >
-            <option value="">Select an account type</option>
+            <option value="">Choose</option>
             <option value="band">Band</option>
             <option value="promoter">Promoter</option>
             <option value="venue">Venue</option>
@@ -132,7 +132,7 @@ function AuthForm({
       {error && <p role="alert">{error}</p>}
 
       <button type="submit">
-        {registering ? "Create account" : "Sign in"}
+        {registering ? "Join" : "Sign in"}
       </button>
     </form>
   );

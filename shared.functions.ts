@@ -1,4 +1,7 @@
-import type { Profile } from "./shared.types";
+import type {
+  LiveEvent,
+  Profile,
+} from "./shared.types";
 
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -67,4 +70,118 @@ function validateProfile(profile: Profile): string[] {
   ];
 }
 
-export { validateProfile };
+function isPercentage(value: number): boolean {
+  return Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 100;
+}
+
+function validateFinancialTerms(
+  terms: LiveEvent["slots"][number]["financialTerms"],
+): string[] {
+  if (
+    terms.type === "fixed_fee" &&
+    (!Number.isFinite(terms.amountPence) ||
+      terms.amountPence < 0)
+  ) {
+    return ["Fixed fee cannot be negative."];
+  }
+
+  if (
+    terms.type === "percentage_ticket_revenue" &&
+    !isPercentage(terms.percentage)
+  ) {
+    return ["Percentage must be between 0 and 100."];
+  }
+
+  if (
+    terms.type === "door_split" &&
+    !isPercentage(terms.bandPercentage)
+  ) {
+    return ["Percentage must be between 0 and 100."];
+  }
+
+  if (
+    terms.type === "guaranteed_minimum_plus_percentage"
+  ) {
+    if (
+      !Number.isFinite(terms.minimumPence) ||
+      terms.minimumPence < 0
+    ) {
+      return ["Guaranteed minimum cannot be negative."];
+    }
+
+    if (!isPercentage(terms.percentage)) {
+      return ["Percentage must be between 0 and 100."];
+    }
+  }
+
+  return [];
+}
+
+function validateEvent(event: LiveEvent): string[] {
+  const errors: string[] = [];
+
+  if (!event.promoterId.trim()) {
+    errors.push("An event promoter is required.");
+  }
+
+  if (!event.title.trim()) {
+    errors.push("Add an event title.");
+  }
+
+  if (!event.description.trim()) {
+    errors.push("Add an event description.");
+  }
+
+  if (!Number.isFinite(Date.parse(event.startsAt))) {
+    errors.push("Enter a valid event date and time.");
+  }
+
+  if (!event.location.trim()) {
+    errors.push("Add an event location.");
+  }
+
+  if (
+    !Number.isFinite(event.ticketPricePence) ||
+    event.ticketPricePence < 0
+  ) {
+    errors.push("Ticket price cannot be negative.");
+  }
+
+  if (
+    !Number.isInteger(event.capacity) ||
+    event.capacity <= 0
+  ) {
+    errors.push("Event capacity must be positive.");
+  }
+
+  event.slots.forEach((slot) => {
+    if (!slot.title.trim()) {
+      errors.push("Add a performance slot title.");
+    }
+
+    if (!slot.genre.trim()) {
+      errors.push("Add a performance genre.");
+    }
+
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.startTime)) {
+      errors.push("Enter a valid slot start time.");
+    }
+
+    if (
+      !Number.isInteger(slot.durationMinutes) ||
+      slot.durationMinutes <= 0
+    ) {
+      errors.push("Slot duration must be positive.");
+    }
+
+    errors.push(
+      ...validateFinancialTerms(slot.financialTerms),
+    );
+  });
+
+  return errors;
+}
+
+export { validateEvent, validateProfile };

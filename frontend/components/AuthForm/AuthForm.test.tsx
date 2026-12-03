@@ -34,7 +34,7 @@ describe("AuthForm", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Create account",
+        name: "Join",
       }),
     );
 
@@ -67,7 +67,7 @@ describe("AuthForm", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Create account",
+        name: "Join",
       }),
     );
 
@@ -156,7 +156,7 @@ describe("AuthForm", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Create account",
+        name: "Join",
       }),
     );
 

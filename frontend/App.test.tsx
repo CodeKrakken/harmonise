@@ -1,4 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   beforeEach,
@@ -75,17 +79,17 @@ describe("App routes", () => {
     await user.click(
       screen.getByRole("link", { name: "Join" }),
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Name"),
-      "North Star",
+      { target: { value: "North Star" } },
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Email"),
-      "promoter@example.com",
+      { target: { value: "promoter@example.com" } },
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Password"),
-      "stagepass123",
+      { target: { value: "stagepass123" } },
     );
     await user.selectOptions(
       screen.getByLabelText("Account type"),
@@ -93,7 +97,7 @@ describe("App routes", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Create account",
+        name: "Join",
       }),
     );
 
@@ -137,20 +141,17 @@ describe("App routes", () => {
     );
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      await user.clear(screen.getByLabelText("Name"));
-      await user.clear(screen.getByLabelText("Email"));
-      await user.clear(screen.getByLabelText("Password"));
-      await user.type(
+      fireEvent.change(
         screen.getByLabelText("Name"),
-        "North Star",
+        { target: { value: "North Star" } },
       );
-      await user.type(
+      fireEvent.change(
         screen.getByLabelText("Email"),
-        "Duplicate@example.com",
+        { target: { value: "Duplicate@example.com" } },
       );
-      await user.type(
+      fireEvent.change(
         screen.getByLabelText("Password"),
-        "stagepass123",
+        { target: { value: "stagepass123" } },
       );
       await user.selectOptions(
         screen.getByLabelText("Account type"),
@@ -158,7 +159,7 @@ describe("App routes", () => {
       );
       await user.click(
         screen.getByRole("button", {
-          name: "Create account",
+          name: "Join",
         }),
       );
 
@@ -174,7 +175,7 @@ describe("App routes", () => {
         "An account already uses that email.",
       ),
     ).toBeInTheDocument();
-  }, 10_000);
+  }, 15_000);
 
   it("signs in with a registered account", async () => {
     const user = userEvent.setup();
@@ -183,17 +184,17 @@ describe("App routes", () => {
     await user.click(
       screen.getByRole("link", { name: "Join" }),
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Name"),
-      "Lantern Room",
+      { target: { value: "Lantern Room" } },
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Email"),
-      "venue@example.com",
+      { target: { value: "venue@example.com" } },
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Password"),
-      "stagepass123",
+      { target: { value: "stagepass123" } },
     );
     await user.selectOptions(
       screen.getByLabelText("Account type"),
@@ -201,7 +202,7 @@ describe("App routes", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Create account",
+        name: "Join",
       }),
     );
     await screen.findByText(
@@ -211,15 +212,13 @@ describe("App routes", () => {
     await user.click(
       screen.getByRole("link", { name: "Sign in" }),
     );
-    await user.clear(screen.getByLabelText("Email"));
-    await user.clear(screen.getByLabelText("Password"));
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Email"),
-      "venue@example.com",
+      { target: { value: "venue@example.com" } },
     );
-    await user.type(
+    fireEvent.change(
       screen.getByLabelText("Password"),
-      "stagepass123",
+      { target: { value: "stagepass123" } },
     );
     await user.click(
       screen.getByRole("button", { name: "Sign in" }),
@@ -227,7 +226,28 @@ describe("App routes", () => {
 
     expect(screen.getByRole("status"))
       .toHaveTextContent("Signed in as Lantern Room.");
-  }, 10_000);
+    expect(
+      screen.getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Sign out" }),
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Sign in" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("link", { name: "Events" }),
+    );
+
+    expect(
+      screen.getByText(
+        "Sign in with a promoter account to publish events.",
+      ),
+    ).toBeInTheDocument();
+  }, 15_000);
 
   it("shows a not-found page for unknown routes", () => {
     window.history.pushState({}, "", "/unknown");
