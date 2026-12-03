@@ -63,3 +63,11 @@ export type Profile =
   | BandProfile
   | PromoterProfile
   | VenueProfile;
+
+export type LocalAccount = {
+  id: string;
+  name: string;
+  email: string;
+  accountType: AccountType;
+};
+

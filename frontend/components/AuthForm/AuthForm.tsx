@@ -5,11 +5,12 @@ import type { AccountType } from "../../../shared.types";
 type AuthMode = "login" | "register";
 
 type AuthSubmission = {
-  name?: string;
   email: string;
   password: string;
-  accountType?: AccountType;
-};
+} & (
+  | { name: string; accountType: AccountType }
+  | { name?: never; accountType?: never }
+);
 
 type AuthFormProps = {
   mode: AuthMode;
@@ -138,3 +139,4 @@ function AuthForm({
 }
 
 export { AuthForm };
+export type { AuthSubmission };

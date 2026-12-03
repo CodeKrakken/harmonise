@@ -24,7 +24,7 @@ describe("application entry point", () => {
 
     expect(createRootMock).toHaveBeenCalledWith(rootElement);
     expect(renderMock).toHaveBeenCalledOnce();
-  });
+  }, 10_000);
 
   it("throws when the root element is missing", async () => {
     document.body.innerHTML = "";

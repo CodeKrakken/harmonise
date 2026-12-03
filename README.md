@@ -20,6 +20,10 @@ and provides accessible registration and login forms.
 Authentication is not connected yet. Events, bookings,
 reviews, ticketing and dashboards are future milestones.
 
-Profile storage is isolated behind a local-storage
-adapter so it can later be replaced by a backend
-repository for Neon Postgres and Hasura.
+Profile and account storage are isolated behind
+local-storage adapters so they can later be replaced
+by backend repositories for Neon Postgres and Hasura.
+
+Local registration and login are implemented. Passwords
+are hashed before storage, and duplicate email addresses
+are rejected without regard to letter case.

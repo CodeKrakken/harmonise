@@ -8,10 +8,16 @@ import {
 } from "react-router-dom";
 import { View } from "react-native-web";
 
+import { createAccountStore } from "../backend/components/accountStore/accountStore";
 import { sampleProfiles } from "../shared.data";
 import { AuthForm } from "./components/AuthForm/AuthForm";
+import type { AuthSubmission } from "./components/AuthForm/AuthForm";
 import { ProfileView } from "./components/ProfileView/ProfileView";
 import "./styles.css";
+
+const accountStore = createAccountStore(
+  window.localStorage,
+);
 
 function HomePage() {
   return (
@@ -46,15 +52,50 @@ function HomePage() {
 function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [notice, setNotice] = useState("");
 
+  async function handleSubmit(data: AuthSubmission) {
+    try {
+      if (
+        mode === "register" &&
+        "accountType" in data &&
+        "name" in data &&
+        data.accountType !== undefined &&
+        data.name !== undefined
+      ) {
+        const account = await accountStore.register({
+          accountType: data.accountType,
+          name: data.name,
+          email: data.email,
+          password: data.password,
+        });
+
+        setNotice(
+          `Account created for ${account.name}.`,
+        );
+        return;
+      }
+
+      const account = await accountStore.login(
+        data.email,
+        data.password,
+      );
+
+      setNotice(
+        account
+          ? `Signed in as ${account.name}.`
+          : "Email or password is incorrect.",
+      );
+    } catch (error) {
+      setNotice(
+        String(error).replace(/^Error: /, ""),
+      );
+    }
+  }
+
   return (
     <section className="auth-page">
       <AuthForm
         mode={mode}
-        onSubmit={() =>
-          setNotice(
-            "Account authentication is not connected yet.",
-          )
-        }
+        onSubmit={handleSubmit}
       />
       {notice && <p role="status">{notice}</p>}
     </section>

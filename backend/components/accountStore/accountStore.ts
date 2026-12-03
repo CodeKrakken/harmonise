@@ -1,0 +1,202 @@
+import type {
+  AccountType,
+  LocalAccount,
+} from "../../../shared.types";
+
+const STORAGE_KEY = "live-music-accounts";
+
+type Registration = {
+  name: string;
+  email: string;
+  password: string;
+  accountType: AccountType;
+};
+
+type StoredAccount = LocalAccount & {
+  passwordHash: string;
+};
+
+type AccountStorage = {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+};
+
+type AccountStore = {
+  getAll: () => LocalAccount[];
+  getByEmail: (email: string) => LocalAccount | undefined;
+  register: (
+    registration: Registration,
+  ) => Promise<LocalAccount>;
+  login: (
+    email: string,
+    password: string,
+  ) => Promise<LocalAccount | undefined>;
+};
+
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isStoredAccount(
+  value: unknown,
+): value is StoredAccount {
+  if (!isObject(value)) {
+    return false;
+  }
+
+  return (
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.email === "string" &&
+    typeof value.passwordHash === "string" &&
+    (
+      value.accountType === "band" ||
+      value.accountType === "promoter" ||
+      value.accountType === "venue"
+    )
+  );
+}
+
+function normaliseEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+async function hashPassword(
+  password: string,
+): Promise<string> {
+  const data = new TextEncoder().encode(password);
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    data,
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function toPublicAccount(
+  account: StoredAccount,
+): LocalAccount {
+  return {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    accountType: account.accountType,
+  };
+}
+
+function readAccounts(
+  storage: AccountStorage,
+): StoredAccount[] {
+  const stored = storage.getItem(STORAGE_KEY);
+
+  if (stored === null) {
+    return [];
+  }
+
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(stored);
+  } catch (error) {
+    throw new Error(
+      "Stored accounts are invalid.",
+      { cause: error },
+    );
+  }
+
+  if (
+    !Array.isArray(parsed) ||
+    parsed.some((account) => !isStoredAccount(account))
+  ) {
+    throw new Error("Stored accounts are invalid.");
+  }
+
+  return parsed;
+}
+
+function createAccountStore(
+  storage: AccountStorage,
+): AccountStore {
+  function getAll(): LocalAccount[] {
+    return readAccounts(storage).map(toPublicAccount);
+  }
+
+  function getByEmail(
+    email: string,
+  ): LocalAccount | undefined {
+    const normalised = normaliseEmail(email);
+    const account = readAccounts(storage).find(
+      (item) => normaliseEmail(item.email) === normalised,
+    );
+
+    return account ? toPublicAccount(account) : undefined;
+  }
+
+  async function register(
+    registration: Registration,
+  ): Promise<LocalAccount> {
+    const email = normaliseEmail(registration.email);
+    const accounts = readAccounts(storage);
+
+    if (
+      accounts.some(
+        (account) =>
+          normaliseEmail(account.email) === email,
+      )
+    ) {
+      throw new Error(
+        "An account already uses that email.",
+      );
+    }
+
+    const account: StoredAccount = {
+      id: globalThis.crypto.randomUUID(),
+      name: registration.name.trim(),
+      email,
+      accountType: registration.accountType,
+      passwordHash: await hashPassword(
+        registration.password,
+      ),
+    };
+
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([...accounts, account]),
+    );
+
+    return toPublicAccount(account);
+  }
+
+  async function login(
+    email: string,
+    password: string,
+  ): Promise<LocalAccount | undefined> {
+    const normalised = normaliseEmail(email);
+    const account = readAccounts(storage).find(
+      (item) => normaliseEmail(item.email) === normalised,
+    );
+
+    if (!account) {
+      return undefined;
+    }
+
+    const passwordHash = await hashPassword(password);
+
+    return passwordHash === account.passwordHash
+      ? toPublicAccount(account)
+      : undefined;
+  }
+
+  return {
+    getAll,
+    getByEmail,
+    register,
+    login,
+  };
+}
+
+export { createAccountStore };
