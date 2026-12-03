@@ -793,4 +793,4 @@ Copilot: Search Tools
 
 On the other machine, sign into the same GitHub account in VS Code and check **Chat → History** for this conversation. If session history sync is available and enabled, open it there. Chat history may not sync between machines; the repo is the reliable way to continue the work.
 
-The code is on the `copilot-build` branch of `CodeKrakken/harmonise`. Clone that branch, or run `git pull origin copilot-build` if you already have the repo. Then, if this chat isn’t in History, start a new chat in the repo and say: “Continue the Backline MVP from the current code. Milestone 1 is complete; 38 tests pass with 100% coverage, and build and Playwright checks pass. Continue with the next milestone using TDD.”
+The code is on the `copilot-build` branch of `CodeKrakken/harmonise`. Clone that branch, or run `git pull origin copilot-build` if you already have the repo. Then, if this chat isn’t in History, start a new chat in the repo and say: “Continue the Harmonise MVP from the current code. Milestone 1 is complete; 38 tests pass with 100% coverage, and build and Playwright checks pass. Continue with the next milestone using TDD.”

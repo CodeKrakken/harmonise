@@ -161,6 +161,104 @@ describe("EventsPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a promoter applications for their events only", () => {
+    const promoterEvent = {
+      ...event,
+      promoterId: promoterAccount.id,
+    };
+    const anotherPromoterEvent = {
+      ...event,
+      id: "event-other",
+      promoterId: "another-promoter",
+      title: "Another promoter's event",
+    };
+    const application = {
+      id: "application-1",
+      eventId: promoterEvent.id,
+      slotId: promoterEvent.slots[0].id,
+      bandId: bandAccount.id,
+      bandName: bandAccount.name,
+      message: "We would love to play.",
+      status: "pending",
+      createdAt: "2027-01-01T12:00:00.000Z",
+    };
+
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([
+        promoterEvent,
+        anotherPromoterEvent,
+      ]),
+    );
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([
+        application,
+        {
+          ...application,
+          id: "application-other",
+          eventId: anotherPromoterEvent.id,
+          bandName: "Other Band",
+        },
+      ]),
+    );
+
+    render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    const inbox = screen.getByRole("region", {
+      name: "Applications to your events",
+    });
+    expect(inbox).toHaveTextContent("The Night Owls");
+    expect(inbox).toHaveTextContent("North Star Sessions");
+    expect(inbox).toHaveTextContent("Act 0");
+    expect(inbox).toHaveTextContent("Pending");
+    expect(inbox).not.toHaveTextContent("Other Band");
+  });
+
+  it("shows an empty state for a promoter with no applications", () => {
+    render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    expect(
+      screen.getByText("No applications received yet."),
+    ).toBeInTheDocument();
+  });
+
+  it("reports applications that refer to unavailable slots", () => {
+    localStorage.setItem(
+      "live-music-events",
+      JSON.stringify([{
+        ...event,
+        promoterId: promoterAccount.id,
+      }]),
+    );
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([{
+        id: "application-stale",
+        eventId: event.id,
+        slotId: "missing-slot",
+        bandId: bandAccount.id,
+        bandName: bandAccount.name,
+        message: "",
+        status: "pending",
+        createdAt: "2027-01-01T12:00:00.000Z",
+      }]),
+    );
+
+    render(
+      <EventsPage currentAccount={promoterAccount} />,
+    );
+
+    expect(screen.getByRole("alert"))
+      .toHaveTextContent(
+        "This application refers to an unavailable event or performance slot.",
+      );
+  });
+
   it("asks signed-out users to sign in as a promoter", () => {
     render(<EventsPage />);
 
@@ -212,7 +310,7 @@ describe("EventsPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(
-        "No venue booked through Backline",
+        "No venue booked through Harmonise",
       ),
     ).toHaveLength(2);
   });
@@ -291,6 +389,11 @@ describe("EventsPage", () => {
     expect(
       screen.getByText("Application pending"),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", {
+        name: "Applications to your events",
+      }),
+    ).not.toBeInTheDocument();
     expect(
       JSON.parse(
         localStorage.getItem("live-music-applications") ?? "[]",

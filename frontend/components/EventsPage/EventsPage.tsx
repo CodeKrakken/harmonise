@@ -70,6 +70,19 @@ function EventsPage({
   const venues = sampleProfiles.filter(
     (profile) => profile.accountType === "venue",
   );
+  const promoterEvents =
+    currentAccount?.accountType === "promoter"
+      ? events.filter(
+          (event) =>
+            event.promoterId === currentAccount.id,
+        )
+      : [];
+  const promoterApplications =
+    currentAccount?.accountType === "promoter"
+      ? applicationStore.getByEventIds(
+          promoterEvents.map((event) => event.id),
+        )
+      : [];
 
   function publishEvent(
     promoterId: string,
@@ -127,7 +140,7 @@ function EventsPage({
       <p className="eyebrow">Gigs and opportunities</p>
       <h1>Events</h1>
       <p className="lead">
-        Find a stage or put a night together.
+        Find a gig or organise your own.
       </p>
 
       {currentAccount?.accountType === "promoter" ? (
@@ -239,7 +252,7 @@ function EventsPage({
                   <p>
                     {venue
                       ? venue.name
-                      : "No venue booked through Backline"}
+                      : "No venue booked through Harmonise"}
                   </p>
                   <p>
                     £{(event.ticketPricePence / 100)
@@ -289,6 +302,57 @@ function EventsPage({
           </div>
         )}
       </section>
+
+      {currentAccount?.accountType === "promoter" && (
+        <section aria-label="Applications to your events">
+          <h2>Applications to your events</h2>
+          {promoterApplications.length === 0 ? (
+            <p>No applications received yet.</p>
+          ) : (
+            <ul>
+              {promoterApplications.map((application) => {
+                const event = promoterEvents.find(
+                  (item) => item.id === application.eventId,
+                );
+                const slot = event?.slots.find(
+                  (item) => item.id === application.slotId,
+                );
+
+                if (!event || !slot) {
+                  return (
+                    <li
+                      key={application.id}
+                      role="alert"
+                    >
+                      This application refers to an
+                      unavailable event or performance
+                      slot.
+                    </li>
+                  );
+                }
+
+                return (
+                  <li key={application.id}>
+                    <strong>{application.bandName}</strong>
+                    <span>
+                      {" "}applied for {slot.title} at{" "}
+                      {event.title}
+                    </span>
+                    <p>Pending</p>
+                    {application.message && (
+                      <p>{application.message}</p>
+                    )}
+                    <time dateTime={application.createdAt}>
+                      {new Date(application.createdAt)
+                        .toLocaleDateString("en-GB")}
+                    </time>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
     </section>
   );
 }

@@ -175,7 +175,7 @@ test("bands can filter gigs and apply for a slot", async ({
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("No venue booked through Backline"),
+    page.getByText("No venue booked through Harmonise"),
   ).toBeVisible();
   await expect(
     page.getByText("Fixed fee £50.00"),
@@ -288,4 +288,37 @@ test("bands can filter gigs and apply for a slot", async ({
   await expect(
     page.getByText("Application pending"),
   ).toBeVisible();
+
+  await page.getByRole("button", {
+    name: "Sign out",
+  }).click();
+  await page.getByRole("link", {
+    name: "Sign in",
+  }).click();
+  await page.getByLabel("Email")
+    .fill("northstar@example.com");
+  await page.getByLabel("Password")
+    .fill("stagepass123");
+  await page.getByRole("button", {
+    name: "Sign in",
+  }).click();
+  await expect(
+    page.getByRole("status"),
+  ).toHaveText("Signed in as North Star.");
+
+  await page.getByRole("link", {
+    name: "Events",
+  }).click();
+  const inbox = page.getByRole("region", {
+    name: "Applications to your events",
+  });
+  await expect(
+    inbox.getByRole("heading", {
+      name: "Applications to your events",
+    }),
+  ).toBeVisible();
+  await expect(inbox).toContainText("The Night Owls");
+  await expect(inbox).toContainText("February Soul Session");
+  await expect(inbox).toContainText("Opening act");
+  await expect(inbox).toContainText("Pending");
 });

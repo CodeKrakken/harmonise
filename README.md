@@ -1,6 +1,6 @@
-# Backline
+# Harmonise
 
-Backline is an early-stage London live-music booking
+Harmonise is an early-stage London live-music booking
 platform built with Vite, React Native Web and
 TypeScript.
 
@@ -29,10 +29,11 @@ percentage, door split, guarantee plus percentage, or
 no guarantee. Promoters can publish events, and bands
 can discover available gigs by location, genre and date,
 then submit one application per slot. Applications are
-stored locally and remain pending. Anyone can browse;
-publishing requires a signed-in promoter account, and
-applying requires a signed-in band account. Venue choices
-still use sample venue profiles.
+stored locally and remain pending. Promoters can review
+applications to their own events. Anyone can browse;
+publishing and reviewing require a signed-in promoter
+account, and applying requires a signed-in band account.
+Venue choices still use sample venue profiles.
 
 Promoter booking requests, reviews, ticket sales and
 dashboards are also future milestones.

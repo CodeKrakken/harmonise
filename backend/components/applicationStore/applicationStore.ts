@@ -22,6 +22,7 @@ type ApplicationSubmission = {
 type ApplicationStore = {
   getAll: () => GigApplication[];
   getByBandId: (bandId: string) => GigApplication[];
+  getByEventIds: (eventIds: string[]) => GigApplication[];
   submit: (submission: ApplicationSubmission) => GigApplication;
 };
 
@@ -94,6 +95,16 @@ function createApplicationStore(
     );
   }
 
+  function getByEventIds(
+    eventIds: string[],
+  ): GigApplication[] {
+    const eventIdSet = new Set(eventIds);
+
+    return getAll().filter(
+      (application) => eventIdSet.has(application.eventId),
+    );
+  }
+
   function submit({
     event,
     slot,
@@ -152,6 +163,7 @@ function createApplicationStore(
   return {
     getAll,
     getByBandId,
+    getByEventIds,
     submit,
   };
 }

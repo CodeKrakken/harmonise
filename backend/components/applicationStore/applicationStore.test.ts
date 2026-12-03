@@ -104,6 +104,35 @@ describe("createApplicationStore", () => {
       .toEqual([]);
   });
 
+  it("returns applications for selected events only", () => {
+    const store = createApplicationStore(localStorage);
+    const secondEvent = {
+      ...event,
+      id: "event-2",
+      slots: event.slots.map((eventSlot) => ({
+        ...eventSlot,
+        id: "slot-2",
+      })),
+    };
+
+    const ownApplication = store.submit({
+      event,
+      slot,
+      applicant: band,
+      message: "",
+    });
+    store.submit({
+      event: secondEvent,
+      slot: secondEvent.slots[0],
+      applicant: band,
+      message: "",
+    });
+
+    expect(store.getByEventIds([event.id]))
+      .toEqual([ownApplication]);
+    expect(store.getByEventIds([])).toEqual([]);
+  });
+
   it("prevents a band applying to the same slot twice", () => {
     const store = createApplicationStore(localStorage);
 

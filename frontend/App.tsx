@@ -139,11 +139,17 @@ function App() {
   return (
     <BrowserRouter>
       <View className="app-shell">
-        <header className="site-header">
+        <header 
+          className="site-header"
+          style={{ display: "flex", flexDirection: "column", gap: "1rem", alignItems: "center" }}
+        >
           <Link className="brand" to="/">
             Harmonise
           </Link>
-          <nav aria-label="Main navigation">
+          <nav 
+            aria-label="Main navigation"
+            style={{ display: "flex", flexDirection: "row" }}
+          >
             <Link to="/events">Events</Link>
             {currentAccount ? (
               <>
