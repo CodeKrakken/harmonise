@@ -1,0 +1,5 @@
+- "!include public_user_accounts.yaml"
+- "!include public_profiles.yaml"
+- "!include public_band_profiles.yaml"
+- "!include public_promoter_profiles.yaml"
+- "!include public_venue_profiles.yaml"

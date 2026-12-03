@@ -22,9 +22,25 @@ which appears on the landing page and can be opened.
 Bundled sample profiles are a read-only fallback when
 profile storage is empty.
 
-Profile, account and event storage are isolated behind
-local-storage adapters for a future Neon Postgres and
-Hasura backend.
+The app currently stores accounts, profiles, events and
+bookings in browser localStorage. A Neon Postgres / Hasura
+migration is being introduced in stages. The first schema
+migration covers Clerk-backed accounts and role-specific
+profiles; app data remains local until each workflow is
+cut over and verified.
+
+The Hasura transport in `backend/hasura/hasuraClient.ts`
+uses Clerk session JWTs for authenticated requests; public
+requests must explicitly opt in to anonymous access. The
+browser never uses a Hasura admin secret. Schema migrations
+and ownership permissions are in `hasura/migrations/` and
+`hasura/metadata/`; they have not yet been applied to a live
+Neon database. Configure the Hasura server with the database
+URL, Clerk JWKS URL, admin secret, and `anonymous` as its
+unauthorized role. Set up Clerk's `hasura` JWT template with
+the standard Hasura claims. Existing localStorage accounts
+and data are not imported; users will start fresh when the
+remote workflows are enabled.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and
@@ -57,5 +73,5 @@ review one another. Reviews include six category ratings
 and written feedback; reputation scores are calculated
 from submitted reviews and displayed on public profiles.
 
-Ticket sales and role-specific dashboards are future
-milestones.
+Guest ticket reservations and role-specific dashboards are
+implemented in the local-storage version.

@@ -1,0 +1,45 @@
+table:
+  name: promoter_profiles
+  schema: public
+object_relationships:
+  - name: profile
+    using:
+      foreign_key_constraint_on: profile_id
+insert_permissions:
+  - role: user
+    permission:
+      check:
+        profile_id:
+          _eq: X-Hasura-User-Id
+      set:
+        profile_id: x-hasura-user-id
+      columns:
+        - event_history
+        - typical_event_sizes
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - event_history
+        - profile_id
+        - typical_event_sizes
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - event_history
+        - profile_id
+        - typical_event_sizes
+      filter: {}
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - event_history
+        - typical_event_sizes
+      filter:
+        profile_id:
+          _eq: X-Hasura-User-Id
+      check:
+        profile_id:
+          _eq: X-Hasura-User-Id
