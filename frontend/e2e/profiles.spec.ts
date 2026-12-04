@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 type AccountInput = {
-  name: string;
+  username: string;
   email: string;
   accountType: "band" | "promoter" | "venue";
 };
@@ -16,14 +16,14 @@ async function registerAccount(
     name: "Registration form",
   });
   await expect(form).toBeVisible();
-  await form.getByLabel("Name").fill(account.name);
+  await form.getByLabel("Username").fill(account.username);
   await form.getByLabel("Email").fill(account.email);
   await form.getByLabel("Password").fill("stagepass123");
   await form.getByLabel("Account type")
     .selectOption(account.accountType);
   await form.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("status"))
-    .toHaveText(`Account created for ${account.name}.`);
+    .toHaveText(`Account created for ${account.username}.`);
 }
 
 async function signIn(
@@ -203,7 +203,7 @@ test("registration creates a persistent profile that can be opened", async ({
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "Harbour Test Venue",
+    username: "Harbour Test Venue",
     email: "bookings@harbour-test.example",
     accountType: "venue",
   });
@@ -251,7 +251,7 @@ test("registration rejects duplicate email and login rejects incorrect credentia
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "North Star",
+    username: "North Star",
     email: "northstar@example.com",
     accountType: "promoter",
   });
@@ -261,7 +261,7 @@ test("registration rejects duplicate email and login rejects incorrect credentia
     name: "Registration form",
   });
   await expect(registrationForm).toBeVisible();
-  await registrationForm.getByLabel("Name")
+  await registrationForm.getByLabel("Username")
     .fill("Another North Star");
   await registrationForm.getByLabel("Email")
     .fill("NorthStar@example.com");
@@ -311,7 +311,7 @@ test("registration can be corrected and then used to log in", async ({
     name: "Registration form",
   });
   await expect(registrationForm).toBeVisible();
-  await registrationForm.getByLabel("Name")
+  await registrationForm.getByLabel("Username")
     .fill("The Night Owls");
   await registrationForm.getByLabel("Email")
     .fill("band@example.com");
@@ -372,7 +372,7 @@ test("bands can filter gigs and apply for a slot", async ({
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "North Star",
+    username: "North Star",
     email: "northstar@example.com",
     accountType: "promoter",
   });
@@ -478,7 +478,7 @@ test("bands can filter gigs and apply for a slot", async ({
     name: "Sign out",
   }).click();
   await registerAccount(page, {
-    name: "The Night Owls",
+    username: "The Night Owls",
     email: "nightowls@example.com",
     accountType: "band",
   });
@@ -523,7 +523,7 @@ test("bands can filter gigs and apply for a slot", async ({
     name: "Sign out",
   }).click();
   await registerAccount(page, {
-    name: "Second Band",
+    username: "Second Band",
     email: "secondband@example.com",
     accountType: "band",
   });
@@ -637,7 +637,7 @@ test("event participants review one another after completion", async ({
   await page.goto("/");
 
   await registerAccount(page, {
-    name: "Review Venue",
+    username: "Review Venue",
     email: "review-venue@example.com",
     accountType: "venue",
   });
@@ -645,7 +645,7 @@ test("event participants review one another after completion", async ({
   await signOut(page);
 
   await registerAccount(page, {
-    name: "Review Band",
+    username: "Review Band",
     email: "review-band@example.com",
     accountType: "band",
   });
@@ -653,7 +653,7 @@ test("event participants review one another after completion", async ({
   await signOut(page);
 
   await registerAccount(page, {
-    name: "Review Promoter",
+    username: "Review Promoter",
     email: "review-promoter@example.com",
     accountType: "promoter",
   });
@@ -747,7 +747,7 @@ test("promoters can publish the remaining financial arrangements", async ({
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "Terms Promoter",
+    username: "Terms Promoter",
     email: "terms@example.com",
     accountType: "promoter",
   });
@@ -785,17 +785,17 @@ test("a declined invitation releases the slot for another band", async ({
 }) => {
   const bands = [
     {
-      name: "First Band",
+      username: "First Band",
       email: "first-band@example.com",
       accountType: "band" as const,
     },
     {
-      name: "Second Band",
+      username: "Second Band",
       email: "second-band@example.com",
       accountType: "band" as const,
     },
     {
-      name: "Third Band",
+      username: "Third Band",
       email: "third-band@example.com",
       accountType: "band" as const,
     },
@@ -803,7 +803,7 @@ test("a declined invitation releases the slot for another band", async ({
 
   await page.goto("/");
   await registerAccount(page, {
-    name: "Booking Promoter",
+    username: "Booking Promoter",
     email: "booking-promoter@example.com",
     accountType: "promoter",
   });
@@ -885,7 +885,7 @@ test("venues choose calendar-based or open-date booking requests", async ({
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "Calendar Venue",
+    username: "Calendar Venue",
     email: "calendar-venue@example.com",
     accountType: "venue",
   });
@@ -901,7 +901,7 @@ test("venues choose calendar-based or open-date booking requests", async ({
   await signOut(page);
 
   await registerAccount(page, {
-    name: "Venue Requests Promoter",
+    username: "Venue Requests Promoter",
     email: "venue-requests-promoter@example.com",
     accountType: "promoter",
   });
@@ -951,7 +951,7 @@ test("venues choose calendar-based or open-date booking requests", async ({
   await signOut(page);
 
   await registerAccount(page, {
-    name: "Open Date Venue",
+    username: "Open Date Venue",
     email: "open-date-venue@example.com",
     accountType: "venue",
   });
@@ -985,17 +985,17 @@ test("each account type has a distinct dashboard", async ({
 
   const accounts: AccountInput[] = [
     {
-      name: "Dashboard Band",
+      username: "Dashboard Band",
       email: "dashboard-band@example.com",
       accountType: "band",
     },
     {
-      name: "Dashboard Promoter",
+      username: "Dashboard Promoter",
       email: "dashboard-promoter@example.com",
       accountType: "promoter",
     },
     {
-      name: "Dashboard Venue",
+      username: "Dashboard Venue",
       email: "dashboard-venue@example.com",
       accountType: "venue",
     },
@@ -1033,7 +1033,7 @@ test("guests can reserve tickets and promoters can review reservations", async (
 }) => {
   await page.goto("/");
   await registerAccount(page, {
-    name: "Ticketing Promoter",
+    username: "Ticketing Promoter",
     email: "ticketing-promoter@example.com",
     accountType: "promoter",
   });

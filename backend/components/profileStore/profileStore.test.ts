@@ -31,19 +31,19 @@ const band: BandProfile = {
 const accounts: LocalAccount[] = [
   {
     id: "new-band",
-    name: "New Band",
+    username: "New Band",
     email: "band@example.com",
     accountType: "band",
   },
   {
     id: "new-promoter",
-    name: "New Promoter",
+    username: "New Promoter",
     email: "promoter@example.com",
     accountType: "promoter",
   },
   {
     id: "new-venue",
-    name: "New Venue",
+    username: "New Venue",
     email: "venue@example.com",
     accountType: "venue",
   },

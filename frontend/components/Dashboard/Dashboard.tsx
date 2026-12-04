@@ -479,7 +479,7 @@ function Dashboard({
         <div>
           <p className="dashboard-kicker"></p>
           <h2>{roleTitle} dashboard</h2>
-          <h1>{currentAccount.name}</h1>
+          <h1>{currentAccount.username}</h1>
           <Link className="dashboard-hero-link" to="/events">
             Open events <span aria-hidden="true">↗</span>
           </Link>

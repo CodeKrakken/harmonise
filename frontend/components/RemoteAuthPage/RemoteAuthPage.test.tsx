@@ -19,7 +19,10 @@ const clerk = vi.hoisted(() => ({
     createdUserId: "clerk-user-id",
     emailAddress: "artist@example.com",
     firstName: "Night Owls",
-    unsafeMetadata: { accountType: "band" as unknown },
+    unsafeMetadata: {
+      accountType: "band" as unknown,
+      username: "Night Owls",
+    },
   },
 }));
 
@@ -91,7 +94,7 @@ async function fillRegistrationForm(
   accountType: "band" | "promoter" | "venue" = "band",
 ): Promise<void> {
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText("Name"), "Night Owls");
+  await user.type(screen.getByLabelText("Username"), "Night Owls");
   await user.type(
     screen.getByLabelText("Email"),
     "artist@example.com",
@@ -122,7 +125,10 @@ describe("RemoteAuthPage", () => {
       createdUserId: "clerk-user-id",
       emailAddress: "artist@example.com",
       firstName: "Night Owls",
-      unsafeMetadata: { accountType: "band" },
+      unsafeMetadata: {
+        accountType: "band",
+        username: "Night Owls",
+      },
     });
   });
 
@@ -146,7 +152,10 @@ describe("RemoteAuthPage", () => {
       emailAddress: "artist@example.com",
       password: "stagepass123",
       firstName: "Night Owls",
-      unsafeMetadata: { accountType: "band" },
+      unsafeMetadata: {
+        accountType: "band",
+        username: "Night Owls",
+      },
     });
     expect(clerk.prepareEmailVerification)
       .toHaveBeenCalledWith({ strategy: "email_code" });
@@ -195,7 +204,7 @@ describe("RemoteAuthPage", () => {
     expect(onAuthenticated).toHaveBeenCalledWith({
       id: "clerk-user-id",
       email: "artist@example.com",
-      name: "Night Owls",
+      username: "Night Owls",
       accountType: "band",
     });
     expect(await screen.findByRole("status"))
@@ -232,7 +241,10 @@ describe("RemoteAuthPage", () => {
         status: "complete",
         createdSessionId: "session-id",
       });
-      clerk.signUpData.unsafeMetadata = { accountType };
+      clerk.signUpData.unsafeMetadata = {
+        accountType,
+        username: "Night Owls",
+      };
       const onAuthenticated = vi.fn();
       const { client } = createClient();
       render(
@@ -256,7 +268,10 @@ describe("RemoteAuthPage", () => {
       status: "complete",
       createdSessionId: "session-id",
     });
-    clerk.signUpData.unsafeMetadata = { accountType: "artist" };
+    clerk.signUpData.unsafeMetadata = {
+      accountType: "artist",
+      username: "Night Owls",
+    };
     const { client } = createClient();
     render(
       <RemoteAuthPage
@@ -339,7 +354,7 @@ describe("RemoteAuthPage", () => {
       />,
     );
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Name"), "Night Owls");
+    await user.type(screen.getByLabelText("Username"), "Night Owls");
     await user.type(
       screen.getByLabelText("Email"),
       "artist@example.com",

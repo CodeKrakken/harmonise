@@ -12,7 +12,7 @@ import type {
 
 const bandAccount: LocalAccount = {
   id: "clerk-band-1",
-  name: "The Night Owls",
+  username: "The Night Owls",
   email: "band@example.com",
   accountType: "band",
 };
@@ -20,7 +20,7 @@ const bandAccount: LocalAccount = {
 const bandProfile: BandProfile = {
   id: bandAccount.id,
   accountType: "band",
-  name: bandAccount.name,
+  name: bandAccount.username,
   location: "Hackney, London",
   description: "Independent soul.",
   genre: "Soul",
@@ -189,7 +189,7 @@ describe("createAccountProfileStore", () => {
       object: {
         id: bandAccount.id,
         email: bandAccount.email,
-        name: bandAccount.name,
+        username: bandAccount.username,
         account_type: "band",
       },
     });
@@ -197,7 +197,7 @@ describe("createAccountProfileStore", () => {
       object: {
         id: bandAccount.id,
         account_type: "band",
-        name: bandAccount.name,
+        name: bandAccount.username,
         contact_email: bandAccount.email,
       },
     });
@@ -283,7 +283,7 @@ describe("createAccountProfileStore", () => {
     const { client, request } = createClient(() => ({
       user_accounts_by_pk: {
         id: bandAccount.id,
-        name: bandAccount.name,
+        username: bandAccount.username,
         email: bandAccount.email,
         account_type: bandAccount.accountType,
       },
@@ -294,6 +294,8 @@ describe("createAccountProfileStore", () => {
       .resolves.toEqual(bandAccount);
     expect(request.mock.calls[0][1])
       .toEqual({ id: bandAccount.id });
+    expect(request.mock.calls[0][0])
+      .toContain("username");
   });
 
   it("returns undefined for a missing profile id", async () => {
@@ -546,7 +548,7 @@ describe("createAccountProfileStore", () => {
     const { client } = createClient(() => ({
       user_accounts_by_pk: {
         id: "id",
-        name: "Name",
+        username: "Name",
         email: "email@example.com",
         account_type: "artist",
       },

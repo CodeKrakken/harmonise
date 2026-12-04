@@ -14,14 +14,14 @@ import type {
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star",
+  username: "North Star",
   email: "promoter@example.com",
   accountType: "promoter",
 };
 
 const venue: LocalAccount = {
   id: "venue-1",
-  name: "The Lantern Room",
+  username: "The Lantern Room",
   email: "venue@example.com",
   accountType: "venue",
 };
@@ -29,7 +29,7 @@ const venue: LocalAccount = {
 const anotherVenue: LocalAccount = {
   ...venue,
   id: "venue-2",
-  name: "Another Venue",
+  username: "Another Venue",
   email: "another@example.com",
 };
 

@@ -84,9 +84,17 @@ function RemoteAuthPage({
       !signUp.createdSessionId ||
       !signUp.createdUserId ||
       !signUp.emailAddress ||
-      !signUp.firstName ||
       !isAccountType(signUp.unsafeMetadata.accountType)
     ) {
+      throw new Error(
+        "Sign-up details are incomplete. Restart registration.",
+      );
+    }
+
+    const username = typeof signUp.unsafeMetadata.username === "string"
+      ? signUp.unsafeMetadata.username
+      : signUp.firstName;
+    if (!username) {
       throw new Error(
         "Sign-up details are incomplete. Restart registration.",
       );
@@ -95,7 +103,7 @@ function RemoteAuthPage({
     const account = {
       id: signUp.createdUserId,
       email: signUp.emailAddress,
-      name: signUp.firstName,
+      username,
       accountType: signUp.unsafeMetadata.accountType,
     };
 
@@ -117,8 +125,8 @@ function RemoteAuthPage({
           !signUpLoaded ||
           !signUp ||
           !activateSignUp ||
-          !("name" in data) ||
-          !data.name ||
+          !("username" in data) ||
+          !data.username ||
           !("accountType" in data) ||
           !data.accountType
         ) {
@@ -128,9 +136,10 @@ function RemoteAuthPage({
         const result = await signUp.create({
           emailAddress: data.email,
           password: data.password,
-          firstName: data.name,
+          firstName: data.username,
           unsafeMetadata: {
             accountType: data.accountType,
+            username: data.username,
           },
         });
 
@@ -139,7 +148,7 @@ function RemoteAuthPage({
           result.createdSessionId
         ) {
           await completeSignUp();
-          setNotice(`Account created for ${data.name}.`);
+          setNotice(`Account created for ${data.username}.`);
           return;
         }
 

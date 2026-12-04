@@ -8,8 +8,8 @@ type AuthSubmission = {
   email: string;
   password: string;
 } & (
-  | { name: string; accountType: AccountType }
-  | { name?: never; accountType?: never }
+  | { username: string; accountType: AccountType }
+  | { username?: never; accountType?: never }
 );
 
 type AuthFormProps = {
@@ -23,7 +23,7 @@ function AuthForm({
   disabled = false,
   onSubmit,
 }: AuthFormProps) {
-  const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountType, setAccountType] =
@@ -50,14 +50,14 @@ function AuthForm({
       return;
     }
 
-    if (registering && (!name.trim() || !accountType)) {
-      setError("Add your name and choose an account type.");
+    if (registering && (!username.trim() || !accountType)) {
+      setError("Add a username and choose an account type.");
       return;
     }
 
     if (registering && accountType) {
       onSubmit({
-        name: name.trim(),
+        username: username.trim(),
         email: email.trim(),
         password,
         accountType,
@@ -86,12 +86,12 @@ function AuthForm({
 
       {registering && (
         <>
-          <label htmlFor="account-name">Name</label>
+          <label htmlFor="account-username">Username</label>
           <input
-            id="account-name"
-            autoComplete="name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            id="account-username"
+            autoComplete="username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
           />
 
           <label htmlFor="account-type">

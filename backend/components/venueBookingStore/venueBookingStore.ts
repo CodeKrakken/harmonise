@@ -363,7 +363,7 @@ function createVenueBookingStore(
       eventTitle: event.title,
       venueId,
       promoterId: promoter.id,
-      promoterName: promoter.name,
+      promoterName: promoter.username,
       status: "pending",
       requestedAt: new Date().toISOString(),
     };

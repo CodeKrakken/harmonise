@@ -16,7 +16,7 @@ describe("createAccountStore", () => {
     const store = createAccountStore(localStorage);
 
     const account = await store.register({
-      name: "The Night Owls",
+      username: "The Night Owls",
       email: "band@example.com",
       password: "stagepass123",
       accountType: "band",
@@ -24,13 +24,39 @@ describe("createAccountStore", () => {
 
     expect(store.getByEmail("band@example.com"))
       .toEqual(account);
+    expect(JSON.parse(
+      localStorage.getItem("live-music-accounts") ?? "[]",
+    )).toMatchObject([{
+      username: "The Night Owls",
+    }]);
+  });
+
+  it("reads legacy local accounts while exposing the username field", () => {
+    localStorage.setItem(
+      "live-music-accounts",
+      JSON.stringify([{
+        id: "legacy-account",
+        name: "Old Account Name",
+        email: "legacy@example.com",
+        accountType: "band",
+        passwordHash: "hash",
+      }]),
+    );
+
+    expect(createAccountStore(localStorage).getAll())
+      .toEqual([{
+        id: "legacy-account",
+        username: "Old Account Name",
+        email: "legacy@example.com",
+        accountType: "band",
+      }]);
   });
 
   it("does not store passwords as plain text", async () => {
     const store = createAccountStore(localStorage);
 
     await store.register({
-      name: "The Night Owls",
+      username: "The Night Owls",
       email: "band@example.com",
       password: "stagepass123",
       accountType: "band",
@@ -44,14 +70,14 @@ describe("createAccountStore", () => {
     const store = createAccountStore(localStorage);
 
     await store.register({
-      name: "The Night Owls",
+      username: "The Night Owls",
       email: "Band@example.com",
       password: "stagepass123",
       accountType: "band",
     });
 
     await expect(store.register({
-      name: "Another Band",
+      username: "Another Band",
       email: "band@example.com",
       password: "anotherpass123",
       accountType: "band",
@@ -62,7 +88,7 @@ describe("createAccountStore", () => {
     const store = createAccountStore(localStorage);
 
     await store.register({
-      name: "North Star",
+      username: "North Star",
       email: "promoter@example.com",
       password: "stagepass123",
       accountType: "promoter",
@@ -72,7 +98,7 @@ describe("createAccountStore", () => {
       "promoter@example.com",
       "stagepass123",
     )).resolves.toMatchObject({
-      name: "North Star",
+      username: "North Star",
       accountType: "promoter",
     });
     await expect(store.login(
@@ -96,7 +122,7 @@ describe("createAccountStore", () => {
       "live-music-accounts",
       JSON.stringify([{
         id: "account-1",
-        name: "Unknown",
+        username: "Unknown",
         email: "unknown@example.com",
         passwordHash: "hash",
         accountType: "artist",
@@ -137,7 +163,7 @@ describe("createAccountStore", () => {
     const store = createAccountStore(localStorage);
 
     await expect(store.register({
-      name: "The Night Owls",
+      username: "The Night Owls",
       email: "band@example.com",
       password: "short",
       accountType: "band",
@@ -152,7 +178,7 @@ describe("createAccountStore", () => {
   it("persists the signed-in account between store instances", async () => {
     const store = createAccountStore(localStorage);
     const account = await store.register({
-      name: "North Star",
+      username: "North Star",
       email: "promoter@example.com",
       password: "stagepass123",
       accountType: "promoter",
@@ -169,7 +195,7 @@ describe("createAccountStore", () => {
   it("clears the signed-in account", async () => {
     const store = createAccountStore(localStorage);
     const account = await store.register({
-      name: "North Star",
+      username: "North Star",
       email: "promoter@example.com",
       password: "stagepass123",
       accountType: "promoter",

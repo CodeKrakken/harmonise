@@ -117,7 +117,7 @@ function EventForm({
       </label>
       <input
         id="event-promoter"
-        value={promoter.name}
+        value={promoter.username}
         readOnly
       />
 

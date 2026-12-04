@@ -17,7 +17,7 @@ describe("AuthForm", () => {
     );
 
     await user.type(
-      screen.getByLabelText("Name"),
+      screen.getByLabelText("Username"),
       "The Night Owls",
     );
     await user.type(
@@ -39,7 +39,7 @@ describe("AuthForm", () => {
     );
 
     expect(onSubmit).toHaveBeenCalledWith({
-      name: "The Night Owls",
+      username: "The Night Owls",
       email: "band@example.com",
       password: "stagepass123",
       accountType: "band",
@@ -74,7 +74,7 @@ describe("AuthForm", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert"))
       .toHaveTextContent(
-        "Add your name and choose an account type.",
+        "Add a username and choose an account type.",
       );
   });
 
@@ -143,7 +143,7 @@ describe("AuthForm", () => {
     );
 
     await user.type(
-      screen.getByLabelText("Name"),
+      screen.getByLabelText("Username"),
       "The Night Owls",
     );
     await user.type(
@@ -162,7 +162,7 @@ describe("AuthForm", () => {
 
     expect(screen.getByRole("alert"))
       .toHaveTextContent(
-        "Add your name and choose an account type.",
+        "Add a username and choose an account type.",
       );
   });
 

@@ -18,21 +18,21 @@ import type {
 
 const band: LocalAccount = {
   id: "band-1",
-  name: "The Night Owls",
+  username: "The Night Owls",
   email: "band@example.com",
   accountType: "band",
 };
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star",
+  username: "North Star",
   email: "promoter@example.com",
   accountType: "promoter",
 };
 
 const venue: LocalAccount = {
   id: "venue-1",
-  name: "The Lantern Room",
+  username: "The Lantern Room",
   email: "venue@example.com",
   accountType: "venue",
 };
@@ -82,7 +82,7 @@ const booking: ConfirmedBooking = {
   slotTitle: "Opening act",
   promoterId: promoter.id,
   bandId: band.id,
-  bandName: band.name,
+  bandName: band.username,
   venueId: venue.id,
   startsAt: event.startsAt,
   financialTerms: {
@@ -98,7 +98,7 @@ const acceptedApplication: GigApplication = {
   eventId: event.id,
   slotId: booking.slotId,
   bandId: band.id,
-  bandName: band.name,
+  bandName: band.username,
   message: "",
   status: "accepted",
   createdAt: "2025-12-01T12:00:00.000Z",

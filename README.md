@@ -17,7 +17,7 @@ TypeScript.
 The app shows sample band, promoter and venue profiles
 and provides accessible registration and login forms.
 Production account creation and sign-in use Clerk, with
-email verification for new accounts. Account identity and
+email verification for new accounts. Account usernames and
 role-specific profiles are stored in Hasura over GraphQL;
 public profile data is loaded from Hasura, with bundled
 sample profiles shown as read-only previews when needed.

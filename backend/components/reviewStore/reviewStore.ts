@@ -315,7 +315,7 @@ function createReviewStore(
       eventId: event.id,
       eventTitle: event.title,
       reviewerId: reviewer.id,
-      reviewerName: reviewer.name,
+      reviewerName: reviewer.username,
       revieweeId,
       ratings,
       feedback: trimmedFeedback,

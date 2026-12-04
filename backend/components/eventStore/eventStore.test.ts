@@ -13,7 +13,7 @@ import type {
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star",
+  username: "North Star",
   email: "promoter@example.com",
   accountType: "promoter",
 };

@@ -83,7 +83,7 @@ function createBasicProfile(
   const base = {
     id: account.id,
     accountType: account.accountType,
-    name: account.name,
+    name: account.username,
     location: "",
     description: "",
     genre: "",

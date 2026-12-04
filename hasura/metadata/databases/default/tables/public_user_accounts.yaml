@@ -12,7 +12,7 @@ insert_permissions:
       columns:
         - account_type
         - email
-        - name
+        - username
 select_permissions:
   - role: user
     permission:
@@ -20,7 +20,7 @@ select_permissions:
         - account_type
         - email
         - id
-        - name
+        - username
       filter:
         id:
           _eq: X-Hasura-User-Id

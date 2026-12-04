@@ -226,7 +226,7 @@ describe("App routes", () => {
       screen.getByRole("link", { name: "Join" }),
     );
     fireEvent.change(
-      screen.getByLabelText("Name"),
+      screen.getByLabelText("Username"),
       { target: { value: "North Star" } },
     );
     fireEvent.change(
@@ -261,7 +261,7 @@ describe("App routes", () => {
       screen.getByRole("link", { name: "Join" }),
     );
     fireEvent.change(
-      screen.getByLabelText("Name"),
+      screen.getByLabelText("Username"),
       { target: { value: "Fresh Band" } },
     );
     fireEvent.change(
@@ -314,19 +314,19 @@ describe("App routes", () => {
     const accounts: LocalAccount[] = [
       {
         id: "user-band",
-        name: "User Band",
+        username: "User Band",
         email: "band@example.com",
         accountType: "band",
       },
       {
         id: "user-promoter",
-        name: "User Promoter",
+        username: "User Promoter",
         email: "promoter@example.com",
         accountType: "promoter",
       },
       {
         id: "user-venue",
-        name: "User Venue",
+        username: "User Venue",
         email: "venue@example.com",
         accountType: "venue",
       },
@@ -341,7 +341,7 @@ describe("App routes", () => {
     for (const account of accounts) {
       expect(
         screen.getByRole("link", {
-          name: new RegExp(account.name),
+          name: new RegExp(account.username),
         }),
       ).toBeInTheDocument();
     }
@@ -385,7 +385,7 @@ describe("App routes", () => {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       fireEvent.change(
-        screen.getByLabelText("Name"),
+        screen.getByLabelText("Username"),
         { target: { value: "North Star" } },
       );
       fireEvent.change(
@@ -428,7 +428,7 @@ describe("App routes", () => {
       screen.getByRole("link", { name: "Join" }),
     );
     fireEvent.change(
-      screen.getByLabelText("Name"),
+      screen.getByLabelText("Username"),
       { target: { value: "Lantern Room" } },
     );
     fireEvent.change(

@@ -7,7 +7,7 @@ const STORAGE_KEY = "live-music-accounts";
 const CURRENT_ACCOUNT_KEY = "live-music-current-account";
 
 type Registration = {
-  name: string;
+  username: string;
   email: string;
   password: string;
   accountType: AccountType;
@@ -15,6 +15,10 @@ type Registration = {
 
 type StoredAccount = LocalAccount & {
   passwordHash: string;
+};
+
+type LegacyStoredAccount = Omit<StoredAccount, "username"> & {
+  name: string;
 };
 
 type AccountStorage = {
@@ -46,14 +50,17 @@ function isObject(
 
 function isStoredAccount(
   value: unknown,
-): value is StoredAccount {
+): value is StoredAccount | LegacyStoredAccount {
   if (!isObject(value)) {
     return false;
   }
 
   return (
     typeof value.id === "string" &&
-    typeof value.name === "string" &&
+    (
+      typeof value.username === "string" ||
+      typeof value.name === "string"
+    ) &&
     typeof value.email === "string" &&
     typeof value.passwordHash === "string" &&
     (
@@ -87,7 +94,7 @@ function toPublicAccount(
 ): LocalAccount {
   return {
     id: account.id,
-    name: account.name,
+    username: account.username,
     email: account.email,
     accountType: account.accountType,
   };
@@ -120,7 +127,19 @@ function readAccounts(
     throw new Error("Stored accounts are invalid.");
   }
 
-  return parsed;
+  return parsed.map((account) => {
+    if ("username" in account) {
+      return account;
+    }
+
+    return {
+      id: account.id,
+      username: account.name,
+      email: account.email,
+      accountType: account.accountType,
+      passwordHash: account.passwordHash,
+    };
+  });
 }
 
 function createAccountStore(
@@ -201,7 +220,7 @@ function createAccountStore(
 
     const account: StoredAccount = {
       id: globalThis.crypto.randomUUID(),
-      name: registration.name.trim(),
+      username: registration.username.trim(),
       email,
       accountType: registration.accountType,
       passwordHash: await hashPassword(

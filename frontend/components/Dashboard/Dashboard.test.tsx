@@ -19,21 +19,21 @@ import type {
 
 const band: LocalAccount = {
   id: "band-1",
-  name: "The Night Owls",
+  username: "The Night Owls",
   email: "band@example.com",
   accountType: "band",
 };
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star",
+  username: "North Star",
   email: "promoter@example.com",
   accountType: "promoter",
 };
 
 const venue: LocalAccount = {
   id: "venue-1",
-  name: "The Lantern Room",
+  username: "The Lantern Room",
   email: "venue@example.com",
   accountType: "venue",
 };
@@ -89,7 +89,7 @@ function makeBooking(
     slotTitle: slot.title,
     promoterId: event.promoterId,
     bandId: band.id,
-    bandName: band.name,
+    bandName: band.username,
     ...(event.venueId ? { venueId: event.venueId } : {}),
     startsAt: event.startsAt,
     financialTerms: slot.financialTerms,
@@ -108,7 +108,7 @@ function makeApplication(
     eventId: event.id,
     slotId: slot.id,
     bandId: band.id,
-    bandName: band.name,
+    bandName: band.username,
     message: "",
     createdAt: "2026-01-01T12:00:00.000Z",
   };
@@ -149,7 +149,7 @@ function makeReview(
     eventId: `event-${id}`,
     eventTitle: "A great night",
     reviewerId: promoter.id,
-    reviewerName: promoter.name,
+    reviewerName: promoter.username,
     revieweeId,
     ratings: {
       reliability: 5,
@@ -381,7 +381,7 @@ describe("Dashboard", () => {
           eventTitle: ownEvent.title,
           venueId: venue.id,
           promoterId: promoter.id,
-          promoterName: promoter.name,
+          promoterName: promoter.username,
           status: "pending",
           requestedAt: "2026-01-01T12:00:00.000Z",
         },
@@ -391,7 +391,7 @@ describe("Dashboard", () => {
           eventTitle: acceptedVenueEvent.title,
           venueId: venue.id,
           promoterId: promoter.id,
-          promoterName: promoter.name,
+          promoterName: promoter.username,
           status: "accepted",
           requestedAt: "2026-01-01T12:00:00.000Z",
           respondedAt: "2026-01-02T12:00:00.000Z",
@@ -491,7 +491,7 @@ describe("Dashboard", () => {
           eventTitle: requestedEvent.title,
           venueId: venue.id,
           promoterId: promoter.id,
-          promoterName: promoter.name,
+          promoterName: promoter.username,
           status: "pending",
           requestedAt: "2026-01-01T12:00:00.000Z",
         },
@@ -501,7 +501,7 @@ describe("Dashboard", () => {
           eventTitle: event.title,
           venueId: venue.id,
           promoterId: promoter.id,
-          promoterName: promoter.name,
+          promoterName: promoter.username,
           status: "accepted",
           requestedAt: "2026-01-01T12:00:00.000Z",
           respondedAt: "2026-01-02T12:00:00.000Z",
@@ -512,7 +512,7 @@ describe("Dashboard", () => {
           eventTitle: "Removed Show",
           venueId: venue.id,
           promoterId: promoter.id,
-          promoterName: promoter.name,
+          promoterName: promoter.username,
           status: "accepted",
           requestedAt: "2026-01-01T12:00:00.000Z",
           respondedAt: "2026-01-02T12:00:00.000Z",

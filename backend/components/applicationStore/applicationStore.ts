@@ -350,7 +350,7 @@ function createApplicationStore(
       eventId: event.id,
       slotId: availableSlot.id,
       bandId: applicant.id,
-      bandName: applicant.name,
+      bandName: applicant.username,
       message: message.trim(),
       status: "pending",
       createdAt: new Date().toISOString(),
@@ -500,7 +500,7 @@ function createApplicationStore(
         slotTitle: availableSlot.title,
         promoterId: event.promoterId,
         bandId: band.id,
-        bandName: band.name,
+        bandName: band.username,
         ...(event.venueId
           ? { venueId: event.venueId }
           : {}),

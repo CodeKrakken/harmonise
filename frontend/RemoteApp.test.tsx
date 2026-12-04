@@ -25,7 +25,7 @@ const clerk = vi.hoisted(() => ({
 const authCompletion = vi.hoisted(() => ({
   account: null as {
     id: string;
-    name: string;
+    username: string;
     email: string;
     accountType: "band";
   } | null,
@@ -378,7 +378,7 @@ describe("RemoteApp", () => {
     const { requests } = setupBackend({
       account: {
         id: "clerk-promoter-id",
-        name: "Remote Promoter",
+        username: "Remote Promoter",
         email: "promoter@example.com",
         account_type: "promoter",
       },
@@ -388,7 +388,10 @@ describe("RemoteApp", () => {
       primaryEmailAddress: {
         emailAddress: "promoter@example.com",
       },
-      unsafeMetadata: { accountType: "promoter" },
+      unsafeMetadata: {
+        accountType: "promoter",
+        username: "Remote Promoter",
+      },
     });
     const user = userEvent.setup();
 
@@ -415,7 +418,10 @@ describe("RemoteApp", () => {
       primaryEmailAddress: {
         emailAddress: "venue@example.com",
       },
-      unsafeMetadata: { accountType: "venue" },
+      unsafeMetadata: {
+        accountType: "venue",
+        username: "New Venue",
+      },
     });
 
     renderRemote();
@@ -565,7 +571,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        name: "Incomplete",
+        username: "Incomplete",
         email: "incomplete@example.com",
         account_type: "unknown",
       },
@@ -607,7 +613,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        name: "User",
+        username: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -635,7 +641,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        name: "User",
+        username: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -662,7 +668,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        name: "User",
+        username: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -695,7 +701,7 @@ describe("RemoteApp", () => {
     });
     authCompletion.account = {
       id: "clerk-registered-user",
-      name: "Registered User",
+      username: "Registered User",
       email: "registered@example.com",
       accountType: "band",
     };
@@ -869,7 +875,7 @@ describe("RemoteApp", () => {
         data: {
           user_accounts_by_pk: {
             id: "clerk-user",
-            name: "User",
+            username: "User",
             email: "user@example.com",
             account_type: "band",
           },

@@ -11,7 +11,7 @@ import type { LocalAccount } from "../../../shared.types";
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star Sessions",
+  username: "North Star Sessions",
   email: "promoter@example.com",
   accountType: "promoter",
 };

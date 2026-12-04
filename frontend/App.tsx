@@ -118,20 +118,20 @@ function AuthPage({
       if (
         mode === "register" &&
         "accountType" in data &&
-        "name" in data &&
+        "username" in data &&
         data.accountType !== undefined &&
-        data.name !== undefined
+        data.username !== undefined
       ) {
         const account = await accountStore.register({
           accountType: data.accountType,
-          name: data.name,
+          username: data.username,
           email: data.email,
           password: data.password,
         });
         ensureProfile(account);
 
         setNotice(
-          `Account created for ${account.name}.`,
+          `Account created for ${account.username}.`,
         );
         return;
       }
@@ -149,7 +149,7 @@ function AuthPage({
 
       setNotice(
         account
-          ? `Signed in as ${account.name}.`
+          ? `Signed in as ${account.username}.`
           : "Email or password is incorrect.",
       );
     } catch (error) {
@@ -237,7 +237,7 @@ function DemoApp() {
               <>
                 <Link to="/dashboard">Dashboard</Link>
                 <span>
-                  {currentAccount.name}
+                  {currentAccount.username}
                 </span>
                 <button
                   type="button"

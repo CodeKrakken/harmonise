@@ -21,7 +21,7 @@ const ACCOUNT_BY_ID = `
   query AccountById($id: String!) {
     user_accounts_by_pk(id: $id) {
       id
-      name
+      username
       email
       account_type
     }
@@ -267,7 +267,7 @@ function fromGraphQLAccount(value: unknown): LocalAccount {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
-    typeof value.name !== "string" ||
+    typeof value.username !== "string" ||
     typeof value.email !== "string" ||
     (
       value.account_type !== "band" &&
@@ -280,7 +280,7 @@ function fromGraphQLAccount(value: unknown): LocalAccount {
 
   return {
     id: value.id,
-    name: value.name,
+    username: value.username,
     email: value.email,
     accountType: value.account_type,
   };
@@ -413,7 +413,7 @@ function createAccountProfileStore(
       object: {
         id: account.id,
         email: account.email,
-        name: account.name,
+        username: account.username,
         account_type: account.accountType,
       },
     }, "insert_user_accounts_one", "id", account.id, "account");
@@ -432,7 +432,7 @@ function createAccountProfileStore(
       object: {
         id: account.id,
         account_type: account.accountType,
-        name: account.name,
+        name: account.username,
         contact_email: account.email,
       },
     }, "insert_profiles_one", "id", account.id, "profile");

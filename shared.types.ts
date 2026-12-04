@@ -67,7 +67,7 @@ export type Profile =
 
 export type LocalAccount = {
   id: string;
-  name: string;
+  username: string;
   email: string;
   accountType: AccountType;
 };

@@ -15,21 +15,21 @@ import type {
 
 const band: LocalAccount = {
   id: "band-1",
-  name: "The Night Owls",
+  username: "The Night Owls",
   email: "band@example.com",
   accountType: "band",
 };
 
 const promoter: LocalAccount = {
   id: "promoter-1",
-  name: "North Star",
+  username: "North Star",
   email: "promoter@example.com",
   accountType: "promoter",
 };
 
 const secondBand: LocalAccount = {
   id: "band-2",
-  name: "The Second Band",
+  username: "The Second Band",
   email: "second@example.com",
   accountType: "band",
 };
@@ -81,7 +81,7 @@ describe("createApplicationStore", () => {
       eventId: event.id,
       slotId: slot.id,
       bandId: band.id,
-      bandName: band.name,
+      bandName: band.username,
       message: "We would love to play.",
       status: "pending",
     });
@@ -639,7 +639,7 @@ describe("createApplicationStore", () => {
       applicant: {
         ...band,
         id: "band-2",
-        name: "Second Band",
+        username: "Second Band",
       },
       message: "",
     });
@@ -732,7 +732,7 @@ describe("createApplicationStore", () => {
         eventId: event.id,
         slotId: slot.id,
         bandId: band.id,
-        bandName: band.name,
+        bandName: band.username,
         message: "",
         status: "unknown",
         createdAt: "2027-01-01T00:00:00.000Z",
@@ -761,7 +761,7 @@ describe("createApplicationStore", () => {
         eventId: event.id,
         slotId: slot.id,
         bandId: band.id,
-        bandName: band.name,
+        bandName: band.username,
         message: "",
         status: "accepted",
         createdAt: "2027-01-01T00:00:00.000Z",
@@ -782,7 +782,7 @@ describe("createApplicationStore", () => {
         eventId: event.id,
         slotId: slot.id,
         bandId: band.id,
-        bandName: band.name,
+        bandName: band.username,
         message: "",
         status: "accepted",
         createdAt: "2027-01-01T00:00:00.000Z",
@@ -797,7 +797,7 @@ describe("createApplicationStore", () => {
           slotTitle: slot.title,
           promoterId: promoter.id,
           bandId: band.id,
-          bandName: band.name,
+          bandName: band.username,
           startsAt: event.startsAt,
           financialTerms: { type: "unknown" },
           status: "confirmed",

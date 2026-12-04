@@ -64,28 +64,28 @@ const event: LiveEvent = {
 
 const promoterAccount: LocalAccount = {
   id: "account-promoter",
-  name: "North Star",
+  username: "North Star",
   email: "northstar@example.com",
   accountType: "promoter",
 };
 
 const bandAccount: LocalAccount = {
   id: "account-band",
-  name: "The Night Owls",
+  username: "The Night Owls",
   email: "band@example.com",
   accountType: "band",
 };
 
 const secondBandAccount: LocalAccount = {
   id: "account-band-2",
-  name: "Second Band",
+  username: "Second Band",
   email: "secondband@example.com",
   accountType: "band",
 };
 
 const venueAccount: LocalAccount = {
   id: "account-venue",
-  name: "The Lantern Room",
+  username: "The Lantern Room",
   email: "venue@example.com",
   accountType: "venue",
 };
@@ -109,7 +109,7 @@ function applicationFor(
     eventId: promoterEvent.id,
     slotId: promoterEvent.slots[0].id,
     bandId: applicant.id,
-    bandName: applicant.name,
+    bandName: applicant.username,
     message: "We would love to play.",
     status,
     createdAt: "2027-01-01T12:00:00.000Z",
@@ -132,7 +132,7 @@ function acceptedApplicationFor(
     eventId: event.id,
     slotId: slot.id,
     bandId: applicant.id,
-    bandName: applicant.name,
+    bandName: applicant.username,
     message: "",
     status: "accepted" as const,
     createdAt,
@@ -147,7 +147,7 @@ function acceptedApplicationFor(
       slotTitle: slot.title,
       promoterId: event.promoterId,
       bandId: applicant.id,
-      bandName: applicant.name,
+      bandName: applicant.username,
       ...(event.venueId
         ? { venueId: event.venueId }
         : {}),
@@ -816,7 +816,7 @@ describe("EventsPage", () => {
       eventId: promoterEvent.id,
       slotId: promoterEvent.slots[0].id,
       bandId: bandAccount.id,
-      bandName: bandAccount.name,
+      bandName: bandAccount.username,
       message: "We would love to play.",
       status: "pending",
       createdAt: "2027-01-01T12:00:00.000Z",
@@ -881,7 +881,7 @@ describe("EventsPage", () => {
         eventId: event.id,
         slotId: "missing-slot",
         bandId: bandAccount.id,
-        bandName: bandAccount.name,
+        bandName: bandAccount.username,
         message: "",
         status: "pending",
         createdAt: "2027-01-01T12:00:00.000Z",
@@ -1340,7 +1340,7 @@ describe("EventsPage", () => {
     slotTitle: pastEvent.slots[0].title,
     promoterId: promoterAccount.id,
     bandId: bandAccount.id,
-    bandName: bandAccount.name,
+    bandName: bandAccount.username,
     venueId: venueAccount.id,
     startsAt: pastEvent.startsAt,
     financialTerms: pastEvent.slots[0].financialTerms,
@@ -1658,7 +1658,7 @@ describe("EventsPage", () => {
     slotTitle: pastEvent.slots[0].title,
     promoterId: promoterAccount.id,
     bandId: bandAccount.id,
-    bandName: bandAccount.name,
+    bandName: bandAccount.username,
     venueId: pastEvent.venueId,
     startsAt: pastEvent.startsAt,
     financialTerms: pastEvent.slots[0].financialTerms,

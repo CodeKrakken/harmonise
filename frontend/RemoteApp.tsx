@@ -284,17 +284,22 @@ function RemoteApplication({
           const accountType = accountTypeFromMetadata(
             user.unsafeMetadata,
           );
-          const name = user.firstName ??
+          const username = (
+            isRecord(user.unsafeMetadata) &&
+            typeof user.unsafeMetadata.username === "string"
+          )
+            ? user.unsafeMetadata.username
+            : user.firstName ??
             (isRecord(user.unsafeMetadata) &&
             typeof user.unsafeMetadata.name === "string"
               ? user.unsafeMetadata.name
               : undefined);
           const email = getUserEmail(user);
 
-          if (accountType && name && email) {
+          if (accountType && username && email) {
             account = await store.provisionAccount({
               id: authenticatedUserId,
-              name,
+              username,
               email,
               accountType,
             });
@@ -379,7 +384,9 @@ function RemoteApplication({
           {isLoaded && isSignedIn ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
-              {currentAccount && <span>{currentAccount.name}</span>}
+              {currentAccount && (
+                <span>{currentAccount.username}</span>
+              )}
               <button
                 type="button"
                 onClick={() => {
