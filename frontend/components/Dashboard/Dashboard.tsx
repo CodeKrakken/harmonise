@@ -77,11 +77,10 @@ function Dashboard({
   if (!currentAccount) {
     return (
       <section className="dashboard-page dashboard-signed-out">
-        <p className="dashboard-kicker">Harmonise backstage</p>
-        <h1>Your backstage starts here</h1>
+        <p className="dashboard-kicker"></p>
+        <h1></h1>
         <p>
-          Sign in to catch up on your gigs, bookings and
-          the people you work with.
+          Sign in
         </p>
         <Link className="dashboard-link" to="/login">
           Sign in
@@ -478,13 +477,9 @@ function Dashboard({
     >
       <header className="dashboard-hero">
         <div>
-          <p className="dashboard-kicker">Harmonise · Backstage</p>
+          <p className="dashboard-kicker"></p>
           <h2>{roleTitle} dashboard</h2>
-          <h1>Hey, {currentAccount.name}</h1>
-          <p>
-            Your people, plans and next big nights — all in one
-            place.
-          </p>
+          <h1>{currentAccount.name}</h1>
           <Link className="dashboard-hero-link" to="/events">
             Open events <span aria-hidden="true">↗</span>
           </Link>
