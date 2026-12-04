@@ -211,4 +211,18 @@ describe("AuthForm", () => {
       screen.queryByLabelText("Account type"),
     ).not.toBeInTheDocument();
   });
+
+  it("disables submission while authentication is pending", () => {
+    render(
+      <AuthForm
+        mode="login"
+        disabled
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Sign in" }),
+    ).toBeDisabled();
+  });
 });

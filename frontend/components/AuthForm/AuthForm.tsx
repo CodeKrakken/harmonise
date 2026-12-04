@@ -14,11 +14,13 @@ type AuthSubmission = {
 
 type AuthFormProps = {
   mode: AuthMode;
+  disabled?: boolean;
   onSubmit: (data: AuthSubmission) => void;
 };
 
 function AuthForm({
   mode,
+  disabled = false,
   onSubmit,
 }: AuthFormProps) {
   const [name, setName] = useState("");
@@ -134,7 +136,7 @@ function AuthForm({
 
       {error && <p role="alert">{error}</p>}
 
-      <button type="submit">
+      <button type="submit" disabled={disabled}>
         {registering ? "Join" : "Sign in"}
       </button>
     </form>

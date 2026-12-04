@@ -22,6 +22,7 @@ import { AuthForm } from "./components/AuthForm/AuthForm";
 import type { AuthSubmission } from "./components/AuthForm/AuthForm";
 import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
+import { RemoteApp } from "./RemoteApp";
 import "./styles.css";
 
 const accountStore = createAccountStore(
@@ -208,7 +209,7 @@ function ProfilePage() {
   );
 }
 
-function App() {
+function DemoApp() {
   const [currentAccount, setCurrentAccount] =
     useState(() => accountStore.getCurrentAccount());
 
@@ -302,6 +303,17 @@ function App() {
       </View>
     </BrowserRouter>
   );
+}
+
+function App() {
+  if (
+    import.meta.env.MODE === "test" ||
+    import.meta.env.VITE_DEMO_MODE === "true"
+  ) {
+    return <DemoApp />;
+  }
+
+  return <RemoteApp />;
 }
 
 export { App };

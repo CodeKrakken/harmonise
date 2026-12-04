@@ -11,6 +11,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@clerk/react": "^6.20.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-native-web": "^0.21.1",

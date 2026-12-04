@@ -16,31 +16,32 @@ TypeScript.
 
 The app shows sample band, promoter and venue profiles
 and provides accessible registration and login forms.
-Local account creation and login are implemented. Signing
-up creates a basic role-specific profile in local storage,
-which appears on the landing page and can be opened.
-Bundled sample profiles are a read-only fallback when
-profile storage is empty.
+Production account creation and sign-in use Clerk, with
+email verification for new accounts. Account identity and
+role-specific profiles are stored in Hasura over GraphQL;
+public profile data is loaded from Hasura, with bundled
+sample profiles shown as read-only previews when needed.
+Existing localStorage accounts and profiles are not imported.
 
-The app currently stores accounts, profiles, events and
-bookings in browser localStorage. A Neon Postgres / Hasura
-migration is being introduced in stages. The first schema
-migration covers Clerk-backed accounts and role-specific
-profiles; app data remains local until each workflow is
-cut over and verified.
+To run the production auth flow, copy
+`frontend/.env.example` to `frontend/.env.local` and set
+the Clerk publishable key and Hasura GraphQL endpoint. Create
+a Clerk JWT template named `hasura` with the standard Hasura
+claims, including `x-hasura-user-id`, and configure Hasura
+to validate Clerk's JWKS URL. Set the Neon database URL,
+JWT configuration, admin secret, and `anonymous` unauthorized
+role on the Hasura server only. Never put the Hasura admin
+secret in a `VITE_` variable. SQL migrations and Hasura
+permissions are in `hasura/migrations/` and `hasura/metadata/`;
+apply them to the Neon database before running the production
+flow. The app deliberately shows a configuration error if
+the public frontend settings are missing.
 
-The Hasura transport in `backend/hasura/hasuraClient.ts`
-uses Clerk session JWTs for authenticated requests; public
-requests must explicitly opt in to anonymous access. The
-browser never uses a Hasura admin secret. Schema migrations
-and ownership permissions are in `hasura/migrations/` and
-`hasura/metadata/`; they have not yet been applied to a live
-Neon database. Configure the Hasura server with the database
-URL, Clerk JWKS URL, admin secret, and `anonymous` as its
-unauthorized role. Set up Clerk's `hasura` JWT template with
-the standard Hasura claims. Existing localStorage accounts
-and data are not imported; users will start fresh when the
-remote workflows are enabled.
+Event publishing, applications, venue bookings, reviews,
+ticket reservations and dashboard activity remain in
+browser localStorage for the next migration stages. The
+Playwright suite opts into its isolated local demo-auth mode;
+it does not require production Clerk credentials.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and

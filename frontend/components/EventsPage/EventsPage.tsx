@@ -15,6 +15,7 @@ import type {
   GigApplication,
   LocalAccount,
   LiveEvent,
+  Profile,
   ReviewRatings,
   VenueAvailability,
 } from "../../../shared.types";
@@ -91,10 +92,12 @@ function formatFinancialTerms(
 
 type EventsPageProps = {
   currentAccount?: LocalAccount;
+  profiles?: Profile[];
 };
 
 function EventsPage({
   currentAccount,
+  profiles = [],
 }: EventsPageProps) {
   const [events, setEvents] = useState(
     () => eventStore.getAll(),
@@ -143,13 +146,22 @@ function EventsPage({
     filters,
   );
 
+  const allProfilesById = new Map(
+    [...profileStore.getAll(), ...profiles]
+      .map((profile) => [profile.id, profile]),
+  );
+  const allProfiles = [...allProfilesById.values()];
+  const profilesById = new Map(
+    [...sampleProfiles, ...allProfiles]
+      .map((profile) => [profile.id, profile]),
+  );
   const venuesById = new Map(
-    [...sampleProfiles, ...profileStore.getAll()]
+    [...sampleProfiles, ...allProfiles]
       .filter((profile) => profile.accountType === "venue")
       .map((profile) => [profile.id, profile]),
   );
   const venues = [...venuesById.values()];
-  const registeredVenues = profileStore.getAll().filter(
+  const registeredVenues = allProfiles.filter(
     (profile) => profile.accountType === "venue",
   );
   const venueAvailability =
@@ -260,11 +272,7 @@ function EventsPage({
             revieweeName:
               revieweeId === booking.bandId
                 ? booking.bandName
-                : profileStore.getById(revieweeId)?.name ??
-                  sampleProfiles.find(
-                    (profile) =>
-                      profile.id === revieweeId,
-                  )?.name ??
+                : profilesById.get(revieweeId)?.name ??
                   revieweeId,
           }));
       })

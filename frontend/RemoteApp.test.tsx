@@ -1,0 +1,930 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "./App";
+import { RemoteApp } from "./RemoteApp";
+import { sampleProfiles } from "../shared.data";
+import type { Profile } from "../shared.types";
+
+const clerk = vi.hoisted(() => ({
+  auth: {
+    isLoaded: true,
+    isSignedIn: false as boolean | undefined,
+    userId: null as string | null | undefined,
+    getToken: vi.fn(async () => null as string | null),
+    signOut: vi.fn(async () => undefined),
+  },
+  userState: {
+    isLoaded: true,
+    isSignedIn: false as boolean | undefined,
+    user: null as unknown,
+  },
+}));
+
+const authCompletion = vi.hoisted(() => ({
+  account: null as {
+    id: string;
+    name: string;
+    email: string;
+    accountType: "band";
+  } | null,
+}));
+
+vi.mock("@clerk/react", () => ({
+  ClerkProvider: ({
+    children,
+  }: {
+    children: React.ReactNode;
+  }) => children,
+  useAuth: () => clerk.auth,
+  useUser: () => clerk.userState,
+}));
+
+vi.mock("./components/RemoteAuthPage/RemoteAuthPage", () => ({
+  RemoteAuthPage: ({
+    onAuthenticated,
+  }: {
+    onAuthenticated: (account?: typeof authCompletion.account) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() => onAuthenticated(authCompletion.account ?? undefined)}
+    >
+      Complete authentication
+    </button>
+  ),
+}));
+
+function graphProfile(profile: Profile): Record<string, unknown> {
+  const base = {
+    id: profile.id,
+    account_type: profile.accountType,
+    name: profile.name,
+    location: profile.location,
+    description: profile.description,
+    genre: profile.genre,
+    profile_image: profile.profileImage,
+    contact_email: profile.contactEmail,
+    contact_phone: null,
+    reputation_average: profile.reputation.average,
+    review_count: profile.reputation.reviewCount,
+    completed_events: profile.completedEvents,
+    additional_info: profile.additionalInfo,
+    is_basic: profile.isBasic ?? false,
+  };
+
+  if (profile.accountType === "band") {
+    return {
+      ...base,
+      band_profile: [{
+        website: profile.website,
+        social_links: profile.socialLinks,
+        media_links: profile.mediaLinks,
+        technical_details: profile.technicalDetails,
+      }],
+      promoter_profile: [],
+      venue_profile: [],
+    };
+  }
+  if (profile.accountType === "promoter") {
+    return {
+      ...base,
+      band_profile: [],
+      promoter_profile: [{
+        event_history: profile.eventHistory,
+        typical_event_sizes: profile.typicalEventSizes,
+      }],
+      venue_profile: [],
+    };
+  }
+  return {
+    ...base,
+    band_profile: [],
+    promoter_profile: [],
+    venue_profile: [{
+      capacity: profile.capacity,
+      address: profile.address,
+      facilities: profile.facilities,
+    }],
+  };
+}
+
+function jsonResponse(
+  body: unknown,
+  status = 200,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function setupBackend(options: {
+  profiles?: Profile[];
+  account?: unknown;
+  requestFailure?: number;
+  mutationFailure?: boolean;
+  requestError?: unknown;
+} = {}) {
+  const requests: Array<{
+    query: string;
+    variables: Record<string, unknown>;
+    headers: Headers;
+  }> = [];
+  const fetcher = vi.fn(async (
+    _input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => {
+    if (options.requestError !== undefined) {
+      throw options.requestError;
+    }
+
+    const body = JSON.parse(String(init?.body)) as {
+      query: string;
+      variables?: Record<string, unknown>;
+    };
+    requests.push({
+      query: body.query,
+      variables: body.variables ?? {},
+      headers: new Headers(init?.headers),
+    });
+
+    if (options.requestFailure) {
+      return jsonResponse({}, options.requestFailure);
+    }
+
+    if (body.query.includes("AccountById")) {
+      return jsonResponse({
+        data: { user_accounts_by_pk: options.account ?? null },
+      });
+    }
+
+    if (body.query.includes("query Profiles")) {
+      return jsonResponse({
+        data: {
+          profiles: (options.profiles ?? []).map(graphProfile),
+        },
+      });
+    }
+
+    const operation = body.query.match(/insert_[a-z_]+_one/)?.[0];
+    if (!operation || options.mutationFailure) {
+      return jsonResponse({
+        data: { [operation ?? "unknown"]: null },
+      });
+    }
+
+    const input = body.variables?.object;
+    if (typeof input !== "object" || input === null) {
+      return jsonResponse({ data: { [operation]: null } });
+    }
+    const record = input as Record<string, unknown>;
+    const id = record.id ?? record.profile_id;
+    return jsonResponse({
+      data: {
+        [operation]:
+          operation === "insert_user_accounts_one" ||
+          operation === "insert_profiles_one"
+            ? { id }
+            : { profile_id: id },
+      },
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+
+  return { requests, fetcher };
+}
+
+function setSignedIn(
+  userId: string,
+  user: unknown,
+): void {
+  clerk.auth.isSignedIn = true;
+  clerk.auth.userId = userId;
+  clerk.auth.getToken.mockResolvedValue("hasura-session-token");
+  clerk.userState.isSignedIn = true;
+  clerk.userState.user = user;
+}
+
+function renderRemote(path = "/") {
+  window.history.pushState({}, "", path);
+  return render(<RemoteApp />);
+}
+
+describe("RemoteApp", () => {
+  beforeEach(() => {
+    vi.stubEnv(
+      "VITE_CLERK_PUBLISHABLE_KEY",
+      "pk_test_example",
+    );
+    vi.stubEnv(
+      "VITE_HASURA_GRAPHQL_ENDPOINT",
+      "https://hasura.example.test/v1/graphql",
+    );
+    clerk.auth.isLoaded = true;
+    clerk.auth.isSignedIn = false;
+    clerk.auth.userId = null;
+    clerk.auth.getToken.mockReset();
+    clerk.auth.getToken.mockResolvedValue(null);
+    clerk.auth.signOut.mockReset();
+    clerk.auth.signOut.mockResolvedValue(undefined);
+    clerk.userState.isLoaded = true;
+    clerk.userState.isSignedIn = false;
+    clerk.userState.user = null;
+    authCompletion.account = null;
+    window.history.pushState({}, "", "/");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows configuration guidance when the public keys are missing", () => {
+    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "");
+
+    render(<RemoteApp />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Backend configuration required",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert"))
+      .toHaveTextContent("VITE_CLERK_PUBLISHABLE_KEY");
+  });
+
+  it("shows configuration guidance when the Hasura endpoint is missing", () => {
+    vi.stubEnv("VITE_HASURA_GRAPHQL_ENDPOINT", "");
+
+    render(<RemoteApp />);
+
+    expect(screen.getByRole("alert"))
+      .toHaveTextContent("VITE_HASURA_GRAPHQL_ENDPOINT");
+  });
+
+  it("uses the remote app outside the test-only demo mode", () => {
+    vi.stubEnv("MODE", "development");
+    vi.stubEnv("VITE_HASURA_GRAPHQL_ENDPOINT", "");
+
+    render(<App />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Backend configuration required",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows sample previews when Hasura has no profiles", async () => {
+    const { requests } = setupBackend();
+
+    renderRemote();
+
+    expect(await screen.findByRole("link", {
+      name: /The Night Owls/,
+    })).toBeVisible();
+    expect(screen.getByRole("link", {
+      name: /North Star Sessions/,
+    })).toBeVisible();
+    expect(screen.getByRole("link", {
+      name: /The Lantern Room/,
+    })).toBeVisible();
+    expect(requests[0].headers.get("authorization")).toBeNull();
+  });
+
+  it("loads a remote profile and returns to previews when its details are clicked", async () => {
+    const remoteProfile = {
+      ...sampleProfiles[0],
+      id: "clerk-band-id",
+      name: "Remote Night Owls",
+    };
+    setupBackend({ profiles: [remoteProfile] });
+    const user = userEvent.setup();
+
+    renderRemote();
+
+    await user.click(await screen.findByRole("link", {
+      name: /Remote Night Owls/,
+    }));
+    expect(await screen.findByRole("heading", {
+      name: "Remote Night Owls",
+    })).toBeVisible();
+    await user.click(screen.getByRole("article"));
+
+    expect(await screen.findByRole("link", {
+      name: /Remote Night Owls/,
+    })).toBeVisible();
+  });
+
+  it("keeps a profile open when a profile action link is clicked", async () => {
+    setupBackend({ profiles: [sampleProfiles[0]] });
+    const user = userEvent.setup();
+
+    renderRemote();
+
+    await user.click(await screen.findByRole("link", {
+      name: /The Night Owls/,
+    }));
+    const contactLink = await screen.findByRole("link", {
+      name: "Contact",
+    });
+    contactLink.addEventListener(
+      "click",
+      (event) => event.preventDefault(),
+      { once: true },
+    );
+    await user.click(contactLink);
+
+    expect(screen.getByRole("heading", {
+      name: "The Night Owls",
+    })).toBeVisible();
+  });
+
+  it("opens bundled profile details as read-only fallbacks", async () => {
+    setupBackend();
+    const user = userEvent.setup();
+
+    renderRemote();
+
+    await user.click(await screen.findByRole("link", {
+      name: /The Night Owls/,
+    }));
+    expect(await screen.findByText("Four vocal microphones."))
+      .toBeVisible();
+  });
+
+  it("shows profile loading errors instead of hiding backend failures", async () => {
+    setupBackend({ requestFailure: 503 });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura request failed (503).");
+  });
+
+  it("does not use a success-shaped fallback for malformed profile responses", async () => {
+    const fetcher = vi.fn(async () => jsonResponse({ data: { profiles: null } }));
+    vi.stubGlobal("fetch", fetcher);
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura returned invalid profiles.");
+  });
+
+  it("loads the current account and role dashboard from Hasura", async () => {
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-promoter-id",
+        name: "Remote Promoter",
+        email: "promoter@example.com",
+        account_type: "promoter",
+      },
+    });
+    setSignedIn("clerk-promoter-id", {
+      firstName: "Remote Promoter",
+      primaryEmailAddress: {
+        emailAddress: "promoter@example.com",
+      },
+      unsafeMetadata: { accountType: "promoter" },
+    });
+    const user = userEvent.setup();
+
+    renderRemote();
+
+    expect(await screen.findByText("Remote Promoter"))
+      .toBeVisible();
+    expect(requests.some((request) =>
+      request.headers.get("authorization") ===
+        "Bearer hasura-session-token",
+    )).toBe(true);
+    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    expect(await screen.findByRole("heading", {
+      name: "Promoter dashboard",
+    })).toBeVisible();
+  });
+
+  it("provisions a missing profile from the authenticated Clerk signup metadata", async () => {
+    const { requests } = setupBackend({
+      account: null,
+    });
+    setSignedIn("clerk-new-user", {
+      firstName: "New Venue",
+      primaryEmailAddress: {
+        emailAddress: "venue@example.com",
+      },
+      unsafeMetadata: { accountType: "venue" },
+    });
+
+    renderRemote();
+
+    expect(await screen.findByText("New Venue"))
+      .toBeVisible();
+    expect(requests.filter((request) =>
+      request.query.includes("insert_"),
+    )).toHaveLength(3);
+  });
+
+  it.each([
+    ["band", "Band User"],
+    ["promoter", "Promoter User"],
+    ["venue", "Venue User"],
+  ] as const)(
+    "provisions a new %s account using Clerk profile metadata",
+    async (accountType, name) => {
+      setupBackend({ account: null });
+      setSignedIn(`clerk-${accountType}`, {
+        firstName: null,
+        emailAddresses: [
+          { emailAddress: `${accountType}@example.com` },
+        ],
+        unsafeMetadata: { accountType, name },
+      });
+
+      renderRemote();
+
+      expect(await screen.findByText(name)).toBeVisible();
+    },
+  );
+
+  it("reports authenticated Clerk users without a linked account", async () => {
+    setupBackend({ account: null });
+    setSignedIn("clerk-unlinked-user", {
+      firstName: "Unlinked User",
+      primaryEmailAddress: {
+        emailAddress: "unlinked@example.com",
+      },
+      unsafeMetadata: {},
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("This Clerk user has no Harmonise account.");
+  });
+
+  it("handles absent user metadata for a signed-in Clerk session", async () => {
+    setupBackend({ account: null });
+    clerk.auth.isSignedIn = true;
+    clerk.auth.userId = "clerk-no-user";
+    clerk.userState.user = {
+      firstName: "No Metadata",
+      primaryEmailAddress: {
+        emailAddress: "none@example.com",
+      },
+      unsafeMetadata: null,
+    };
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("This Clerk user has no Harmonise account.");
+  });
+
+  it("shows a profile detail request error", async () => {
+    setupBackend({ requestFailure: 503 });
+
+    renderRemote(`/profiles/${sampleProfiles[0].id}`);
+
+    expect(await screen.findByRole("heading", {
+      name: "Hasura request failed (503).",
+    })).toBeVisible();
+  });
+
+  it("shows a generic message for non-Error profile request failures", async () => {
+    setupBackend({ requestError: "offline" });
+
+    renderRemote(`/profiles/${sampleProfiles[0].id}`);
+
+    expect(await screen.findByRole("heading", {
+      name: "Could not load this profile.",
+    })).toBeVisible();
+  });
+
+  it("routes an optional profile id to a not-found state", async () => {
+    setupBackend();
+
+    renderRemote("/profiles");
+
+    expect(await screen.findByRole("heading", {
+      name: "Profile not found.",
+    })).toBeVisible();
+  });
+
+  it("ignores profile results after the profile page unmounts", async () => {
+    const resolveRequests: Array<(response: Response) => void> = [];
+    const fetcher = vi.fn(() => new Promise<Response>((resolve) => {
+      resolveRequests.push(resolve);
+    }));
+    vi.stubGlobal("fetch", fetcher);
+
+    const { unmount } = renderRemote(
+      `/profiles/${sampleProfiles[0].id}`,
+    );
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    unmount();
+
+    await act(async () => {
+      resolveRequests.forEach((resolveRequest) => {
+        resolveRequest(jsonResponse({
+          data: { profiles: [graphProfile(sampleProfiles[0])] },
+        }));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
+
+  it("ignores profile errors after the profile page unmounts", async () => {
+    const rejectRequests: Array<(cause: unknown) => void> = [];
+    const fetcher = vi.fn(() => new Promise<Response>((_resolve, reject) => {
+      rejectRequests.push(reject);
+    }));
+    vi.stubGlobal("fetch", fetcher);
+
+    const { unmount } = renderRemote(
+      `/profiles/${sampleProfiles[0].id}`,
+    );
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    unmount();
+
+    await act(async () => {
+      rejectRequests.forEach((rejectRequest) => {
+        rejectRequest("network unavailable");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
+
+  it("reports missing account data returned by Hasura", async () => {
+    setupBackend({
+      account: {
+        id: "clerk-user",
+        name: "Incomplete",
+        email: "incomplete@example.com",
+        account_type: "unknown",
+      },
+    });
+    setSignedIn("clerk-user", {
+      firstName: "Incomplete",
+      primaryEmailAddress: {
+        emailAddress: "incomplete@example.com",
+      },
+      unsafeMetadata: {},
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura returned an invalid account.");
+  });
+
+  it("reports failed account provisioning mutations", async () => {
+    setupBackend({
+      account: null,
+      mutationFailure: true,
+    });
+    setSignedIn("clerk-new-user", {
+      firstName: "New Band",
+      primaryEmailAddress: {
+        emailAddress: "newband@example.com",
+      },
+      unsafeMetadata: { accountType: "band" },
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura did not save account.");
+  });
+
+  it("signs out and shows sign-out errors", async () => {
+    setupBackend({
+      account: {
+        id: "clerk-user",
+        name: "User",
+        email: "user@example.com",
+        account_type: "band",
+      },
+    });
+    setSignedIn("clerk-user", {
+      firstName: "User",
+      primaryEmailAddress: { emailAddress: "user@example.com" },
+      unsafeMetadata: {},
+    });
+    clerk.auth.signOut.mockRejectedValue(
+      new Error("Session could not be closed."),
+    );
+    const user = userEvent.setup();
+
+    renderRemote();
+    await user.click(await screen.findByRole("button", {
+      name: "Sign out",
+    }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Session could not be closed.");
+  });
+
+  it("clears the current account after signing out", async () => {
+    setupBackend({
+      account: {
+        id: "clerk-user",
+        name: "User",
+        email: "user@example.com",
+        account_type: "band",
+      },
+    });
+    setSignedIn("clerk-user", {
+      firstName: "User",
+      primaryEmailAddress: { emailAddress: "user@example.com" },
+      unsafeMetadata: {},
+    });
+    const user = userEvent.setup();
+
+    renderRemote();
+    await user.click(await screen.findByRole("button", {
+      name: "Sign out",
+    }));
+
+    expect(clerk.auth.signOut).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(screen.queryByText("User")).not.toBeInTheDocument();
+    });
+  });
+
+  it("reports non-Error sign-out failures", async () => {
+    setupBackend({
+      account: {
+        id: "clerk-user",
+        name: "User",
+        email: "user@example.com",
+        account_type: "band",
+      },
+    });
+    setSignedIn("clerk-user", {
+      firstName: "User",
+      primaryEmailAddress: { emailAddress: "user@example.com" },
+      unsafeMetadata: {},
+    });
+    clerk.auth.signOut.mockRejectedValue("sign-out failure");
+    const user = userEvent.setup();
+
+    renderRemote();
+    await user.click(await screen.findByRole("button", {
+      name: "Sign out",
+    }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Could not sign out.");
+  });
+
+  it("refreshes remote profiles after authentication completes", async () => {
+    const { requests } = setupBackend();
+    setSignedIn("clerk-registered-user", {
+      firstName: "Registered User",
+      primaryEmailAddress: {
+        emailAddress: "registered@example.com",
+      },
+      unsafeMetadata: { accountType: "band" },
+    });
+    authCompletion.account = {
+      id: "clerk-registered-user",
+      name: "Registered User",
+      email: "registered@example.com",
+      accountType: "band",
+    };
+    const user = userEvent.setup();
+
+    renderRemote("/login");
+    await user.click(await screen.findByRole("button", {
+      name: "Complete authentication",
+    }));
+
+    expect(await screen.findByText("Registered User"))
+      .toBeVisible();
+    await waitFor(() => {
+      expect(requests.filter((request) =>
+        request.query.includes("query Profiles"),
+      )).toHaveLength(2);
+    });
+  });
+
+  it("shows a clear message when profile refresh fails with a non-Error value", async () => {
+    setupBackend({ requestError: "offline" });
+    const user = userEvent.setup();
+
+    renderRemote("/login");
+    await user.click(await screen.findByRole("button", {
+      name: "Complete authentication",
+    }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Could not load profiles.");
+  });
+
+  it("shows profile not found for an unknown profile id", async () => {
+    setupBackend();
+
+    renderRemote("/profiles/not-a-profile");
+
+    expect(await screen.findByRole("heading", {
+      name: "Profile not found.",
+    })).toBeVisible();
+  });
+
+  it("uses Clerk email aliases and reports malformed metadata", async () => {
+    setupBackend({ account: null });
+    setSignedIn("clerk-user", {
+      firstName: "Metadata User",
+      emailAddresses: [
+        { emailAddress: "alias@example.com" },
+      ],
+      unsafeMetadata: { accountType: "artist" },
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("This Clerk user has no Harmonise account.");
+  });
+
+  it("does not provision when metadata has no usable account name", async () => {
+    setupBackend({ account: null });
+    setSignedIn("clerk-no-name", {
+      firstName: null,
+      emailAddresses: [{ emailAddress: "no-name@example.com" }],
+      unsafeMetadata: { accountType: "band" },
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("This Clerk user has no Harmonise account.");
+  });
+
+  it("waits for the Clerk user resource before loading account details", async () => {
+    setupBackend();
+    clerk.auth.isSignedIn = true;
+    clerk.auth.userId = "clerk-pending-user";
+    clerk.userState.isLoaded = false;
+    clerk.userState.isSignedIn = undefined;
+
+    renderRemote();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
+  it("waits for Clerk authentication to finish before account loading", () => {
+    clerk.auth.isLoaded = false;
+    setSignedIn("clerk-pending-auth", {
+      firstName: "Pending User",
+      primaryEmailAddress: {
+        emailAddress: "pending@example.com",
+      },
+      unsafeMetadata: {},
+    });
+
+    renderRemote();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading your account…"))
+      .not.toBeInTheDocument();
+  });
+
+  it("clears account loading when Clerk has no user id", () => {
+    setupBackend();
+    clerk.auth.isSignedIn = true;
+    clerk.auth.userId = undefined;
+    clerk.userState.isSignedIn = true;
+    clerk.userState.user = {
+      firstName: "No Id",
+      primaryEmailAddress: {
+        emailAddress: "no-id@example.com",
+      },
+      unsafeMetadata: {},
+    };
+
+    renderRemote();
+
+    expect(screen.queryByText("Loading your account…"))
+      .not.toBeInTheDocument();
+  });
+
+  it("shows a generic error for non-Error account lookups", async () => {
+    setupBackend({ requestError: "offline" });
+    setSignedIn("clerk-offline", {
+      firstName: "Offline User",
+      primaryEmailAddress: {
+        emailAddress: "offline@example.com",
+      },
+      unsafeMetadata: {},
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Could not load your account.");
+  });
+
+  it("ignores account results after the app unmounts", async () => {
+    let resolveAccount: (response: Response) => void = () => undefined;
+    const fetcher = vi.fn(async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const { query } = JSON.parse(String(init?.body)) as {
+        query: string;
+      };
+      if (query.includes("AccountById")) {
+        return new Promise<Response>((resolve) => {
+          resolveAccount = resolve;
+        });
+      }
+
+      return jsonResponse({ data: { profiles: [] } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    setSignedIn("clerk-user", {
+      firstName: "User",
+      primaryEmailAddress: { emailAddress: "user@example.com" },
+      unsafeMetadata: {},
+    });
+
+    const { unmount } = renderRemote();
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    unmount();
+
+    await act(async () => {
+      resolveAccount(jsonResponse({
+        data: {
+          user_accounts_by_pk: {
+            id: "clerk-user",
+            name: "User",
+            email: "user@example.com",
+            account_type: "band",
+          },
+        },
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
+
+  it("ignores account lookup errors after the app unmounts", async () => {
+    let rejectAccount: (cause: unknown) => void = () => undefined;
+    const fetcher = vi.fn(async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const { query } = JSON.parse(String(init?.body)) as {
+        query: string;
+      };
+      if (query.includes("AccountById")) {
+        return new Promise<Response>((_resolve, reject) => {
+          rejectAccount = reject;
+        });
+      }
+
+      return jsonResponse({ data: { profiles: [] } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    setSignedIn("clerk-user", {
+      firstName: "User",
+      primaryEmailAddress: { emailAddress: "user@example.com" },
+      unsafeMetadata: {},
+    });
+
+    const { unmount } = renderRemote();
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    unmount();
+
+    await act(async () => {
+      rejectAccount("network unavailable");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
+
+  it("shows auth-triggered profile loading errors", async () => {
+    setupBackend({ requestFailure: 503 });
+    const user = userEvent.setup();
+
+    renderRemote("/login");
+    await user.click(await screen.findByRole("button", {
+      name: "Complete authentication",
+    }));
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura request failed (503).");
+  });
+});

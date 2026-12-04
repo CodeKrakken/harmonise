@@ -21,6 +21,7 @@ const venueBookingStore = createVenueBookingStore(storage);
 
 type DashboardProps = {
   currentAccount?: LocalAccount;
+  profiles?: Profile[];
 };
 
 type Metric = {
@@ -28,9 +29,9 @@ type Metric = {
   value: string | number;
 };
 
-function getProfiles(): Profile[] {
+function getProfiles(profiles: Profile[]): Profile[] {
   const profilesById = new Map(
-    [...sampleProfiles, ...profileStore.getAll()]
+    [...sampleProfiles, ...profileStore.getAll(), ...profiles]
       .map((profile) => [profile.id, profile]),
   );
   return [...profilesById.values()];
@@ -71,6 +72,7 @@ function MetricGrid({ metrics }: { metrics: Metric[] }) {
 
 function Dashboard({
   currentAccount,
+  profiles = [],
 }: DashboardProps) {
   if (!currentAccount) {
     return (
@@ -90,7 +92,7 @@ function Dashboard({
 
   const events = eventStore.getAll();
   const applications = applicationStore.getAll();
-  const accountProfiles = getProfiles();
+  const accountProfiles = getProfiles(profiles);
   const reputation = reviewStore.getReputationFor(
     currentAccount.id,
   );
@@ -264,7 +266,10 @@ function Dashboard({
     const bandProfiles = accountProfiles.filter(
       (profile) => profile.accountType === "band",
     );
-    const venueProfiles = profileStore.getAll().filter(
+    const venueProfiles = [...new Map(
+      [...profileStore.getAll(), ...profiles]
+        .map((profile) => [profile.id, profile]),
+    ).values()].filter(
       (profile) => profile.accountType === "venue",
     );
 
