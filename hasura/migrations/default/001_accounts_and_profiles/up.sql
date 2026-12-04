@@ -29,6 +29,7 @@ CREATE TABLE public.profiles (
     CHECK (jsonb_typeof(completed_events) = 'array'),
   additional_info text NOT NULL DEFAULT '',
   is_basic boolean NOT NULL DEFAULT true,
+  UNIQUE (id, account_type),
   FOREIGN KEY (id, account_type)
     REFERENCES public.user_accounts (id, account_type)
     ON DELETE CASCADE
