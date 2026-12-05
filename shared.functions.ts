@@ -268,6 +268,7 @@ function filterAvailableEvents(
 export {
   filterAvailableEvents,
   isFinancialTerms,
+  isObject,
   validateEvent,
   validateProfile,
 };
