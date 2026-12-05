@@ -67,8 +67,10 @@ clock-change handling. Before exposure, Hasura must supply the
 session argument itself and disallow direct client writes that
 bypass the booking operations. The draft derives a band's venue
 from the accepted venue request, even when accepted later.
-The draft mutation adapter is tested with mocked responses only;
-shared reads and live Hasura verification are still needed.
+The draft read and mutation adapters are tested with mocked
+responses only. Hasura relationships and least-privilege read
+permissions must support the requested nested data before live
+integration can be verified.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and

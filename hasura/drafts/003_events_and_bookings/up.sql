@@ -59,6 +59,7 @@ CREATE TABLE public.gig_applications (
   event_id uuid NOT NULL REFERENCES public.events (id),
   slot_id uuid NOT NULL,
   band_id text NOT NULL REFERENCES public.band_profiles (profile_id),
+  band_name text NOT NULL,
   message text NOT NULL DEFAULT '',
   status text NOT NULL
     CHECK (status IN ('pending', 'invited', 'accepted', 'declined')),
@@ -105,6 +106,8 @@ CREATE TABLE public.venue_availability (
 CREATE TABLE public.venue_booking_requests (
   id uuid PRIMARY KEY,
   event_id uuid NOT NULL,
+  event_title text NOT NULL,
+  promoter_name text NOT NULL,
   event_date date NOT NULL,
   venue_id text NOT NULL REFERENCES public.venue_profiles (profile_id),
   status text NOT NULL
@@ -362,9 +365,10 @@ BEGIN
 
   RETURN QUERY
     INSERT INTO public.gig_applications
-      (id, event_id, slot_id, band_id, message, status)
-    VALUES (application_id, selected_event.id, selected_slot.id,
-      actor, trim(application_message), 'pending')
+      (id, event_id, slot_id, band_id, band_name, message, status)
+    SELECT application_id, selected_event.id, selected_slot.id,
+      actor, account.name, trim(application_message), 'pending'
+    FROM public.user_accounts account WHERE account.id = actor
     RETURNING *;
 END;
 $$;
@@ -613,9 +617,11 @@ BEGIN
   END IF;
 
   RETURN QUERY INSERT INTO public.venue_booking_requests
-    (id, event_id, event_date, venue_id, status)
-    VALUES (request_id, selected_event.id, selected_event.event_date,
-      requested_venue_id, 'pending')
+    (id, event_id, event_title, promoter_name, event_date,
+      venue_id, status)
+    SELECT request_id, selected_event.id, selected_event.title,
+      account.name, selected_event.event_date, requested_venue_id, 'pending'
+    FROM public.user_accounts account WHERE account.id = actor
     RETURNING *;
 END;
 $$;

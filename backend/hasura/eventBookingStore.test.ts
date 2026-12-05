@@ -28,6 +28,73 @@ const event: LiveEvent = {
 const applicationId = "44444444-4444-4444-8444-444444444444";
 const secondApplicationId = "55555555-5555-4555-8555-555555555555";
 const requestId = "77777777-7777-4777-8777-777777777777";
+const timestamp = "2027-07-14T18:00:00+00:00";
+
+const slotRow = {
+  id: event.slots[0].id,
+  title: "Opening",
+  genre: "Soul",
+  start_time: "19:30:00",
+  duration_minutes: 45,
+  financial_terms: { type: "fixed_fee", amountPence: 5000 },
+  status: "available",
+};
+
+const eventRow = {
+  id: event.id,
+  promoter_id: "promoter",
+  title: "Show",
+  description: "Live",
+  starts_at: event.startsAt,
+  location: "London",
+  ticket_price_pence: 1200,
+  capacity: 100,
+  status: "open",
+  performance_slots: [slotRow],
+  venue_booking_requests: [{ venue_id: "venue" }],
+};
+
+const bookingRow = {
+  id: "88888888-8888-4888-8888-888888888888",
+  application_id: applicationId,
+  event_id: event.id,
+  event_title: "Show",
+  slot_id: event.slots[0].id,
+  slot_title: "Opening",
+  promoter_id: "promoter",
+  band_id: "band",
+  band_name: "Band",
+  starts_at: event.startsAt,
+  financial_terms: slotRow.financial_terms,
+  confirmed_at: timestamp,
+  event: { venue_booking_requests: [{ venue_id: "venue" }] },
+};
+
+const applicationRow = {
+  id: applicationId,
+  event_id: event.id,
+  slot_id: event.slots[0].id,
+  band_id: "band",
+  band_name: "Band",
+  message: "We would love to play.",
+  status: "pending",
+  created_at: timestamp,
+  invited_at: null,
+  responded_at: null,
+  confirmed_bookings: [],
+};
+
+const venueRequestRow = {
+  id: requestId,
+  event_id: event.id,
+  event_title: "Show",
+  venue_id: "venue",
+  promoter_name: "Promoter",
+  status: "pending",
+  requested_at: timestamp,
+  responded_at: null,
+  event: { promoter_id: "promoter" },
+};
 
 function createClient(response: unknown) {
   const request = vi.fn(async (
@@ -44,6 +111,246 @@ function createClient(response: unknown) {
 }
 
 describe("createEventBookingStore", () => {
+  it("reads public events, slots and accepted venues", async () => {
+    const { client, request } = createClient({ events: [eventRow] });
+    const result = await createEventBookingStore(client).getEvents();
+
+    expect(result).toEqual([{ ...event, venueId: "venue" }]);
+    expect(request.mock.calls[0][0])
+      .toContain('venue_booking_requests(where: {status: {_eq: "accepted"}})');
+  });
+
+  it("reads an event without a venue or performance slots", async () => {
+    const { client } = createClient({
+      events: [{
+        ...eventRow,
+        performance_slots: [],
+        venue_booking_requests: [],
+      }],
+    });
+    await expect(createEventBookingStore(client).getEvents())
+      .resolves.toEqual([{ ...event, slots: [] }]);
+  });
+
+  it.each([
+    ["draft", "filled"],
+    ["cancelled", "cancelled"],
+    ["completed", "available"],
+  ] as const)("reads %s events with %s slots", async (status, slotStatus) => {
+    const { client } = createClient({
+      events: [{
+        ...eventRow,
+        status,
+        performance_slots: [{ ...slotRow, status: slotStatus }],
+      }],
+    });
+    await expect(createEventBookingStore(client).getEvents())
+      .resolves.toMatchObject([{
+        status,
+        slots: [{ status: slotStatus }],
+      }]);
+  });
+
+  it("reads applications and their confirmed booking", async () => {
+    const { client } = createClient({
+      gig_applications: [
+        applicationRow,
+        {
+          ...applicationRow,
+          id: secondApplicationId,
+          status: "invited",
+          invited_at: timestamp,
+        },
+        {
+          ...applicationRow,
+          status: "accepted",
+          invited_at: timestamp,
+          responded_at: timestamp,
+          confirmed_bookings: [bookingRow],
+        },
+        {
+          ...applicationRow,
+          status: "declined",
+          responded_at: timestamp,
+        },
+      ],
+    });
+    const result = await createEventBookingStore(client).getApplications();
+    expect(result[0]).toEqual({
+      id: applicationId,
+      eventId: event.id,
+      slotId: event.slots[0].id,
+      bandId: "band",
+      bandName: "Band",
+      message: "We would love to play.",
+      status: "pending",
+      createdAt: timestamp,
+    });
+    expect(result[1]).toMatchObject({
+      status: "invited",
+      invitedAt: timestamp,
+    });
+    expect(result[2]).toMatchObject({
+      status: "accepted",
+      booking: { venueId: "venue", bandId: "band" },
+    });
+    expect(result[3]).toMatchObject({
+      status: "declined",
+      respondedAt: timestamp,
+    });
+  });
+
+  it("reads confirmed bookings even when no venue was booked", async () => {
+    const { client } = createClient({
+      confirmed_bookings: [{
+        ...bookingRow,
+        event: { venue_booking_requests: [] },
+      }],
+    });
+    await expect(createEventBookingStore(client).getConfirmedBookings())
+      .resolves.toEqual([{
+        id: bookingRow.id,
+        applicationId,
+        eventId: event.id,
+        eventTitle: "Show",
+        slotId: event.slots[0].id,
+        slotTitle: "Opening",
+        promoterId: "promoter",
+        bandId: "band",
+        bandName: "Band",
+        startsAt: event.startsAt,
+        financialTerms: event.slots[0].financialTerms,
+        status: "confirmed",
+        confirmedAt: timestamp,
+      }]);
+  });
+
+  it("reads venue requests using their saved display names", async () => {
+    const { client } = createClient({
+      venue_booking_requests: [
+        venueRequestRow,
+        { ...venueRequestRow, status: "accepted", responded_at: timestamp },
+        { ...venueRequestRow, status: "rejected", responded_at: timestamp },
+      ],
+    });
+    const result = await createEventBookingStore(client).getVenueRequests();
+    expect(result[0]).toEqual({
+      id: requestId,
+      eventId: event.id,
+      eventTitle: "Show",
+      venueId: "venue",
+      promoterId: "promoter",
+      promoterName: "Promoter",
+      status: "pending",
+      requestedAt: timestamp,
+    });
+    expect(result[1]).toMatchObject({
+      status: "accepted",
+      respondedAt: timestamp,
+    });
+    expect(result[2]).toMatchObject({ status: "rejected" });
+  });
+
+  it("reads a venue calendar or defaults an absent calendar to open dates", async () => {
+    const { client, request } = createClient({
+      venue_availability_by_pk: {
+        venue_id: "venue",
+        calendar_enabled: true,
+        available_dates: ["2027-07-15"],
+      },
+    });
+    await expect(createEventBookingStore(client).getVenueAvailability("venue"))
+      .resolves.toEqual({
+        venueId: "venue",
+        calendarEnabled: true,
+        availableDates: ["2027-07-15"],
+      });
+    expect(request.mock.calls[0][1]).toEqual({ venueId: "venue" });
+
+    const absent = createClient({ venue_availability_by_pk: null });
+    await expect(createEventBookingStore(absent.client)
+      .getVenueAvailability("venue"))
+      .resolves.toEqual({
+        venueId: "venue",
+        calendarEnabled: false,
+        availableDates: [],
+      });
+  });
+
+  it.each([
+    { response: null, operation: "events" },
+    { response: [], operation: "events" },
+    { response: { events: null }, operation: "events" },
+    { response: { events: [{ ...eventRow, id: " " }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, title: null }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, capacity: "100" }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, status: "unknown" }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, capacity: -1 }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, starts_at: "invalid" }] }, operation: "events" },
+    { response: { events: [{ ...eventRow, performance_slots: null }] }, operation: "events" },
+    { response: { events: [{
+      ...eventRow, performance_slots: [{ ...slotRow, start_time: "19:30:15" }],
+    }] }, operation: "events" },
+    { response: { events: [{
+      ...eventRow, performance_slots: [{ ...slotRow, status: "unknown" }],
+    }] }, operation: "events" },
+    { response: { events: [{
+      ...eventRow, venue_booking_requests: [{ venue_id: "a" }, { venue_id: "b" }],
+    }] }, operation: "events" },
+    { response: { gig_applications: [{
+      ...applicationRow, status: "accepted", invited_at: timestamp,
+      responded_at: timestamp, confirmed_bookings: [],
+    }] }, operation: "applications" },
+    { response: { gig_applications: [{
+      ...applicationRow, status: "accepted", invited_at: timestamp,
+      responded_at: timestamp,
+      confirmed_bookings: [{ ...bookingRow, band_id: "another-band" }],
+    }] }, operation: "applications" },
+    { response: { gig_applications: [{
+      ...applicationRow, responded_at: timestamp,
+    }] }, operation: "applications" },
+    { response: { gig_applications: [{
+      ...applicationRow, status: "unknown",
+    }] }, operation: "applications" },
+    { response: { gig_applications: [{
+      ...applicationRow, status: "accepted", invited_at: timestamp,
+      responded_at: timestamp, confirmed_bookings: [bookingRow, bookingRow],
+    }] }, operation: "applications" },
+    { response: { confirmed_bookings: [{
+      ...bookingRow, financial_terms: { type: "fixed_fee", amountPence: -1 },
+    }] }, operation: "bookings" },
+    { response: { confirmed_bookings: [{ ...bookingRow, event: null }] }, operation: "bookings" },
+    { response: { venue_booking_requests: [{
+      ...venueRequestRow, status: "accepted",
+    }] }, operation: "requests" },
+    { response: { venue_booking_requests: [{
+      ...venueRequestRow, event: null,
+    }] }, operation: "requests" },
+  ] as const)("rejects malformed or inconsistent $operation data", async ({
+    response,
+    operation,
+  }) => {
+    const store = createEventBookingStore(createClient(response).client);
+    const reads = {
+      events: () => store.getEvents(),
+      applications: () => store.getApplications(),
+      bookings: () => store.getConfirmedBookings(),
+      requests: () => store.getVenueRequests(),
+    };
+    const read = reads[operation];
+    await expect(read()).rejects.toThrow("Hasura returned invalid booking data.");
+  });
+
+  it.each([
+    {},
+    { venue_availability_by_pk: { venue_id: "another", calendar_enabled: false, available_dates: [] } },
+    { venue_availability_by_pk: { venue_id: "venue", calendar_enabled: true, available_dates: ["2027-02-30"] } },
+  ])("rejects malformed availability instead of assuming open dates", async (response) => {
+    const store = createEventBookingStore(createClient(response).client);
+    await expect(store.getVenueAvailability("venue"))
+      .rejects.toThrow("Hasura returned invalid booking data.");
+  });
+
   it("publishes event and slot details without sending an actor identity", async () => {
     const { client, request } = createClient({
       publish_event: [{ id: event.id }],

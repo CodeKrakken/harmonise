@@ -392,25 +392,25 @@ describe("event and booking database constraints", () => {
     `, [slotId, eventId]);
     await db.query(`
       INSERT INTO public.gig_applications
-        (id, event_id, slot_id, band_id, status,
+        (id, event_id, slot_id, band_id, band_name, status,
          invited_at, offered_terms)
       VALUES ('44444444-4444-4444-8444-444444444444',
-        $1, $2, 'band', 'invited', now(),
+        $1, $2, 'band', 'Band', 'invited', now(),
         '{"type":"no_guarantee"}')
     `, [eventId, slotId]);
 
     await expect(db.query(`
       INSERT INTO public.gig_applications
-        (id, event_id, slot_id, band_id, status)
+        (id, event_id, slot_id, band_id, band_name, status)
       VALUES ('55555555-5555-4555-8555-555555555555',
-        $1, $2, 'band', 'pending')
+        $1, $2, 'band', 'Band', 'pending')
     `, [eventId, slotId])).rejects.toThrow();
     await expect(db.query(`
       INSERT INTO public.gig_applications
-        (id, event_id, slot_id, band_id, status,
+        (id, event_id, slot_id, band_id, band_name, status,
          invited_at, offered_terms)
       VALUES ('66666666-6666-4666-8666-666666666666',
-        $1, $2, 'band2', 'invited', now(),
+        $1, $2, 'band2', 'Band 2', 'invited', now(),
         '{"type":"no_guarantee"}')
     `, [eventId, slotId])).rejects.toThrow();
   });
@@ -501,16 +501,18 @@ describe("event and booking database constraints", () => {
     );
     await db.query(`
       INSERT INTO public.venue_booking_requests
-        (id, event_id, event_date, venue_id, status, responded_at)
+        (id, event_id, event_title, promoter_name, event_date,
+         venue_id, status, responded_at)
       VALUES ('77777777-7777-4777-8777-777777777777',
-        $1, '2027-07-15', 'venue', 'accepted', now())
+        $1, 'Show', 'Promoter', '2027-07-15', 'venue', 'accepted', now())
     `, [eventId]);
 
     await expect(db.query(`
       INSERT INTO public.venue_booking_requests
-        (id, event_id, event_date, venue_id, status, responded_at)
+        (id, event_id, event_title, promoter_name, event_date,
+         venue_id, status, responded_at)
       VALUES ('88888888-8888-4888-8888-888888888888',
-        $1, '2027-07-15', 'venue', 'accepted', now())
+        $1, 'Show', 'Promoter', '2027-07-15', 'venue', 'accepted', now())
     `, [secondEventId])).rejects.toThrow();
   });
 
@@ -519,9 +521,9 @@ describe("event and booking database constraints", () => {
 
     await expect(db.query(`
       INSERT INTO public.venue_booking_requests
-        (id, event_id, event_date, venue_id, status)
+        (id, event_id, event_title, promoter_name, event_date, venue_id, status)
       VALUES ('77777777-7777-4777-8777-777777777777',
-        $1, '2027-07-14', 'venue', 'pending')
+        $1, 'Show', 'Promoter', '2027-07-14', 'venue', 'pending')
     `, [eventId])).rejects.toThrow();
   });
 
@@ -579,8 +581,25 @@ describe("event and booking database constraints", () => {
     );
     expect(requested.rows).toMatchObject([{
       event_id: eventId,
+      event_title: "Show",
       venue_id: "venue",
+      promoter_name: "Promoter",
       status: "pending",
+    }]);
+    await db.query(
+      "UPDATE public.user_accounts SET name = 'New name' WHERE id = 'promoter'",
+    );
+    await db.query(
+      "UPDATE public.events SET title = 'New title' WHERE id = $1",
+      [eventId],
+    );
+    const stored = await db.query(`
+      SELECT event_title, promoter_name
+      FROM public.venue_booking_requests WHERE id = $1
+    `, [venueRequestId]);
+    expect(stored.rows).toEqual([{
+      event_title: "Show",
+      promoter_name: "Promoter",
     }]);
     await expect(requestVenue(
       secondVenueRequestId, eventId, "venue2", "promoter",
@@ -729,8 +748,8 @@ describe("event and booking database constraints", () => {
     await insertEvent(eventId);
     await db.query(`
       INSERT INTO public.venue_booking_requests
-        (id, event_id, event_date, venue_id, status)
-      VALUES ($1, $2, '2027-07-15', 'venue', 'pending')
+        (id, event_id, event_title, promoter_name, event_date, venue_id, status)
+      VALUES ($1, $2, 'Show', 'Promoter', '2027-07-15', 'venue', 'pending')
     `, [venueRequestId, eventId]);
     await expect(db.query(`
       UPDATE public.venue_booking_requests SET status = 'accepted'
@@ -758,9 +777,17 @@ describe("event and booking database constraints", () => {
       event_id: eventId,
       slot_id: slotId,
       band_id: "band",
+      band_name: "Band",
       message: "We would love to play.",
       status: "pending",
     }]);
+    await db.query(
+      "UPDATE public.user_accounts SET name = 'New name' WHERE id = 'band'",
+    );
+    const stored = await db.query(`
+      SELECT band_name FROM public.gig_applications WHERE id = $1
+    `, [applicationId]);
+    expect(stored.rows).toEqual([{ band_name: "Band" }]);
     await expect(apply(secondApplicationId, "band"))
       .rejects.toThrow("You have already applied for this slot.");
   });
