@@ -1,0 +1,270 @@
+{
+  "tables": [
+    {
+      "table": { "schema": "public", "name": "events" },
+      "array_relationships": [
+        {
+          "name": "performance_slots",
+          "using": {
+            "foreign_key_constraint_on": {
+              "table": { "schema": "public", "name": "performance_slots" },
+              "column": "event_id"
+            }
+          }
+        },
+        {
+          "name": "accepted_event_venues",
+          "using": {
+            "manual_configuration": {
+              "remote_table": { "schema": "public", "name": "accepted_event_venues" },
+              "column_mapping": { "id": "event_id" }
+            }
+          }
+        }
+      ],
+      "select_permissions": [
+        {
+          "role": "anonymous",
+          "permission": {
+            "columns": [
+              "id", "promoter_id", "title", "description", "starts_at",
+              "location", "ticket_price_pence", "capacity", "status"
+            ],
+            "filter": { "status": { "_neq": "draft" } }
+          }
+        },
+        {
+          "role": "user",
+          "permission": {
+            "columns": [
+              "id", "promoter_id", "title", "description", "starts_at",
+              "location", "ticket_price_pence", "capacity", "status"
+            ],
+            "filter": {
+              "_or": [
+                { "status": { "_neq": "draft" } },
+                { "promoter_id": { "_eq": "X-Hasura-User-Id" } }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "performance_slots" },
+      "object_relationships": [
+        { "name": "event", "using": { "foreign_key_constraint_on": "event_id" } }
+      ],
+      "select_permissions": [
+        {
+          "role": "anonymous",
+          "permission": {
+            "columns": [
+              "id", "title", "genre", "start_time", "duration_minutes",
+              "financial_terms", "status"
+            ],
+            "filter": { "event": { "status": { "_neq": "draft" } } }
+          }
+        },
+        {
+          "role": "user",
+          "permission": {
+            "columns": [
+              "id", "title", "genre", "start_time", "duration_minutes",
+              "financial_terms", "status"
+            ],
+            "filter": {
+              "event": {
+                "_or": [
+                  { "status": { "_neq": "draft" } },
+                  { "promoter_id": { "_eq": "X-Hasura-User-Id" } }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "accepted_event_venues" },
+      "select_permissions": [
+        {
+          "role": "anonymous",
+          "permission": {
+            "columns": ["event_id", "venue_id"],
+            "filter": {}
+          }
+        },
+        {
+          "role": "user",
+          "permission": {
+            "columns": ["event_id", "venue_id"],
+            "filter": {}
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "gig_applications" },
+      "object_relationships": [
+        { "name": "event", "using": { "foreign_key_constraint_on": "event_id" } }
+      ],
+      "array_relationships": [
+        {
+          "name": "confirmed_bookings",
+          "using": {
+            "foreign_key_constraint_on": {
+              "table": { "schema": "public", "name": "confirmed_bookings" },
+              "column": "application_id"
+            }
+          }
+        }
+      ],
+      "select_permissions": [
+        {
+          "role": "user",
+          "permission": {
+            "columns": [
+              "id", "event_id", "slot_id", "band_id", "band_name",
+              "message", "status", "created_at", "invited_at", "responded_at"
+            ],
+            "filter": {
+              "_or": [
+                { "band_id": { "_eq": "X-Hasura-User-Id" } },
+                { "event": { "promoter_id": { "_eq": "X-Hasura-User-Id" } } }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "confirmed_bookings" },
+      "object_relationships": [
+        { "name": "event", "using": { "foreign_key_constraint_on": "event_id" } }
+      ],
+      "select_permissions": [
+        {
+          "role": "user",
+          "permission": {
+            "columns": [
+              "id", "application_id", "event_id", "event_title", "slot_id",
+              "slot_title", "promoter_id", "band_id", "band_name",
+              "starts_at", "financial_terms", "confirmed_at"
+            ],
+            "filter": {
+              "_or": [
+                { "band_id": { "_eq": "X-Hasura-User-Id" } },
+                { "promoter_id": { "_eq": "X-Hasura-User-Id" } },
+                {
+                  "event": {
+                    "accepted_event_venues": {
+                      "venue_id": { "_eq": "X-Hasura-User-Id" }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "venue_availability" },
+      "select_permissions": [
+        {
+          "role": "anonymous",
+          "permission": {
+            "columns": ["venue_id", "calendar_enabled", "available_dates"],
+            "filter": {}
+          }
+        },
+        {
+          "role": "user",
+          "permission": {
+            "columns": ["venue_id", "calendar_enabled", "available_dates"],
+            "filter": {}
+          }
+        }
+      ]
+    },
+    {
+      "table": { "schema": "public", "name": "venue_booking_requests" },
+      "object_relationships": [
+        {
+          "name": "event",
+          "using": {
+            "manual_configuration": {
+              "remote_table": { "schema": "public", "name": "events" },
+              "column_mapping": { "event_id": "id" }
+            }
+          }
+        }
+      ],
+      "select_permissions": [
+        {
+          "role": "user",
+          "permission": {
+            "columns": [
+              "id", "event_id", "event_title", "venue_id", "promoter_name",
+              "status", "requested_at", "responded_at"
+            ],
+            "filter": {
+              "_or": [
+                { "venue_id": { "_eq": "X-Hasura-User-Id" } },
+                { "event": { "promoter_id": { "_eq": "X-Hasura-User-Id" } } }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "function": { "schema": "public", "name": "publish_event" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "complete_event" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "apply_to_slot" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "invite_application" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "respond_to_invitation" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "decline_applications" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "save_venue_availability" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "request_venue" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
+      "function": { "schema": "public", "name": "respond_to_venue_request" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    }
+  ]
+}

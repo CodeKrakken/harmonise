@@ -60,20 +60,23 @@ it does not require production Clerk credentials.
 
 A draft event and booking schema is under `hasura/drafts/`.
 It includes event publishing, completion and booking operations,
-but is not deployable: Hasura permissions and app integration
+but is not deployable: Hasura verification and app integration
 are still required. The draft expects event times with explicit
 offsets; the UI still needs London wall-time conversion and
-clock-change handling. Before exposure, Hasura must supply the
-session argument itself and disallow direct client writes that
-bypass the booking operations. The draft derives a band's venue
+clock-change handling. The draft JSON metadata is a source
+fragment, not included in the active metadata or a complete
+replacement. It specifies session-injected mutations, no direct
+table writes, public event reads and participant-only private
+reads. Verify these permissions and relationships against an
+isolated Hasura instance before integrating or exposing them.
+The draft derives a band's venue
 from the accepted venue request, even when accepted later.
 Its `accepted_event_venues` view exposes only event and venue
 identifiers for accepted requests on non-draft events. Private
 venue requests must remain visible only to their participants.
 The draft read and mutation adapters are tested with mocked
-responses only. Hasura relationships and least-privilege read
-permissions must support the requested nested data before live
-integration can be verified.
+responses only; neither the GraphQL contract nor permission
+enforcement has been verified against a live Hasura service.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and

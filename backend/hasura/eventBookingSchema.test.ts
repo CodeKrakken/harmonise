@@ -1077,6 +1077,69 @@ describe("event and booking database constraints", () => {
     expect(booking.rows).toEqual([]);
   });
 
+  it("matches the draft metadata columns and function signatures", async () => {
+    const content = await readFile(
+      "hasura/drafts/003_events_and_bookings/metadata.json",
+      "utf8",
+    );
+    const metadata = JSON.parse(content) as {
+      tables: {
+        table: { name: string };
+        select_permissions: { permission: { columns: string[] } }[];
+      }[];
+      functions: { function: { name: string } }[];
+    };
+    for (const entry of metadata.tables) {
+      const columns = await db.query<{ column_name: string }>(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = $1
+      `, [entry.table.name]);
+      const names = columns.rows.map((row) => row.column_name);
+      expect(names.length).toBeGreaterThan(0);
+      for (const permission of entry.select_permissions) {
+        expect(names).toEqual(expect.arrayContaining(permission.permission.columns));
+      }
+    }
+
+    const functions = await db.query<{
+      name: string;
+      return_table: string;
+      returns_set: boolean;
+      volatility: string;
+      has_session: boolean;
+    }>(`
+      SELECT p.proname AS name, t.typname AS return_table,
+        p.proretset AS returns_set, p.provolatile AS volatility,
+        position('hasura_session json' in pg_get_function_arguments(p.oid)) > 0
+          AS has_session
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      JOIN pg_type t ON t.oid = p.prorettype
+      WHERE n.nspname = 'public' AND p.proname = ANY($1::text[])
+      ORDER BY p.proname
+    `, [metadata.functions.map((entry) => entry.function.name)]);
+    const returns: Record<string, string> = {
+      apply_to_slot: "gig_applications",
+      complete_event: "events",
+      decline_applications: "gig_applications",
+      invite_application: "gig_applications",
+      publish_event: "events",
+      request_venue: "venue_booking_requests",
+      respond_to_invitation: "gig_applications",
+      respond_to_venue_request: "venue_booking_requests",
+      save_venue_availability: "venue_availability",
+    };
+    expect(functions.rows).toEqual(
+      Object.entries(returns).map(([name, return_table]) => ({
+        name,
+        return_table,
+        returns_set: true,
+        volatility: "v",
+        has_session: true,
+      })),
+    );
+  });
+
   it("rolls back and reapplies the draft schema", async () => {
     const down = await readFile(
       "hasura/drafts/003_events_and_bookings/down.sql",
