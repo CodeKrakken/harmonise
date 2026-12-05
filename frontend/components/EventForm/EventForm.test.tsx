@@ -16,7 +16,103 @@ const promoter: LocalAccount = {
   accountType: "promoter",
 };
 
+function fillEvent(startsAt: string) {
+  const fields = [
+    ["Event title", "Clock change show"],
+    ["Description", "Live music"],
+    ["Date and time", startsAt],
+    ["Location", "London"],
+    ["Ticket price (£)", "12"],
+    ["Capacity", "100"],
+    ["Slot title", "Opening act"],
+    ["Genre", "Soul"],
+    ["Slot start time", "19:30"],
+    ["Slot duration (minutes)", "45"],
+    ["Fixed fee (£)", "50"],
+  ];
+  for (const [label, value] of fields) {
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value },
+    });
+  }
+}
+
 describe("EventForm", () => {
+  it("submits summer times as London instants", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-07-14T19:00");
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ startsAt: "2027-07-14T18:00:00.000Z" }),
+    );
+  });
+
+  it("explains when a London time is skipped", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-03-28T01:30");
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This London time does not exist when the clocks go forward.",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("reports an invalid time if the form is submitted without one", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <EventForm promoter={promoter} onSubmit={onSubmit} />,
+    );
+    const form = container.querySelector("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a valid event date and time.",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["First occurrence", "2027-10-31T00:30:00.000Z"],
+    ["Second occurrence", "2027-10-31T01:30:00.000Z"],
+  ])("lets the promoter choose the %s", async (label, instant) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-10-31T01:30");
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This London time occurs twice.",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("radio", { name: new RegExp(label) }));
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ startsAt: instant }),
+    );
+  });
+
+  it("clears a repeated-time choice if the date changes", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-10-31T01:30");
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    await user.click(screen.getByRole("radio", { name: /First occurrence/ }));
+    fireEvent.change(screen.getByLabelText("Date and time"), {
+      target: { value: "2028-10-29T01:30" },
+    });
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This London time occurs twice.",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("submits event and slot details", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

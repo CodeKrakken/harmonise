@@ -192,7 +192,9 @@ function Dashboard({
                   <span>{booking.slotTitle}</span>
                   <time dateTime={booking.startsAt}>
                     {new Date(booking.startsAt)
-                      .toLocaleDateString("en-GB")}
+                      .toLocaleDateString("en-GB", {
+                        timeZone: "Europe/London",
+                      })}
                   </time>
                 </li>
               ))}
@@ -439,7 +441,9 @@ function Dashboard({
                   <span>{event.location}</span>
                   <time dateTime={event.startsAt}>
                     {new Date(event.startsAt)
-                      .toLocaleDateString("en-GB")}
+                      .toLocaleDateString("en-GB", {
+                        timeZone: "Europe/London",
+                      })}
                   </time>
                 </li>
               ))}

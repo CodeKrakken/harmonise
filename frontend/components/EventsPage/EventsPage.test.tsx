@@ -239,6 +239,34 @@ describe("EventsPage", () => {
     vi.restoreAllMocks();
   });
 
+  it("displays event times in London including the time zone", () => {
+    createEventStore(localStorage).save({
+      ...event,
+      startsAt: "2027-07-14T23:30:00.000Z",
+    });
+    render(<EventsPage />);
+    expect(screen.getByText(/15\/07\/2027, 0?0:30:00 BST/))
+      .toBeInTheDocument();
+  });
+
+  it("uses London time for venue requests and confirmed bookings", () => {
+    const late = {
+      ...promoterEvent,
+      venueId: venueAccount.id,
+      startsAt: "2027-07-14T23:30:00.000Z",
+    };
+    confirmVenueBookingFor(late);
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([acceptedApplicationFor(bandAccount, late, "late")]),
+    );
+    render(<EventsPage currentAccount={venueAccount} />);
+    for (const name of ["Venue booking requests", "Confirmed bookings"]) {
+      expect(screen.getByRole("region", { name }))
+        .toHaveTextContent(/15\/07\/2027, 0?0:30:00 BST/);
+    }
+  });
+
   it("shows an empty state and opens the event form", async () => {
     const user = userEvent.setup();
 

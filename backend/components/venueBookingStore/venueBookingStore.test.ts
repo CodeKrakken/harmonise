@@ -146,6 +146,44 @@ describe("createVenueBookingStore", () => {
     })).toThrow("This venue is not available on the event date.");
   });
 
+  it("uses London dates for availability and double-booking", () => {
+    const events = createEventStore(localStorage);
+    const late = {
+      ...event,
+      startsAt: "2027-07-14T23:30:00.000Z",
+    };
+    const sameLondonDate = {
+      ...event,
+      id: "event-2",
+      startsAt: "2027-07-15T18:00:00.000Z",
+    };
+    events.save(late);
+    events.save(sameLondonDate);
+    const store = createVenueBookingStore(localStorage);
+    store.saveAvailability(venue, true, ["2027-07-15"]);
+    const request = store.request({
+      eventId: late.id,
+      promoter,
+      venueId: venue.id,
+    });
+    store.respond({ requestId: request.id, venue, decision: "accept" });
+    expect(store.isAvailableOn(sameLondonDate, venue.id)).toBe(false);
+    expect(() => store.request({
+      eventId: sameLondonDate.id,
+      promoter,
+      venueId: venue.id,
+    })).toThrow("This venue is already booked on the event date.");
+  });
+
+  it("rejects an invalid event time when checking availability", () => {
+    const store = createVenueBookingStore(localStorage);
+    store.saveAvailability(venue, true, ["2027-07-15"]);
+    expect(() => store.isAvailableOn({
+      ...event,
+      startsAt: "invalid",
+    }, venue.id)).toThrow("Enter a valid event date and time.");
+  });
+
   it("validates request roles, event ownership and active requests", () => {
     const store = createVenueBookingStore(localStorage);
 

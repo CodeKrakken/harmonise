@@ -229,17 +229,98 @@ function isFinancialTerms(
   return value.type === "no_guarantee";
 }
 
-function localDate(value: string): string {
-  const date = new Date(value);
+const londonFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  era: "short",
+});
 
-  if (!Number.isFinite(date.getTime())) {
-    return "";
+function londonTimeAsUtc(value: number): number {
+  const parts = Object.fromEntries(
+    londonFormatter.formatToParts(value)
+      .map(({ type, value }) => [type, value]),
+  );
+  const result = new Date(0);
+  const year = Number(parts.year);
+  result.setUTCFullYear(
+    parts.era === "BC" ? 1 - year : year,
+    Number(parts.month) - 1,
+    Number(parts.day),
+  );
+  result.setUTCHours(
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+    0,
+  );
+  return result.getTime();
+}
+
+function londonDate(value: string): string {
+  const instant = Date.parse(value);
+
+  if (!Number.isFinite(instant)) {
+    throw new Error("Enter a valid event date and time.");
   }
 
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return new Date(londonTimeAsUtc(instant))
+    .toISOString().slice(0, 10);
+}
+
+function formatLondonEventTime(value: string): string {
+  return new Date(value).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    timeZoneName: "short",
+  });
+}
+
+function londonWallTime(value: string):
+  | { status: "invalid" | "skipped" }
+  | { status: "unique"; instant: string }
+  | { status: "ambiguous"; instants: string[] } {
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ||
+    value.startsWith("0000")
+  ) {
+    return { status: "invalid" };
+  }
+
+  const wallTime = Date.parse(`${value}:00.000Z`);
+
+  if (
+    !Number.isFinite(wallTime) ||
+    new Date(wallTime).toISOString().slice(0, 16) !== value
+  ) {
+    return { status: "invalid" };
+  }
+
+  const day = 86_400_000;
+  // Sample both sides of a clock change, then round-trip each candidate.
+  const offsets = new Set(
+    [wallTime - 2 * day, wallTime, wallTime + 2 * day]
+      .map((sample) => londonTimeAsUtc(sample) - sample),
+  );
+  const instants = [...offsets]
+    .map((offset) => wallTime - offset)
+    .filter((instant) => londonTimeAsUtc(instant) === wallTime)
+    .sort((first, second) => first - second)
+    .map((instant) => new Date(instant).toISOString());
+
+  if (instants.length === 0) {
+    return { status: "skipped" };
+  }
+
+  if (instants.length === 1) {
+    return { status: "unique", instant: instants[0] };
+  }
+
+  return { status: "ambiguous", instants };
 }
 
 function filterAvailableEvents(
@@ -261,14 +342,20 @@ function filterAvailableEvents(
           slot.status === "available" &&
           slot.genre.toLowerCase().includes(genre),
       )) &&
-    (!date || localDate(event.startsAt) === date),
+    (!date || (
+      Number.isFinite(Date.parse(event.startsAt)) &&
+      londonDate(event.startsAt) === date
+    )),
   );
 }
 
 export {
   filterAvailableEvents,
+  formatLondonEventTime,
   isFinancialTerms,
   isObject,
+  londonDate,
+  londonWallTime,
   validateEvent,
   validateFinancialTerms,
   validateProfile,

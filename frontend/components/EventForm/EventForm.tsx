@@ -1,5 +1,9 @@
 import { useState } from "react";
 
+import {
+  formatLondonEventTime,
+  londonWallTime,
+} from "../../../shared.functions";
 import type {
   FinancialTerms,
   LiveEvent,
@@ -35,6 +39,9 @@ function EventForm({
 }: EventFormProps) {
   const [arrangement, setArrangement] =
     useState<ArrangementType>("fixed_fee");
+  const [timeError, setTimeError] = useState("");
+  const [occurrences, setOccurrences] = useState<string[]>([]);
+  const [occurrence, setOccurrence] = useState("");
 
   function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
@@ -42,9 +49,36 @@ function EventForm({
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
-    const startDate = new Date(
+    const startTime = londonWallTime(
       readField(formData, "startsAt"),
     );
+
+    if (startTime.status === "invalid") {
+      setTimeError("Enter a valid event date and time.");
+      return;
+    }
+
+    if (startTime.status === "skipped") {
+      setTimeError(
+        "This London time does not exist when the clocks go forward.",
+      );
+      return;
+    }
+
+    if (
+      startTime.status === "ambiguous" &&
+      !startTime.instants.includes(occurrence)
+    ) {
+      setOccurrences(startTime.instants);
+      setTimeError(
+        "This London time occurs twice. Choose an occurrence.",
+      );
+      return;
+    }
+
+    const startsAt = startTime.status === "unique"
+      ? startTime.instant
+      : occurrence;
     const financialTerms: FinancialTerms =
       arrangement === "fixed_fee"
         ? {
@@ -87,7 +121,7 @@ function EventForm({
     onSubmit({
       title: readField(formData, "title").trim(),
       description: readField(formData, "description").trim(),
-      startsAt: startDate.toISOString(),
+      startsAt,
       location: readField(formData, "location").trim(),
       ticketPricePence: toPence(
         readField(formData, "ticketPrice"),
@@ -140,8 +174,48 @@ function EventForm({
         id="event-starts-at"
         name="startsAt"
         type="datetime-local"
+        aria-invalid={Boolean(timeError)}
+        aria-describedby={timeError
+          ? "event-time-help event-time-error"
+          : "event-time-help"}
+        onChange={() => {
+          setTimeError("");
+          setOccurrences([]);
+          setOccurrence("");
+        }}
         required
       />
+      <p id="event-time-help">
+        Enter the event time in London.
+      </p>
+      {timeError && (
+        <p id="event-time-error" role="alert">
+          {timeError}
+        </p>
+      )}
+      {occurrences.length > 0 && (
+        <fieldset>
+          <legend>Choose the London time</legend>
+          {occurrences.map((instant, index) => (
+            <label key={instant}>
+              <input
+                type="radio"
+                name="occurrence"
+                value={instant}
+                checked={occurrence === instant}
+                onChange={() => {
+                  setOccurrence(instant);
+                  setTimeError("");
+                }}
+              />
+              {index === 0 ? "First" : "Second"} occurrence
+              {" ("}
+              {formatLondonEventTime(instant)}
+              {")"}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <label htmlFor="event-location">Location</label>
       <input id="event-location" name="location" required />

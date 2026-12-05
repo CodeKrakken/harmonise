@@ -61,10 +61,12 @@ it does not require production Clerk credentials.
 A draft event and booking schema is under `hasura/drafts/`.
 It includes event publishing, completion and booking operations,
 but is not deployable: Hasura verification and app integration
-are still required. The draft expects event times with explicit
-offsets; the UI still needs London wall-time conversion and
-clock-change handling. The draft JSON metadata is a source
-fragment, not included in the active metadata or a complete
+are still required. Event times are entered and displayed in
+London time, independently of the device time zone. The form
+rejects times skipped when clocks go forward and lets promoters
+choose either occurrence when clocks go back. The draft JSON
+metadata is a source fragment, not included in the active
+metadata or a complete
 replacement. It specifies session-injected mutations, no direct
 table writes, public event reads and participant-only private
 reads. Verify these permissions and relationships against an

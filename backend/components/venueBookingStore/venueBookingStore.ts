@@ -1,4 +1,5 @@
 import { createEventStore } from "../eventStore/eventStore";
+import { londonDate } from "../../../shared.functions";
 import type {
   LocalAccount,
   LiveEvent,
@@ -147,14 +148,6 @@ function readArray<T>(
   return parsed;
 }
 
-function dateOf(event: LiveEvent): string {
-  const date = new Date(event.startsAt);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function createVenueBookingStore(
   storage: VenueBookingStorage,
 ): VenueBookingStore {
@@ -213,7 +206,7 @@ function createVenueBookingStore(
       const bookedEvent = eventStore.getById(request.eventId);
       return (
         bookedEvent !== undefined &&
-        dateOf(bookedEvent) === dateOf(event)
+        londonDate(bookedEvent.startsAt) === londonDate(event.startsAt)
       );
     });
   }
@@ -227,7 +220,7 @@ function createVenueBookingStore(
       !isBookedOn(event, venueId) &&
       (
         !availability.calendarEnabled ||
-        availability.availableDates.includes(dateOf(event))
+        availability.availableDates.includes(londonDate(event.startsAt))
       )
     );
   }

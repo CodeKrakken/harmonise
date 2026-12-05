@@ -190,6 +190,52 @@ describe("Dashboard", () => {
     ).toHaveAttribute("href", "/login");
   });
 
+  it("shows booking dates in London", () => {
+    const late = makeEvent(
+      "event-late",
+      "Late Show",
+      "2027-07-14T23:30:00.000Z",
+    );
+    localStorage.setItem("live-music-events", JSON.stringify([late]));
+    localStorage.setItem(
+      "live-music-applications",
+      JSON.stringify([makeApplication(late, "app-late", "accepted")]),
+    );
+    renderDashboard(band);
+    const upcoming = screen.getByRole("region", {
+      name: "Upcoming bookings",
+    });
+    expect(within(upcoming).getByText("15/07/2027"))
+      .toBeInTheDocument();
+  });
+
+  it("shows venue event dates in London", () => {
+    const late = makeEvent(
+      "event-late",
+      "Late Show",
+      "2027-07-14T23:30:00.000Z",
+      { venueId: venue.id },
+    );
+    localStorage.setItem("live-music-events", JSON.stringify([late]));
+    localStorage.setItem("live-music-venue-bookings", JSON.stringify([{
+      id: "request-late",
+      eventId: late.id,
+      eventTitle: late.title,
+      venueId: venue.id,
+      promoterId: promoter.id,
+      promoterName: promoter.username,
+      status: "accepted",
+      requestedAt: "2026-01-01T12:00:00.000Z",
+      respondedAt: "2026-01-02T12:00:00.000Z",
+    }]));
+    renderDashboard(venue);
+    const upcoming = screen.getByRole("region", {
+      name: "Upcoming venue events",
+    });
+    expect(within(upcoming).getByText("15/07/2027"))
+      .toBeInTheDocument();
+  });
+
   it("shows band applications, available gigs and performances", () => {
     const availableEvent = makeEvent(
       "event-open",

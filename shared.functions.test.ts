@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   filterAvailableEvents,
+  londonWallTime,
   validateProfile,
 } from "./shared.functions";
 import type {
@@ -161,6 +162,17 @@ describe("validateProfile", () => {
 });
 
 describe("filterAvailableEvents", () => {
+  it("filters by the London date around midnight", () => {
+    const late = {
+      ...gig,
+      startsAt: "2027-07-14T23:30:00.000Z",
+    };
+    expect(filterAvailableEvents([late], { date: "2027-07-15" }))
+      .toEqual([late]);
+    expect(filterAvailableEvents([late], { date: "2027-07-14" }))
+      .toEqual([]);
+  });
+
   it("returns all open events with available slots", () => {
     const closed = {
       ...gig,
@@ -206,6 +218,50 @@ describe("filterAvailableEvents", () => {
         },
       ),
     ).toEqual([gig]);
+  });
+
+  describe("London event times", () => {
+    it.each([
+      ["2027-01-14T19:00", "2027-01-14T19:00:00.000Z"],
+      ["2027-07-14T19:00", "2027-07-14T18:00:00.000Z"],
+      ["2027-03-28T02:00", "2027-03-28T01:00:00.000Z"],
+      ["2027-10-31T02:00", "2027-10-31T02:00:00.000Z"],
+      ["1941-07-14T19:00", "1941-07-14T17:00:00.000Z"],
+      ["1800-01-01T12:00", "1800-01-01T12:01:15.000Z"],
+      ["0001-01-01T00:00", "0001-01-01T00:01:15.000Z"],
+    ])("converts %s to its London instant", (input, instant) => {
+      expect(londonWallTime(input)).toEqual({
+        status: "unique",
+        instant,
+      });
+    });
+
+    it("distinguishes both occurrences when clocks go back", () => {
+      expect(londonWallTime("2027-10-31T01:30")).toEqual({
+        status: "ambiguous",
+        instants: [
+          "2027-10-31T00:30:00.000Z",
+          "2027-10-31T01:30:00.000Z",
+        ],
+      });
+    });
+
+    it("identifies times skipped when clocks go forward", () => {
+      expect(londonWallTime("2027-03-28T01:30")).toEqual({
+        status: "skipped",
+      });
+    });
+
+    it.each([
+      "",
+      "2027-02-30T19:00",
+      "2027-13-01T19:00",
+      "2027-07-14T24:00",
+      "2027-07-14T19:00Z",
+      "0000-01-01T00:00",
+    ])("rejects invalid wall time %s", (input) => {
+      expect(londonWallTime(input)).toEqual({ status: "invalid" });
+    });
   });
 
   it("excludes events without an available matching genre", () => {

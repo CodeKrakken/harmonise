@@ -6,7 +6,10 @@ import { createProfileStore } from "../../../backend/components/profileStore/pro
 import { createReviewStore } from "../../../backend/components/reviewStore/reviewStore";
 import { createTicketOrderStore } from "../../../backend/components/ticketOrderStore/ticketOrderStore";
 import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
-import { filterAvailableEvents } from "../../../shared.functions";
+import {
+  filterAvailableEvents,
+  formatLondonEventTime,
+} from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
 import type {
   ConfirmedBooking,
@@ -944,8 +947,7 @@ function EventsPage({
                     <p>
                       Requested by {request.promoterName}
                       {event
-                        ? ` · ${new Date(event.startsAt)
-                            .toLocaleString("en-GB")}`
+                        ? ` · ${formatLondonEventTime(event.startsAt)}`
                         : ""}
                     </p>
                     {event && (
@@ -1086,8 +1088,7 @@ function EventsPage({
                   <h3>{event.title}</h3>
                   <p>{event.description}</p>
                   <p>
-                    {new Date(event.startsAt)
-                      .toLocaleString("en-GB")}
+                    {formatLondonEventTime(event.startsAt)}
                   </p>
                   <p>{event.location}</p>
                   <p>
@@ -1388,8 +1389,7 @@ function EventsPage({
                   <span> · {booking.slotTitle}</span>
                   <p>{booking.bandName}</p>
                   <p>
-                    {new Date(booking.startsAt)
-                      .toLocaleString("en-GB")}
+                    {formatLondonEventTime(booking.startsAt)}
                   </p>
                   <p>
                     {formatFinancialTerms(

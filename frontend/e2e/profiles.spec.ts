@@ -1,6 +1,50 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+test.describe("London event times", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("explains clock changes and lets promoters choose a repeated time", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await registerAccount(page, {
+      username: "London Times",
+      email: "london-times@example.com",
+      accountType: "promoter",
+    });
+    await signIn(page, "london-times@example.com");
+    await page.getByRole("link", { name: "Events" }).click();
+    await page.getByRole("button", { name: "Create event" }).click();
+    await page.getByLabel("Event title").fill("Clock change show");
+    await page.getByLabel("Description").fill("Live music");
+    await page.getByLabel("Date and time").fill("2027-03-28T01:30");
+    await page.getByLabel("Location", { exact: true }).fill("London");
+    await page.getByLabel("Ticket price (£)").fill("12");
+    await page.getByLabel("Capacity").fill("100");
+    await page.getByLabel("Slot title").fill("Opening act");
+    await page.getByLabel("Genre", { exact: true }).fill("Soul");
+    await page.getByLabel("Slot start time").fill("19:30");
+    await page.getByLabel("Slot duration (minutes)").fill("45");
+    await page.getByLabel("Fixed fee (£)").fill("50");
+    await page.getByRole("button", { name: "Publish event" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "This London time does not exist when the clocks go forward.",
+    );
+
+    await page.getByLabel("Date and time").fill("2027-10-31T01:30");
+    await page.getByRole("button", { name: "Publish event" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "This London time occurs twice.",
+    );
+    await page.getByRole("radio", { name: /Second occurrence/ }).check();
+    await page.getByRole("button", { name: "Publish event" }).click();
+    await expect(page.getByRole("status")).toHaveText("Event published.");
+    await expect(page.getByText(/31\/10\/2027, 0?1:30:00 GMT/))
+      .toBeVisible();
+  });
+});
+
 type AccountInput = {
   username: string;
   email: string;
