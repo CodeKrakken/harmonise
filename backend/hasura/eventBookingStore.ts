@@ -44,7 +44,7 @@ const INVALID_RESPONSE =
 
 const INVALID_DATA = "Hasura returned invalid booking data.";
 const VENUE_FIELDS = `
-  venue_booking_requests(where: {status: {_eq: "accepted"}}) {
+  accepted_event_venues {
     venue_id
   }
 `;
@@ -167,7 +167,7 @@ function eventFromRow(value: unknown): LiveEvent {
     throw new Error(INVALID_DATA);
   }
 
-  const venue = venueId(row.venue_booking_requests);
+  const venue = venueId(row.accepted_event_venues);
   const event: LiveEvent = {
     id: identifier(row.id),
     promoterId: identifier(row.promoter_id),
@@ -191,7 +191,7 @@ function eventFromRow(value: unknown): LiveEvent {
 
 function bookingFromRow(value: unknown): ConfirmedBooking {
   const row = record(value);
-  const venue = venueId(record(row.event).venue_booking_requests);
+  const venue = venueId(record(row.event).accepted_event_venues);
 
   return {
     id: identifier(row.id),

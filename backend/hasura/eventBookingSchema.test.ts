@@ -527,6 +527,35 @@ describe("event and booking database constraints", () => {
     `, [eventId])).rejects.toThrow();
   });
 
+  it("only exposes accepted venue identities in the public projection", async () => {
+    await insertEvent(eventId);
+    await requestVenue(
+      venueRequestId, eventId, "venue", "promoter",
+    );
+
+    const readVenues = () => db.query(
+      "SELECT * FROM public.accepted_event_venues",
+    );
+    expect((await readVenues()).rows).toEqual([]);
+    await respondToVenue(venueRequestId, "venue", "reject");
+    expect((await readVenues()).rows).toEqual([]);
+
+    await requestVenue(
+      secondVenueRequestId, eventId, "venue2", "promoter",
+    );
+    expect((await readVenues()).rows).toEqual([]);
+    await respondToVenue(secondVenueRequestId, "venue2", "accept");
+    expect((await readVenues()).rows).toEqual([{
+      event_id: eventId,
+      venue_id: "venue2",
+    }]);
+    await db.query(
+      "UPDATE public.events SET status = 'draft' WHERE id = $1",
+      [eventId],
+    );
+    expect((await readVenues()).rows).toEqual([]);
+  });
+
   it("only lets a venue publish valid, deduplicated availability", async () => {
     await expect(saveVenueAvailability(
       "promoter", true, ["2027-07-15"],

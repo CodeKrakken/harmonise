@@ -130,6 +130,12 @@ CREATE UNIQUE INDEX venue_booking_requests_one_venue_date
   ON public.venue_booking_requests (venue_id, event_date)
   WHERE status = 'accepted';
 
+CREATE VIEW public.accepted_event_venues AS
+  SELECT request.event_id, request.venue_id
+  FROM public.venue_booking_requests request
+  JOIN public.events event ON event.id = request.event_id
+  WHERE request.status = 'accepted' AND event.status <> 'draft';
+
 CREATE TABLE public.confirmed_bookings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   application_id uuid NOT NULL UNIQUE

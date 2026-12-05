@@ -13,6 +13,7 @@ DROP FUNCTION public.protect_confirmed_booking();
 DROP TRIGGER protect_offered_terms ON public.performance_slots;
 DROP FUNCTION public.protect_offered_terms();
 DROP TABLE public.confirmed_bookings;
+DROP VIEW public.accepted_event_venues;
 DROP TABLE public.venue_booking_requests;
 DROP TABLE public.venue_availability;
 DROP TABLE public.gig_applications;

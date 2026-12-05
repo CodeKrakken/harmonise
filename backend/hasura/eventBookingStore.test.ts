@@ -51,7 +51,7 @@ const eventRow = {
   capacity: 100,
   status: "open",
   performance_slots: [slotRow],
-  venue_booking_requests: [{ venue_id: "venue" }],
+  accepted_event_venues: [{ venue_id: "venue" }],
 };
 
 const bookingRow = {
@@ -67,7 +67,7 @@ const bookingRow = {
   starts_at: event.startsAt,
   financial_terms: slotRow.financial_terms,
   confirmed_at: timestamp,
-  event: { venue_booking_requests: [{ venue_id: "venue" }] },
+  event: { accepted_event_venues: [{ venue_id: "venue" }] },
 };
 
 const applicationRow = {
@@ -117,7 +117,9 @@ describe("createEventBookingStore", () => {
 
     expect(result).toEqual([{ ...event, venueId: "venue" }]);
     expect(request.mock.calls[0][0])
-      .toContain('venue_booking_requests(where: {status: {_eq: "accepted"}})');
+      .toContain("accepted_event_venues");
+    expect(request.mock.calls[0][0])
+      .not.toContain("venue_booking_requests");
   });
 
   it("reads an event without a venue or performance slots", async () => {
@@ -125,7 +127,7 @@ describe("createEventBookingStore", () => {
       events: [{
         ...eventRow,
         performance_slots: [],
-        venue_booking_requests: [],
+        accepted_event_venues: [],
       }],
     });
     await expect(createEventBookingStore(client).getEvents())
@@ -152,7 +154,7 @@ describe("createEventBookingStore", () => {
   });
 
   it("reads applications and their confirmed booking", async () => {
-    const { client } = createClient({
+    const { client, request } = createClient({
       gig_applications: [
         applicationRow,
         {
@@ -198,13 +200,17 @@ describe("createEventBookingStore", () => {
       status: "declined",
       respondedAt: timestamp,
     });
+    expect(request.mock.calls[0][0])
+      .toContain("accepted_event_venues");
+    expect(request.mock.calls[0][0])
+      .not.toContain("venue_booking_requests");
   });
 
   it("reads confirmed bookings even when no venue was booked", async () => {
     const { client } = createClient({
       confirmed_bookings: [{
         ...bookingRow,
-        event: { venue_booking_requests: [] },
+        event: { accepted_event_venues: [] },
       }],
     });
     await expect(createEventBookingStore(client).getConfirmedBookings())
@@ -295,7 +301,7 @@ describe("createEventBookingStore", () => {
       ...eventRow, performance_slots: [{ ...slotRow, status: "unknown" }],
     }] }, operation: "events" },
     { response: { events: [{
-      ...eventRow, venue_booking_requests: [{ venue_id: "a" }, { venue_id: "b" }],
+      ...eventRow, accepted_event_venues: [{ venue_id: "a" }, { venue_id: "b" }],
     }] }, operation: "events" },
     { response: { gig_applications: [{
       ...applicationRow, status: "accepted", invited_at: timestamp,
