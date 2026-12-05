@@ -58,6 +58,10 @@ browser localStorage for the next migration stages. The
 Playwright suite opts into its isolated local demo-auth mode;
 it does not require production Clerk credentials.
 
+A draft event and booking schema is under `hasura/drafts/`.
+It is not a deployable migration: server-side booking rules,
+permissions and app integration are still required.
+
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and
 ticket price, and explicit financial arrangements: fixed fee,
