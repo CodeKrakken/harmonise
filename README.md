@@ -52,15 +52,26 @@ the environment; keep it in your shell's secret manager or other
 secure environment configuration. The app deliberately shows a
 configuration error if the public frontend settings are missing.
 
-Event publishing, applications, venue bookings, reviews,
-ticket reservations and dashboard activity remain in
+By default, event publishing, applications, venue bookings,
+reviews, ticket reservations and dashboard activity remain in
 browser localStorage for the next migration stages. The
 Playwright suite opts into its isolated local demo-auth mode;
 it does not require production Clerk credentials.
 
+An experimental, read-only shared-gig preview can be enabled in
+remote mode by setting `VITE_SHARED_BOOKINGS_PREVIEW=true` in
+`frontend/.env.local` and restarting Vite. It reads events from
+Hasura, never falls back to local events, and displays errors with
+a retry option. The dashboard and booking, review and ticket
+operations are unavailable in this mode. Demo mode is unchanged.
+The preview requires a separately configured Hasura instance with
+the draft schema and appropriate permissions; do not deploy the
+draft as-is. The preview's unit and browser tests mock GraphQL,
+and do not verify a live Hasura or Neon service.
+
 A draft event and booking schema is under `hasura/drafts/`.
 It includes event publishing, completion and booking operations,
-but is not deployable: Hasura verification and app integration
+but is not deployable: Hasura verification and full app integration
 are still required. Event times are entered and displayed in
 London time, independently of the device time zone. The form
 rejects times skipped when clocks go forward and lets promoters

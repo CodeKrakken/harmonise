@@ -8,13 +8,13 @@ import { createTicketOrderStore } from "../../../backend/components/ticketOrderS
 import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import {
   filterAvailableEvents,
+  formatFinancialTerms,
   formatLondonEventTime,
 } from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
 import type {
   ConfirmedBooking,
   EventFilters,
-  FinancialTerms,
   GigApplication,
   LocalAccount,
   LiveEvent,
@@ -65,33 +65,6 @@ type ReviewTarget = {
   revieweeId: string;
   revieweeName: string;
 };
-
-function formatFinancialTerms(
-  terms: FinancialTerms,
-): string {
-  if (terms.type === "fixed_fee") {
-    return `Fixed fee £${(terms.amountPence / 100).toFixed(2)}`;
-  }
-
-  if (terms.type === "percentage_ticket_revenue") {
-    return `${terms.percentage}% of ticket revenue`;
-  }
-
-  if (terms.type === "door_split") {
-    return `${terms.bandPercentage}% door split`;
-  }
-
-  if (
-    terms.type === "guaranteed_minimum_plus_percentage"
-  ) {
-    return (
-      `£${(terms.minimumPence / 100).toFixed(2)} ` +
-      `guarantee + ${terms.percentage}%`
-    );
-  }
-
-  return "No guarantee";
-}
 
 type EventsPageProps = {
   currentAccount?: LocalAccount;

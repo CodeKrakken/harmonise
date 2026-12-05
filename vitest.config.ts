@@ -21,6 +21,7 @@ export default defineConfig({
       exclude: [
         "**/*.test.ts",
         "**/*.test.tsx",
+        "frontend/e2e/**",
         "shared.types.ts",
       ],
       reporter: ["text", "html"],

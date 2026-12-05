@@ -1,6 +1,55 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+test("shared gig preview retries backend errors without local fallback", async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.addInitScript(() => {
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      title: "Local-only event",
+    }]));
+  });
+  await page.route("**/__shared-test-graphql", async (route) => {
+    calls += 1;
+    await route.fulfill({
+      json: calls === 1
+        ? { errors: [{ message: "Backend unavailable." }] }
+        : { data: { events: [{
+          id: "11111111-1111-4111-8111-111111111111",
+          promoter_id: "promoter",
+          title: "Shared soul night",
+          description: "Independent music",
+          starts_at: "2027-07-14T23:30:00Z",
+          location: "Camden",
+          ticket_price_pence: 1200,
+          capacity: 100,
+          status: "open",
+          performance_slots: [{
+            id: "22222222-2222-4222-8222-222222222222",
+            title: "Opening act",
+            genre: "Soul",
+            start_time: "19:30:00",
+            duration_minutes: 45,
+            financial_terms: { type: "fixed_fee", amountPence: 5000 },
+            status: "available",
+          }],
+          accepted_event_venues: [],
+        }] } },
+    });
+  });
+  await page.goto("/e2e/shared-events-preview.html");
+  await expect(page.getByRole("alert")).toContainText("Backend unavailable.");
+  await expect(page.getByText("Local-only event")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("Shared soul night")).toBeVisible();
+  await page.getByLabel("Filter by date").fill("2027-07-15");
+  await expect(page.getByText("Shared soul night")).toBeVisible();
+  await page.getByLabel("Filter by genre").fill("Jazz");
+  await expect(page.getByText("No available gigs match your filters."))
+    .toBeVisible();
+});
+
 test.describe("London event times", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
 

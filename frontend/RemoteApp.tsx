@@ -27,6 +27,7 @@ import { Dashboard } from "./components/Dashboard/Dashboard";
 import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
 import { RemoteAuthPage } from "./components/RemoteAuthPage/RemoteAuthPage";
+import { SharedEventsPage } from "./components/SharedEventsPage/SharedEventsPage";
 
 function isRecord(
   value: unknown,
@@ -201,10 +202,12 @@ function ProfilePage({ client }: ProfilePageProps) {
 
 type RemoteApplicationProps = {
   client: HasuraClient;
+  bookingClient: HasuraClient;
 };
 
 function RemoteApplication({
   client,
+  bookingClient,
 }: RemoteApplicationProps) {
   const {
     isLoaded,
@@ -225,6 +228,8 @@ function RemoteApplication({
   const [profilesLoading, setProfilesLoading] = useState(true);
   const [profilesError, setProfilesError] = useState("");
   const [signOutError, setSignOutError] = useState("");
+  const sharedPreview =
+    import.meta.env.VITE_SHARED_BOOKINGS_PREVIEW === "true";
 
   useEffect(() => {
     let active = true;
@@ -427,19 +432,45 @@ function RemoteApplication({
           <Route
             path="/dashboard"
             element={
-              <Dashboard
-                currentAccount={currentAccount}
-                profiles={profiles}
-              />
+              sharedPreview ? (
+                <section>
+                  <h1>Dashboard</h1>
+                  <p>
+                    Shared booking dashboards are not available
+                    in the read-only preview.
+                  </p>
+                </section>
+              ) : (
+                <Dashboard
+                  currentAccount={currentAccount}
+                  profiles={profiles}
+                />
+              )
             }
           />
           <Route
             path="/events"
             element={
-              <EventsPage
-                currentAccount={currentAccount}
-                profiles={profiles}
-              />
+              sharedPreview ? (
+                !isLoaded ? (
+                  <p role="status">Loading authentication…</p>
+                ) : isSignedIn && !userId ? (
+                  <p role="alert">
+                    Could not identify your signed-in account.
+                  </p>
+                ) : (
+                  <SharedEventsPage
+                    key={isSignedIn ? userId : "anonymous"}
+                    client={bookingClient}
+                    profiles={profiles}
+                  />
+                )
+              ) : (
+                <EventsPage
+                  currentAccount={currentAccount}
+                  profiles={profiles}
+                />
+              )
             }
           />
           <Route
@@ -511,7 +542,7 @@ function AuthenticatedRemoteApp({
 }: {
   endpoint: string;
 }) {
-  const { getToken } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
   const client = useMemo(
     () =>
       createHasuraClient({
@@ -522,8 +553,23 @@ function AuthenticatedRemoteApp({
       }),
     [endpoint, getToken],
   );
+  const bookingClient = useMemo(
+    () =>
+      createHasuraClient({
+        endpoint,
+        getAccessToken: () =>
+          getToken({ template: "hasura" }),
+        allowAnonymous: isLoaded && isSignedIn === false,
+      }),
+    [endpoint, getToken, isLoaded, isSignedIn],
+  );
 
-  return <RemoteApplication client={client} />;
+  return (
+    <RemoteApplication
+      client={client}
+      bookingClient={bookingClient}
+    />
+  );
 }
 
 export { RemoteApp };

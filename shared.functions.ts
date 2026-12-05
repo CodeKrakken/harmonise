@@ -78,6 +78,31 @@ function validateProfile(profile: Profile): string[] {
   ];
 }
 
+function formatFinancialTerms(
+  terms: FinancialTerms,
+): string {
+  if (terms.type === "fixed_fee") {
+    return `Fixed fee £${(terms.amountPence / 100).toFixed(2)}`;
+  }
+
+  if (terms.type === "percentage_ticket_revenue") {
+    return `${terms.percentage}% of ticket revenue`;
+  }
+
+  if (terms.type === "door_split") {
+    return `${terms.bandPercentage}% door split`;
+  }
+
+  if (terms.type === "guaranteed_minimum_plus_percentage") {
+    return (
+      `£${(terms.minimumPence / 100).toFixed(2)} ` +
+      `guarantee + ${terms.percentage}%`
+    );
+  }
+
+  return "No guarantee";
+}
+
 function isPercentage(value: number): boolean {
   return Number.isFinite(value) &&
     value >= 0 &&
@@ -351,6 +376,7 @@ function filterAvailableEvents(
 
 export {
   filterAvailableEvents,
+  formatFinancialTerms,
   formatLondonEventTime,
   isFinancialTerms,
   isObject,

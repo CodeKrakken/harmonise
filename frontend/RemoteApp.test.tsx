@@ -122,6 +122,7 @@ function jsonResponse(
 
 function setupBackend(options: {
   profiles?: Profile[];
+  events?: unknown[];
   account?: unknown;
   requestFailure?: number;
   mutationFailure?: boolean;
@@ -165,6 +166,12 @@ function setupBackend(options: {
         data: {
           profiles: (options.profiles ?? []).map(graphProfile),
         },
+      });
+    }
+
+    if (body.query.includes("query BookingEvents")) {
+      return jsonResponse({
+        data: { events: options.events ?? [] },
       });
     }
 
@@ -222,6 +229,7 @@ describe("RemoteApp", () => {
       "VITE_HASURA_GRAPHQL_ENDPOINT",
       "https://hasura.example.test/v1/graphql",
     );
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "");
     clerk.auth.isLoaded = true;
     clerk.auth.isSignedIn = false;
     clerk.auth.userId = null;
@@ -237,6 +245,7 @@ describe("RemoteApp", () => {
   });
 
   afterEach(() => {
+    localStorage.removeItem("live-music-events");
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -253,6 +262,119 @@ describe("RemoteApp", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("alert"))
       .toHaveTextContent("VITE_CLERK_PUBLISHABLE_KEY");
+  });
+
+  it("uses shared reads instead of browser events in preview mode", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      title: "Local-only event",
+    }]));
+    const { requests } = setupBackend({
+      events: [{
+        id: "11111111-1111-4111-8111-111111111111",
+        promoter_id: "promoter",
+        title: "Shared soul night",
+        description: "Live",
+        starts_at: "2027-07-14T18:00:00Z",
+        location: "London",
+        ticket_price_pence: 1200,
+        capacity: 100,
+        status: "open",
+        performance_slots: [{
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Opening act",
+          genre: "Soul",
+          start_time: "19:30:00",
+          duration_minutes: 45,
+          financial_terms: { type: "no_guarantee" },
+          status: "available",
+        }],
+        accepted_event_venues: [],
+      }],
+    });
+    renderRemote("/events");
+
+    expect(await screen.findByText("Shared soul night"))
+      .toBeInTheDocument();
+    expect(screen.queryByText("Local-only event")).not.toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents")))
+      .toBe(true);
+    localStorage.removeItem("live-music-events");
+  });
+
+  it("does not display a local dashboard in shared preview mode", () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    setupBackend();
+    renderRemote("/dashboard");
+    expect(screen.getByText(/shared booking dashboards are not available/i))
+      .toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /dashboard/i }))
+      .not.toBeInTheDocument();
+  });
+
+  it("does not fall back to anonymous reads for a signed-in preview", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    setSignedIn("clerk-band", null);
+    clerk.auth.getToken.mockResolvedValue(null);
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-band",
+        name: "Band",
+        email: "band@example.com",
+        account_type: "band",
+      },
+    });
+    renderRemote("/events");
+    expect(await screen.findByText("Sign in to access the backend."))
+      .toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents")))
+      .toBe(false);
+  });
+
+  it("waits for a signed-in identity before loading shared events", () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    clerk.auth.isSignedIn = true;
+    clerk.auth.userId = undefined;
+    const { requests } = setupBackend();
+    renderRemote("/events");
+    expect(screen.getByText("Could not identify your signed-in account."))
+      .toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents")))
+      .toBe(false);
+  });
+
+  it("waits for authentication to load before requesting shared events", () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    clerk.auth.isLoaded = false;
+    const { requests } = setupBackend();
+    renderRemote("/events");
+    expect(screen.getByText("Loading authentication…")).toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents")))
+      .toBe(false);
+  });
+
+  it("uses the signed-in token and reloads events when the identity changes", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    setSignedIn("clerk-band", null);
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-band",
+        name: "Band",
+        email: "band@example.com",
+        account_type: "band",
+      },
+    });
+    const page = renderRemote("/events");
+    await screen.findByText("No events published yet.");
+    expect(requests.find((item) => item.query.includes("BookingEvents"))
+      ?.headers.get("authorization")).toBe("Bearer hasura-session-token");
+
+    clerk.auth.userId = "clerk-other";
+    page.rerender(<RemoteApp />);
+    await waitFor(() => {
+      expect(requests.filter((item) => item.query.includes("BookingEvents")))
+        .toHaveLength(2);
+    });
   });
 
   it("shows configuration guidance when the Hasura endpoint is missing", () => {
