@@ -59,8 +59,14 @@ Playwright suite opts into its isolated local demo-auth mode;
 it does not require production Clerk credentials.
 
 A draft event and booking schema is under `hasura/drafts/`.
-It is not a deployable migration: server-side booking rules,
-permissions and app integration are still required.
+It includes event publishing, completion and booking operations,
+but is not deployable: Hasura permissions and app integration
+are still required. The draft expects event times with explicit
+offsets; the UI still needs London wall-time conversion and
+clock-change handling. Before exposure, Hasura must supply the
+session argument itself and disallow direct client writes that
+bypass the booking operations. The draft derives a band's venue
+from the accepted venue request, even when accepted later.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and

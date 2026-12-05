@@ -21,7 +21,7 @@ const clerk = vi.hoisted(() => ({
     firstName: "Night Owls",
     unsafeMetadata: {
       accountType: "band" as unknown,
-      username: "Night Owls",
+      username: "Night Owls" as unknown,
     },
   },
 }));
@@ -296,6 +296,69 @@ describe("RemoteAuthPage", () => {
       .toHaveTextContent(
         "Sign-up details are incomplete. Restart registration.",
       );
+  });
+
+  it.each([
+    { username: "", firstName: "Night Owls" },
+    { username: undefined, firstName: "" },
+  ])("rejects signup without a usable username", async ({
+    username,
+    firstName,
+  }) => {
+    clerk.signUpCreate.mockResolvedValue({
+      status: "complete",
+      createdSessionId: "session-id",
+    });
+    clerk.signUpData.firstName = firstName;
+    clerk.signUpData.unsafeMetadata = {
+      accountType: "band",
+      username,
+    };
+    const onAuthenticated = vi.fn();
+    const { client, request } = createClient();
+    render(
+      <RemoteAuthPage
+        mode="register"
+        client={client}
+        onAuthenticated={onAuthenticated}
+      />,
+    );
+
+    await fillRegistrationForm();
+
+    expect(await screen.findByRole("status"))
+      .toHaveTextContent(
+        "Sign-up details are incomplete. Restart registration.",
+      );
+    expect(clerk.activateSignUp).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(onAuthenticated).not.toHaveBeenCalled();
+  });
+
+  it("uses the Clerk first name when username metadata is missing", async () => {
+    clerk.signUpCreate.mockResolvedValue({
+      status: "complete",
+      createdSessionId: "session-id",
+    });
+    clerk.signUpData.unsafeMetadata = {
+      accountType: "band",
+      username: undefined,
+    };
+    const onAuthenticated = vi.fn();
+    const { client } = createClient();
+    render(
+      <RemoteAuthPage
+        mode="register"
+        client={client}
+        onAuthenticated={onAuthenticated}
+      />,
+    );
+
+    await fillRegistrationForm();
+
+    expect(onAuthenticated).toHaveBeenCalledWith(
+      expect.objectContaining({ username: "Night Owls" }),
+    );
   });
 
   it("signs in and delegates account loading to the app", async () => {
