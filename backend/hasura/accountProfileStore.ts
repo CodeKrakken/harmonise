@@ -399,56 +399,69 @@ function createAccountProfileStore(
   async function provisionAccount(
     account: LocalAccount,
   ): Promise<LocalAccount> {
-    await requireMutationRow(client, `
-      mutation ProvisionAccount($object: user_accounts_insert_input!) {
-        insert_user_accounts_one(
-          object: $object
-          on_conflict: {
-            constraint: user_accounts_pkey
-            update_columns: []
-          }
-        ) { id }
-      }
-    `, {
-      object: {
-        id: account.id,
-        email: account.email,
-        name: account.name,
-        account_type: account.accountType,
-      },
-    }, "insert_user_accounts_one", "id", account.id, "account");
+    const existingAccount = await getAccountById(account.id);
 
-    await requireMutationRow(client, `
-      mutation ProvisionProfile($object: profiles_insert_input!) {
-        insert_profiles_one(
-          object: $object
-          on_conflict: {
-            constraint: profiles_pkey
-            update_columns: []
+    if (!existingAccount) {
+      await requireMutationRow(client, `
+        mutation ProvisionAccount($object: user_accounts_insert_input!) {
+          insert_user_accounts_one(object: $object) {
+            id
           }
-        ) { id }
-      }
-    `, {
-      object: {
-        id: account.id,
-        account_type: account.accountType,
-        name: account.name,
-        contact_email: account.email,
-      },
-    }, "insert_profiles_one", "id", account.id, "profile");
+        }
+      `, {
+        object: {
+          email: account.email,
+          name: account.name,
+          account_type: account.accountType,
+        },
+      }, "insert_user_accounts_one", "id", account.id, "account");
+    }
 
-    const details = profileDetailsInput(
-      createBasicProfile(account),
-    );
+    const existingProfileResult = await client.request<unknown>(`
+      query ProfileExists($id: String!) {
+        profiles(where: { id: { _eq: $id } }) {
+          id
+        }
+      }
+    `, { id: account.id });
+
+    const existingProfile =
+      isRecord(existingProfileResult) &&
+      Array.isArray(existingProfileResult.profiles) &&
+      existingProfileResult.profiles.length > 0;
+        if (!existingProfile) {
+          await requireMutationRow(client, `
+            mutation ProvisionProfile($object: profiles_insert_input!) {
+              insert_profiles_one(object: $object) {
+                id
+              }
+            }
+          `, {
+            object: {
+              account_type: account.accountType,
+              name: account.name,
+              contact_email: account.email,
+            },
+          }, "insert_profiles_one", "id", account.id, "profile");
+        }
+
+    const details = profileDetailsInput(createBasicProfile(account));
 
     const operation = account.accountType === "band"
       ? "insert_band_profiles_one"
       : account.accountType === "promoter"
         ? "insert_promoter_profiles_one"
         : "insert_venue_profiles_one";
-    await requireMutationRow(client, details.query, {
-      object: details.object,
-    }, operation, "profile_id", account.id, "role profile");
+
+    await requireMutationRow(
+      client,
+      details.query,
+      { object: details.object },
+      operation,
+      "profile_id",
+      account.id,
+      "role profile",
+    );
 
     return account;
   }

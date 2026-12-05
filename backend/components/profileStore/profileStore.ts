@@ -81,7 +81,6 @@ function createBasicProfile(
   account: LocalAccount,
 ): Profile {
   const base = {
-    id: account.id,
     accountType: account.accountType,
     name: account.name,
     location: "",
