@@ -21,7 +21,7 @@ const ACCOUNT_BY_ID = `
   query AccountById($id: String!) {
     user_accounts_by_pk(id: $id) {
       id
-      username
+      name
       email
       account_type
     }
@@ -267,7 +267,7 @@ function fromGraphQLAccount(value: unknown): LocalAccount {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
-    typeof value.username !== "string" ||
+    typeof value.name !== "string" ||
     typeof value.email !== "string" ||
     (
       value.account_type !== "band" &&
@@ -280,7 +280,7 @@ function fromGraphQLAccount(value: unknown): LocalAccount {
 
   return {
     id: value.id,
-    username: value.username,
+    username: value.name,
     email: value.email,
     accountType: value.account_type,
   };
@@ -322,7 +322,6 @@ function profileDetailsInput(profile: Profile) {
         }
       `,
       object: {
-        profile_id: profile.id,
         website: profile.website,
         social_links: profile.socialLinks,
         media_links: profile.mediaLinks,
@@ -345,7 +344,6 @@ function profileDetailsInput(profile: Profile) {
         }
       `,
       object: {
-        profile_id: profile.id,
         event_history: profile.eventHistory,
         typical_event_sizes: profile.typicalEventSizes,
       },
@@ -365,7 +363,6 @@ function profileDetailsInput(profile: Profile) {
       }
     `,
     object: {
-      profile_id: profile.id,
       capacity: profile.capacity,
       address: profile.address,
       facilities: profile.facilities,
@@ -403,17 +400,12 @@ function createAccountProfileStore(
       mutation ProvisionAccount($object: user_accounts_insert_input!) {
         insert_user_accounts_one(
           object: $object
-          on_conflict: {
-            constraint: user_accounts_pkey
-            update_columns: []
-          }
         ) { id }
       }
     `, {
       object: {
-        id: account.id,
         email: account.email,
-        username: account.username,
+        name: account.username,
         account_type: account.accountType,
       },
     }, "insert_user_accounts_one", "id", account.id, "account");
@@ -430,7 +422,6 @@ function createAccountProfileStore(
       }
     `, {
       object: {
-        id: account.id,
         account_type: account.accountType,
         name: account.username,
         contact_email: account.email,

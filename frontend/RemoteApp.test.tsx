@@ -180,7 +180,7 @@ function setupBackend(options: {
       return jsonResponse({ data: { [operation]: null } });
     }
     const record = input as Record<string, unknown>;
-    const id = record.id ?? record.profile_id;
+    const id = record.id ?? record.profile_id ?? clerk.auth.userId;
     return jsonResponse({
       data: {
         [operation]:
@@ -378,7 +378,7 @@ describe("RemoteApp", () => {
     const { requests } = setupBackend({
       account: {
         id: "clerk-promoter-id",
-        username: "Remote Promoter",
+        name: "Remote Promoter",
         email: "promoter@example.com",
         account_type: "promoter",
       },
@@ -431,6 +431,17 @@ describe("RemoteApp", () => {
     expect(requests.filter((request) =>
       request.query.includes("insert_"),
     )).toHaveLength(3);
+    const accountProvision = requests.find((request) =>
+      request.query.includes("ProvisionAccount"),
+    );
+
+    expect(accountProvision?.variables).toMatchObject({
+      object: {
+        email: "venue@example.com",
+        name: "New Venue",
+        account_type: "venue",
+      },
+    });
   });
 
   it.each([
@@ -571,7 +582,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        username: "Incomplete",
+        name: "Incomplete",
         email: "incomplete@example.com",
         account_type: "unknown",
       },
@@ -613,7 +624,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        username: "User",
+        name: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -641,7 +652,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        username: "User",
+        name: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -668,7 +679,7 @@ describe("RemoteApp", () => {
     setupBackend({
       account: {
         id: "clerk-user",
-        username: "User",
+        name: "User",
         email: "user@example.com",
         account_type: "band",
       },
@@ -875,7 +886,7 @@ describe("RemoteApp", () => {
         data: {
           user_accounts_by_pk: {
             id: "clerk-user",
-            username: "User",
+            name: "User",
             email: "user@example.com",
             account_type: "band",
           },

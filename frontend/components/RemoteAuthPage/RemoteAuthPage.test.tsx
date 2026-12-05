@@ -58,6 +58,15 @@ function createClient(): {
     const object = variables?.object;
 
     if (
+      operation === "insert_user_accounts_one" &&
+      query.includes("on_conflict")
+    ) {
+      throw new Error(
+        "Account upserts require update permission.",
+      );
+    }
+
+    if (
       !operation ||
       typeof object !== "object" ||
       object === null
@@ -70,7 +79,7 @@ function createClient(): {
         ? object.id
         : "profile_id" in object
           ? object.profile_id
-          : undefined;
+          : "clerk-user-id";
 
     return {
       [operation]: operation === "insert_user_accounts_one" ||

@@ -78,7 +78,7 @@ function Dashboard({
     return (
       <section className="dashboard-page dashboard-signed-out">
         <p className="dashboard-kicker"></p>
-        <h1></h1>
+        <h1>Your backstage starts here</h1>
         <p>
           Sign in
         </p>

@@ -31,11 +31,26 @@ claims, including `x-hasura-user-id`, and configure Hasura
 to validate Clerk's JWKS URL. Set the Neon database URL,
 JWT configuration, admin secret, and `anonymous` unauthorized
 role on the Hasura server only. Never put the Hasura admin
-secret in a `VITE_` variable. SQL migrations and Hasura
-permissions are in `hasura/migrations/` and `hasura/metadata/`;
-apply them to the Neon database before running the production
-flow. The app deliberately shows a configuration error if
-the public frontend settings are missing.
+secret in a `VITE_` variable. The Hasura CLI config defaults
+to `http://localhost:8080`; when applying changes to production,
+pass the deployed Hasura endpoint explicitly. From the `hasura/`
+directory, check migration status and apply any missing migration:
+
+```sh
+hasura migrate status --database-name default \
+  --endpoint "$HASURA_ENDPOINT"
+hasura migrate apply --database-name default \
+  --endpoint "$HASURA_ENDPOINT"
+hasura metadata apply --endpoint "$HASURA_ENDPOINT"
+hasura metadata reload --endpoint "$HASURA_ENDPOINT"
+```
+
+In particular, confirm migration `002_account_username` is applied.
+The metadata commands publish permissions and refresh Hasura's
+schema cache. The CLI reads `HASURA_GRAPHQL_ADMIN_SECRET` from
+the environment; keep it in your shell's secret manager or other
+secure environment configuration. The app deliberately shows a
+configuration error if the public frontend settings are missing.
 
 Event publishing, applications, venue bookings, reviews,
 ticket reservations and dashboard activity remain in

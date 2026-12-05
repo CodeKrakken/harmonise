@@ -15,6 +15,7 @@ insert_permissions:
         profile_id: x-hasura-user-id
       columns:
         - media_links
+        - profile_id
         - social_links
         - technical_details
         - website

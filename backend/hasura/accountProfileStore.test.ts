@@ -154,6 +154,7 @@ function profileRow(profile: Profile): Record<string, unknown> {
 function successfulMutation(
   query: string,
   variables?: Record<string, unknown>,
+  accountId = bandAccount.id,
 ): unknown {
   const operation = query.match(/insert_[a-z_]+_one/)?.[0];
   const object = variables?.object;
@@ -167,7 +168,7 @@ function successfulMutation(
   }
 
   const record = object as Record<string, unknown>;
-  const id = record.id ?? record.profile_id;
+  const id = record.id ?? record.profile_id ?? accountId;
   return {
     [operation]: operation === "insert_user_accounts_one" ||
       operation === "insert_profiles_one"
@@ -177,7 +178,7 @@ function successfulMutation(
 }
 
 describe("createAccountProfileStore", () => {
-  it("provisions a Clerk account and its role-specific profile idempotently", async () => {
+  it("provisions a Clerk account and its role-specific profile", async () => {
     const { client, request } = createClient(successfulMutation);
     const store = createAccountProfileStore(client);
 
@@ -185,22 +186,24 @@ describe("createAccountProfileStore", () => {
       .resolves.toEqual(bandAccount);
 
     expect(request).toHaveBeenCalledTimes(3);
+    expect(request.mock.calls[0][0])
+      .not.toContain("on_conflict");
     expect(request.mock.calls[0][1]).toEqual({
       object: {
-        id: bandAccount.id,
         email: bandAccount.email,
-        username: bandAccount.username,
+        name: bandAccount.username,
         account_type: "band",
       },
     });
     expect(request.mock.calls[1][1]).toMatchObject({
       object: {
-        id: bandAccount.id,
         account_type: "band",
         name: bandAccount.username,
         contact_email: bandAccount.email,
       },
     });
+    expect(request.mock.calls[1][1])
+      .not.toHaveProperty("object.id");
     expect(request.mock.calls[2][0])
       .toContain("insert_band_profiles_one");
   });
@@ -220,7 +223,10 @@ describe("createAccountProfileStore", () => {
     accountType,
     account,
   ) => {
-    const { client, request } = createClient(successfulMutation);
+    const { client, request } = createClient(
+      (query, variables) =>
+        successfulMutation(query, variables, account.id),
+    );
 
     await expect(
       createAccountProfileStore(client).provisionAccount(account),
@@ -283,7 +289,7 @@ describe("createAccountProfileStore", () => {
     const { client, request } = createClient(() => ({
       user_accounts_by_pk: {
         id: bandAccount.id,
-        username: bandAccount.username,
+        name: bandAccount.username,
         email: bandAccount.email,
         account_type: bandAccount.accountType,
       },
@@ -295,7 +301,9 @@ describe("createAccountProfileStore", () => {
     expect(request.mock.calls[0][1])
       .toEqual({ id: bandAccount.id });
     expect(request.mock.calls[0][0])
-      .toContain("username");
+      .toContain("name");
+    expect(request.mock.calls[0][0])
+      .not.toContain("username");
   });
 
   it("returns undefined for a missing profile id", async () => {
@@ -463,7 +471,10 @@ describe("createAccountProfileStore", () => {
   });
 
   it("saves the matching role-specific profile fields", async () => {
-    const { client, request } = createClient(successfulMutation);
+    const { client, request } = createClient(
+      (query, variables) =>
+        successfulMutation(query, variables, venueProfile.id),
+    );
     const store = createAccountProfileStore(client);
 
     await store.saveProfile(venueProfile);
@@ -475,7 +486,6 @@ describe("createAccountProfileStore", () => {
       .toContain("insert_venue_profiles_one");
     expect(request.mock.calls[1][1]).toMatchObject({
       object: {
-        profile_id: venueProfile.id,
         address: venueProfile.address,
         capacity: 120,
         facilities: ["PA", "Drum kit"],
@@ -493,7 +503,6 @@ describe("createAccountProfileStore", () => {
       .toContain("insert_band_profiles_one");
     expect(request.mock.calls[1][1]).toMatchObject({
       object: {
-        profile_id: bandProfile.id,
         website: bandProfile.website,
         technical_details: bandProfile.technicalDetails,
       },
@@ -501,7 +510,10 @@ describe("createAccountProfileStore", () => {
   });
 
   it("saves promoter-specific profile fields", async () => {
-    const { client, request } = createClient(successfulMutation);
+    const { client, request } = createClient(
+      (query, variables) =>
+        successfulMutation(query, variables, promoterProfile.id),
+    );
 
     await createAccountProfileStore(client)
       .saveProfile(promoterProfile);
@@ -511,7 +523,6 @@ describe("createAccountProfileStore", () => {
       .toContain("insert_promoter_profiles_one");
     expect(request.mock.calls[1][1]).toMatchObject({
       object: {
-        profile_id: promoterProfile.id,
         event_history: [],
         typical_event_sizes: "50–150",
       },
@@ -548,7 +559,7 @@ describe("createAccountProfileStore", () => {
     const { client } = createClient(() => ({
       user_accounts_by_pk: {
         id: "id",
-        username: "Name",
+        name: "Name",
         email: "email@example.com",
         account_type: "artist",
       },
