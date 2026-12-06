@@ -202,6 +202,43 @@ historical username migration, and assemble and review complete metadata.
 Do not run the CLI against an environment until its endpoint and database
 have been independently verified as disposable.
 
+#### Authentication and profile verification
+
+The Clerk registration, email-code verification, sign-in and sign-out flows
+are tested with the Clerk SDK mocked; these tests do not send email or require
+Clerk credentials. The account/profile store tests verify the three-account
+provisioning mutation contract, profile reads and edits. The metadata tests
+check the checked-in access rules, but neither proves how a deployed Hasura
+instance enforces them.
+
+The opt-in integration test
+`backend/hasura/accountProfile.integration.test.ts` creates account/profile
+rows for three disposable Clerk test identities (band, promoter and venue),
+edits their profiles, checks anonymous public-profile reads and attempts a
+no-op cross-owner profile update. It needs a fresh disposable database: the
+test creates rows and does not delete them. Create three test identities and
+obtain their test-user JWTs through a secure mechanism; provide the matching
+Clerk user IDs and tokens as environment variables:
+
+- `HARMONISE_ISOLATED_BAND_USER_ID` and `HARMONISE_ISOLATED_BAND_USER_JWT`
+- `HARMONISE_ISOLATED_PROMOTER_USER_ID` and
+  `HARMONISE_ISOLATED_PROMOTER_USER_JWT`
+- `HARMONISE_ISOLATED_VENUE_USER_ID` and
+  `HARMONISE_ISOLATED_VENUE_USER_JWT`
+- `HARMONISE_ISOLATED_PROFILE_CONFIRMATION=YES_DISPOSABLE_PROFILES_ONLY`
+- `HARMONISE_ISOLATED_CONFIRMATION=YES_ISOLATED_ONLY` and
+  `HARMONISE_ISOLATED_ENDPOINT` set to the verified loopback Hasura URL
+
+Then run:
+
+```sh
+npx vitest run --config vitest.config.ts backend/hasura/accountProfile.integration.test.ts
+```
+
+The test refuses non-loopback endpoints, but a loopback tunnel can still target
+production; independently verify its destination. This integration test has
+not run against a live isolated Hasura instance in this workspace.
+
 The opt-in read-only test in `backend/hasura/isolatedPermissions.integration.test.ts`
 checks only that anonymous users cannot query reservation IDs and that a
 test user can query the reservation field. It does not test row isolation,

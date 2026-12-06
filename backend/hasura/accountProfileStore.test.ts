@@ -153,59 +153,114 @@ function profileRow(profile: Profile): Record<string, unknown> {
 
 function successfulMutation(
   query: string,
-  variables?: Record<string, unknown>,
+  _variables?: Record<string, unknown>,
   accountId = bandAccount.id,
 ): unknown {
-  const operation = query.match(/insert_[a-z_]+_one/)?.[0];
-  const object = variables?.object;
-
-  if (
-    !operation ||
-    typeof object !== "object" ||
-    object === null
-  ) {
-    return {};
+  const result: Record<string, unknown> = {};
+  for (const match of query.matchAll(/(insert_[a-z_]+_one)\s*\(/g)) {
+    const operation = match[1];
+    result[operation] = operation === "insert_user_accounts_one" ||
+      operation === "insert_profiles_one"
+      ? { id: accountId }
+      : { profile_id: accountId };
   }
 
-  const record = object as Record<string, unknown>;
-  const id = record.id ?? record.profile_id ?? accountId;
-  return {
-    [operation]: operation === "insert_user_accounts_one" ||
-      operation === "insert_profiles_one"
-      ? { id }
-      : { profile_id: id },
-  };
+  return result;
 }
 
 describe("createAccountProfileStore", () => {
-  it("provisions a Clerk account and its role-specific profile", async () => {
+  it.each([
+    ["band", bandAccount, "band_profiles", {
+      website: "",
+      social_links: [],
+      media_links: [],
+      technical_details: "",
+    }],
+    ["promoter", {
+      ...bandAccount,
+      id: "clerk-promoter-atomic",
+      accountType: "promoter" as const,
+    }, "promoter_profiles", {
+      event_history: [],
+      typical_event_sizes: "",
+    }],
+    ["venue", {
+      ...bandAccount,
+      id: "clerk-venue-atomic",
+      accountType: "venue" as const,
+    }, "venue_profiles", {
+      capacity: 0,
+      address: "",
+      facilities: [],
+    }],
+  ] as const)(
+    "creates the %s account, public profile and role profile atomically",
+    async (_type, account, table, roleDetails) => {
+      const { client, request } = createClient((query) => {
+        const result: Record<string, unknown> = {};
+        for (const match of query.matchAll(/(insert_[a-z_]+_one)\(/g)) {
+          const operation = match[1];
+          result[operation] = operation === "insert_user_accounts_one" ||
+            operation === "insert_profiles_one"
+            ? { id: account.id }
+            : { profile_id: account.id };
+        }
+        return result;
+      });
+
+      await expect(
+        createAccountProfileStore(client).provisionAccount(account),
+      ).resolves.toEqual(account);
+
+      expect(request).toHaveBeenCalledOnce();
+      expect(request.mock.calls[0][0]).toContain("insert_user_accounts_one");
+      expect(request.mock.calls[0][0]).toContain("insert_profiles_one");
+      expect(request.mock.calls[0][0]).toContain(`insert_${table}_one`);
+      expect(request.mock.calls[0][1]).toMatchObject({
+        account: {
+          email: account.email,
+          name: account.username,
+          account_type: account.accountType,
+        },
+        profile: {
+          account_type: account.accountType,
+          name: account.username,
+          contact_email: account.email,
+        },
+        details: roleDetails,
+      });
+    },
+  );
+
+  it("provisions a Clerk account and its role-specific profile in one request", async () => {
     const { client, request } = createClient(successfulMutation);
     const store = createAccountProfileStore(client);
 
     await expect(store.provisionAccount(bandAccount))
       .resolves.toEqual(bandAccount);
 
-    expect(request).toHaveBeenCalledTimes(3);
-    expect(request.mock.calls[0][0])
-      .not.toContain("on_conflict");
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0]).toContain("insert_user_accounts_one");
+    expect(request.mock.calls[0][0]).toContain("insert_profiles_one");
+    expect(request.mock.calls[0][0]).toContain("insert_band_profiles_one");
     expect(request.mock.calls[0][1]).toEqual({
-      object: {
+      account: {
         email: bandAccount.email,
         name: bandAccount.username,
         account_type: "band",
       },
-    });
-    expect(request.mock.calls[1][1]).toMatchObject({
-      object: {
+      profile: {
         account_type: "band",
         name: bandAccount.username,
         contact_email: bandAccount.email,
       },
+      details: {
+        website: "",
+        social_links: [],
+        media_links: [],
+        technical_details: "",
+      },
     });
-    expect(request.mock.calls[1][1])
-      .not.toHaveProperty("object.id");
-    expect(request.mock.calls[2][0])
-      .toContain("insert_band_profiles_one");
   });
 
   it.each([
@@ -232,8 +287,8 @@ describe("createAccountProfileStore", () => {
       createAccountProfileStore(client).provisionAccount(account),
     ).resolves.toEqual(account);
 
-    expect(request).toHaveBeenCalledTimes(3);
-    expect(request.mock.calls[2][0])
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0])
       .toContain(`insert_${accountType}_profiles_one`);
   });
 
@@ -304,6 +359,21 @@ describe("createAccountProfileStore", () => {
       .toContain("name");
     expect(request.mock.calls[0][0])
       .not.toContain("username");
+  });
+
+  it("rejects account data returned for a different Clerk user id", async () => {
+    const { client } = createClient(() => ({
+      user_accounts_by_pk: {
+        id: "another-clerk-user",
+        name: "Another account",
+        email: "another@example.com",
+        account_type: "venue",
+      },
+    }));
+
+    await expect(
+      createAccountProfileStore(client).getAccountById(bandAccount.id),
+    ).rejects.toThrow("Hasura returned an account for a different user.");
   });
 
   it("returns undefined for a missing profile id", async () => {
@@ -584,6 +654,39 @@ describe("createAccountProfileStore", () => {
         .provisionAccount(bandAccount),
     ).rejects.toThrow("Hasura did not save account.");
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["profile", {
+      insert_user_accounts_one: { id: bandAccount.id },
+      insert_profiles_one: null,
+      insert_band_profiles_one: { profile_id: bandAccount.id },
+    }, "Hasura did not save profile."],
+    ["role profile", {
+      insert_user_accounts_one: { id: bandAccount.id },
+      insert_profiles_one: { id: bandAccount.id },
+      insert_band_profiles_one: null,
+    }, "Hasura did not save role profile."],
+    ["mismatched account", {
+      insert_user_accounts_one: { id: "another-user" },
+      insert_profiles_one: { id: bandAccount.id },
+      insert_band_profiles_one: { profile_id: bandAccount.id },
+    }, "Hasura did not save account."],
+    ["mismatched profile", {
+      insert_user_accounts_one: { id: bandAccount.id },
+      insert_profiles_one: { id: "another-user" },
+      insert_band_profiles_one: { profile_id: bandAccount.id },
+    }, "Hasura did not save profile."],
+    ["mismatched role profile", {
+      insert_user_accounts_one: { id: bandAccount.id },
+      insert_profiles_one: { id: bandAccount.id },
+      insert_band_profiles_one: { profile_id: "another-user" },
+    }, "Hasura did not save role profile."],
+  ])("rejects incomplete or mismatched %s provisioning", async (_label, payload, message) => {
+    const { client } = createClient(() => payload);
+    await expect(
+      createAccountProfileStore(client).provisionAccount(bandAccount),
+    ).rejects.toThrow(message);
   });
 
   it("reports invalid account rows", async () => {

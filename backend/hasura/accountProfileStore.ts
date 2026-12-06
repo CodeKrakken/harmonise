@@ -366,73 +366,56 @@ function profileDetailsInput(profile: Profile) {
   };
 }
 
-async function requireMutationRow(
-  client: HasuraClient,
-  query: string,
-  variables: Record<string, unknown>,
-  operation: string,
-  idField: string,
-  id: string,
-  resource: string,
-): Promise<void> {
-  const result = await client.request<unknown>(query, variables);
-
-  if (
-    !isRecord(result) ||
-    !isRecord(result[operation]) ||
-    result[operation][idField] !== id
-  ) {
-    throw new Error(`Hasura did not save ${resource}.`);
-  }
-}
-
 function createAccountProfileStore(
   client: HasuraClient,
 ): AccountProfileStore {
   async function provisionAccount(
     account: LocalAccount,
   ): Promise<LocalAccount> {
-    await requireMutationRow(client, `
-      mutation ProvisionAccount($object: user_accounts_insert_input!) {
-        insert_user_accounts_one(
-          object: $object
-        ) { id }
+    const details = profileDetailsInput(createBasicProfile(account));
+    const result = await client.request<unknown>(`
+      mutation ProvisionAccount(
+        $account: user_accounts_insert_input!
+        $profile: profiles_insert_input!
+        $details: ${details.inputType}!
+      ) {
+        insert_user_accounts_one(object: $account) { id }
+        insert_profiles_one(object: $profile) { id }
+        ${details.field("details")}
       }
     `, {
-      object: {
+      account: {
         email: account.email,
         name: account.username,
         account_type: account.accountType,
       },
-    }, "insert_user_accounts_one", "id", account.id, "account");
-
-    await requireMutationRow(client, `
-      mutation ProvisionProfile($object: profiles_insert_input!) {
-        insert_profiles_one(
-          object: $object
-          on_conflict: {
-            constraint: profiles_pkey
-            update_columns: []
-          }
-        ) { id }
-      }
-    `, {
-      object: {
+      profile: {
         account_type: account.accountType,
         name: account.username,
         contact_email: account.email,
       },
-    }, "insert_profiles_one", "id", account.id, "profile");
+      details: details.object,
+    });
 
-    const details = profileDetailsInput(
-      createBasicProfile(account),
-    );
+    if (
+      !isRecord(result) ||
+      !isRecord(result.insert_user_accounts_one) ||
+      result.insert_user_accounts_one.id !== account.id
+    ) {
+      throw new Error("Hasura did not save account.");
+    }
 
-    await requireMutationRow(client, `
-      mutation ProvisionRoleProfile($object: ${details.inputType}!) {
-        ${details.field("object")}
-      }
-    `, { object: details.object }, details.operation, "profile_id", account.id, "role profile");
+    if (
+      !isRecord(result.insert_profiles_one) ||
+      result.insert_profiles_one.id !== account.id
+    ) {
+      throw new Error("Hasura did not save profile.");
+    }
+
+    const roleProfile = result[details.operation];
+    if (!isRecord(roleProfile) || roleProfile.profile_id !== account.id) {
+      throw new Error("Hasura did not save role profile.");
+    }
 
     return account;
   }
@@ -445,9 +428,16 @@ function createAccountProfileStore(
     }>(ACCOUNT_BY_ID, { id });
     const account = result.user_accounts_by_pk;
 
-    return account === null
-      ? undefined
-      : fromGraphQLAccount(account);
+    if (account === null) {
+      return undefined;
+    }
+
+    const parsed = fromGraphQLAccount(account);
+    if (parsed.id !== id) {
+      throw new Error("Hasura returned an account for a different user.");
+    }
+
+    return parsed;
   }
 
   async function getProfiles(

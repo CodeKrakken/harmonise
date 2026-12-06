@@ -1,0 +1,35 @@
+Harmonise — remaining task roadmap
+
+1. Complete authentication and profiles
+- Verify sign-up, email verification, sign-in and sign-out.
+- Verify account provisioning for band, promoter and venue accounts.
+- Verify profile creation, editing and public viewing.
+- Verify permissions and data isolation.
+2. Migrate events and performance slots
+- Move event and slot data from localStorage to Hasura.
+- Verify event creation, editing, discovery and filtering.
+3. Migrate applications and bookings
+- Move applications, invitations and booking confirmations to Hasura.
+- Verify the complete band/promoter workflow.
+4. Migrate venue availability and bookings
+- Move venue availability and booking requests to Hasura.
+- Verify acceptance, rejection and optional venue bookings.
+5. Migrate reviews and reputation
+- Move completed-event records and reviews to Hasura.
+- Verify eligibility, reciprocal reviews, duplicate prevention and reputation calculations.
+6. Migrate ticketing
+- Move ticket types, quantities, prices and sales records to Hasura.
+- Verify availability and capacity limits.
+- No payment processing.
+7. Connect and verify dashboards
+- Band dashboard.
+- Promoter dashboard.
+- Venue dashboard.
+- Ensure all displayed information comes from the backend.
+8. Release verification
+- Test complete workflows using separate accounts.
+- Verify permissions and data isolation.
+- Verify persistence across sessions and devices.
+- Run the full test suite, coverage checks and production build.
+- Resolve release-blocking defects and deploy.
+Working rule: One task at a time. Copilot must not add tasks or expand scope without approval.

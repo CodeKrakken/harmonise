@@ -8,8 +8,201 @@ type IsolationFixtures = {
   unrelatedToken: string | undefined;
 };
 
+type AccountProfileIsolationFixtures = {
+  firstId: string;
+  secondId: string;
+  firstToken: string;
+  secondToken: string;
+  firstProfileDescription: string;
+  secondProfileDescription: string;
+};
+
+type PublicProfileRow = {
+  id: string;
+  account_type: string;
+  name: string;
+  description: string;
+  contact_email: string;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validRows(
+  value: unknown,
+  ids: readonly string[],
+): value is PublicProfileRow[] {
+  if (!Array.isArray(value) || value.length !== ids.length) {
+    return false;
+  }
+
+  const foundIds = new Set<string>();
+  for (const row of value) {
+    if (
+      !isRecord(row) ||
+      typeof row.id !== "string" ||
+      !ids.includes(row.id) ||
+      typeof row.account_type !== "string" ||
+      typeof row.name !== "string" ||
+      typeof row.description !== "string" ||
+      typeof row.contact_email !== "string"
+    ) {
+      return false;
+    }
+    foundIds.add(row.id);
+  }
+
+  return foundIds.size === ids.length;
+}
+
+async function checkIsolatedAccountProfileIsolation(
+  confirmation: string | undefined,
+  endpoint: string | undefined,
+  fixtures: AccountProfileIsolationFixtures,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const url = isolatedEndpoint(confirmation, endpoint);
+  const {
+    firstId,
+    secondId,
+    firstToken,
+    secondToken,
+    firstProfileDescription,
+    secondProfileDescription,
+  } = fixtures;
+  if (!firstId.trim() || !secondId.trim() || firstId === secondId) {
+    throw new Error("Two distinct isolated account IDs are required.");
+  }
+  if (!firstToken.trim() || !secondToken.trim() || firstToken === secondToken) {
+    throw new Error("Two distinct isolated account tokens are required.");
+  }
+  if (!firstProfileDescription.trim() || !secondProfileDescription.trim()) {
+    throw new Error("Isolated profile fixture descriptions are required.");
+  }
+
+  async function request(
+    query: string,
+    variables: Record<string, unknown>,
+    token?: string,
+  ): Promise<unknown> {
+    const response = await fetcher(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? {
+          authorization: `Bearer ${token}`,
+          "x-hasura-role": "user",
+        } : {}),
+      },
+      body: JSON.stringify({ query, variables }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      throw new Error(`Isolated GraphQL request failed (${response.status}).`);
+    }
+    try {
+      return await response.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Error("Isolated GraphQL returned invalid JSON.");
+    }
+  }
+
+  const ids = [firstId, secondId];
+  const anonymousAccounts = await request(
+    `query AnonymousAccountAccess($ids: [String!]!) {
+      user_accounts(where: {id: {_in: $ids}}) { id email }
+    }`,
+    { ids },
+  );
+  if (
+    !isRecord(anonymousAccounts) ||
+    !Array.isArray(anonymousAccounts.errors) ||
+    anonymousAccounts.errors.length === 0 ||
+    !anonymousAccounts.errors.some((entry) =>
+      isRecord(entry) &&
+      typeof entry.message === "string" &&
+      entry.message.includes("user_accounts"),
+    )
+  ) {
+    throw new Error("Anonymous access to private account data was not denied.");
+  }
+
+  const publicProfiles = await request(
+    `query PublicProfileAccess($ids: [String!]!) {
+      profiles(where: {id: {_in: $ids}}) {
+        id account_type name description contact_email
+      }
+    }`,
+    { ids },
+  );
+  if (
+    !isRecord(publicProfiles) ||
+    ("errors" in publicProfiles) ||
+    !isRecord(publicProfiles.data) ||
+    !validRows(publicProfiles.data.profiles, ids) ||
+    publicProfiles.data.profiles.some((profile) =>
+      profile.id === firstId
+        ? profile.description !== firstProfileDescription
+        : profile.description !== secondProfileDescription,
+    )
+  ) {
+    throw new Error("Anonymous public profile access did not match the expected contract.");
+  }
+
+  for (const [id, token, otherId] of [
+    [firstId, firstToken, secondId],
+    [secondId, secondToken, firstId],
+  ] as const) {
+    const privateData = await request(
+      `query PrivateAccountIsolation($ids: [String!]!) {
+        user_accounts(where: {id: {_in: $ids}}) { id email }
+        profiles(where: {id: {_in: $ids}}) {
+          id account_type name description contact_email
+        }
+      }`,
+      { ids },
+      token,
+    );
+    if (
+      !isRecord(privateData) ||
+      ("errors" in privateData) ||
+      !isRecord(privateData.data) ||
+      !Array.isArray(privateData.data.user_accounts) ||
+      privateData.data.user_accounts.length !== 1 ||
+      !isRecord(privateData.data.user_accounts[0]) ||
+      privateData.data.user_accounts[0].id !== id ||
+      typeof privateData.data.user_accounts[0].email !== "string" ||
+      !validRows(privateData.data.profiles, ids)
+    ) {
+      throw new Error("Authenticated account data isolation did not match the expected contract.");
+    }
+
+    const description = otherId === firstId
+      ? firstProfileDescription
+      : secondProfileDescription;
+    const attemptedUpdate = await request(
+      `mutation CrossOwnerProfileUpdate($id: String!, $description: String!) {
+        update_profiles(
+          where: {id: {_eq: $id}}
+          _set: {description: $description}
+        ) { affected_rows }
+      }`,
+      { id: otherId, description },
+      token,
+    );
+    if (
+      !isRecord(attemptedUpdate) ||
+      ("errors" in attemptedUpdate) ||
+      !isRecord(attemptedUpdate.data) ||
+      !isRecord(attemptedUpdate.data.update_profiles) ||
+      attemptedUpdate.data.update_profiles.affected_rows !== 0
+    ) {
+      throw new Error("A cross-owner profile update was not blocked.");
+    }
+  }
 }
 
 async function checkIsolatedPermissions(
@@ -106,4 +299,8 @@ async function checkIsolatedReservationIsolation(
   }
 }
 
-export { checkIsolatedPermissions, checkIsolatedReservationIsolation };
+export {
+  checkIsolatedAccountProfileIsolation,
+  checkIsolatedPermissions,
+  checkIsolatedReservationIsolation,
+};

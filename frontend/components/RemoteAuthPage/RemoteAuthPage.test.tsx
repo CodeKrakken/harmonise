@@ -52,41 +52,18 @@ function createClient(): {
 } {
   const request = vi.fn(async (
     query: string,
-    variables?: Record<string, unknown>,
+    _variables?: Record<string, unknown>,
   ): Promise<unknown> => {
-    const operation = query.match(/insert_[a-z_]+_one/)?.[0];
-    const object = variables?.object;
-
-    if (
-      operation === "insert_user_accounts_one" &&
-      query.includes("on_conflict")
-    ) {
-      throw new Error(
-        "Account upserts require update permission.",
-      );
-    }
-
-    if (
-      !operation ||
-      typeof object !== "object" ||
-      object === null
-    ) {
-      return {};
-    }
-
-    const id =
-      "id" in object
-        ? object.id
-        : "profile_id" in object
-          ? object.profile_id
-          : "clerk-user-id";
-
-    return {
-      [operation]: operation === "insert_user_accounts_one" ||
+    const result: Record<string, unknown> = {};
+    for (const match of query.matchAll(/(insert_[a-z_]+_one)\s*\(/g)) {
+      const operation = match[1];
+      result[operation] = operation === "insert_user_accounts_one" ||
         operation === "insert_profiles_one"
-        ? { id }
-        : { profile_id: id },
-    };
+        ? { id: "clerk-user-id" }
+        : { profile_id: "clerk-user-id" };
+    }
+
+    return result;
   });
   const client: HasuraClient = {
     request: async <Data,>(
@@ -146,7 +123,7 @@ describe("RemoteAuthPage", () => {
       status: "missing_requirements",
       unverifiedFields: ["email_address"],
     });
-    const { client } = createClient();
+    const { client, request } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
@@ -170,21 +147,83 @@ describe("RemoteAuthPage", () => {
       .toHaveBeenCalledWith({ strategy: "email_code" });
     expect(await screen.findByRole("status"))
       .toHaveTextContent("Check your email for a verification code.");
+    expect(request).not.toHaveBeenCalled();
     expect(
       screen.getByRole("form", { name: "Email verification form" }),
     ).toBeInTheDocument();
   });
 
-  it("verifies email and provisions the Clerk account and profile", async () => {
+  it.each(["band", "promoter", "venue"] as const)(
+    "verifies email and provisions the %s account and profile",
+    async (accountType) => {
+      clerk.signUpCreate.mockResolvedValue({
+        status: "missing_requirements",
+        unverifiedFields: ["email_address"],
+      });
+      clerk.attemptEmailVerification.mockResolvedValue({
+        status: "complete",
+      });
+      clerk.signUpData.unsafeMetadata = {
+        accountType,
+        username: "Night Owls",
+      };
+      const onAuthenticated = vi.fn();
+      const { client, request } = createClient();
+      render(
+        <RemoteAuthPage
+          mode="register"
+          client={client}
+          onAuthenticated={onAuthenticated}
+        />,
+      );
+
+      await fillRegistrationForm(accountType);
+      await screen.findByRole("form", {
+        name: "Email verification form",
+      });
+      await userEvent.setup().type(
+        screen.getByLabelText("Verification code"),
+        "123456",
+      );
+      await userEvent.setup().click(
+        screen.getByRole("button", { name: "Verify email" }),
+      );
+
+      expect(clerk.attemptEmailVerification)
+        .toHaveBeenCalledWith({ code: "123456" });
+      expect(clerk.activateSignUp)
+        .toHaveBeenCalledWith({ session: "session-id" });
+      expect(request).toHaveBeenCalledOnce();
+      expect(request.mock.calls[0][0])
+        .toContain(`insert_${accountType}_profiles_one`);
+      expect(request.mock.calls[0][1]).toMatchObject({
+        account: { account_type: accountType },
+        profile: { account_type: accountType },
+      });
+      expect(onAuthenticated).toHaveBeenCalledWith({
+        id: "clerk-user-id",
+        email: "artist@example.com",
+        username: "Night Owls",
+        accountType,
+      });
+      expect(await screen.findByRole("status"))
+        .toHaveTextContent("Account created and email verified.");
+    },
+  );
+
+  it("allows a corrected verification code to complete registration", async () => {
     clerk.signUpCreate.mockResolvedValue({
       status: "missing_requirements",
       unverifiedFields: ["email_address"],
     });
-    clerk.attemptEmailVerification.mockResolvedValue({
-      status: "complete",
-    });
+    clerk.attemptEmailVerification
+      .mockRejectedValueOnce({
+        errors: [{ longMessage: "That verification code is incorrect." }],
+      })
+      .mockResolvedValueOnce({ status: "complete" });
     const onAuthenticated = vi.fn();
     const { client, request } = createClient();
+    const user = userEvent.setup();
     render(
       <RemoteAuthPage
         mode="register"
@@ -194,30 +233,21 @@ describe("RemoteAuthPage", () => {
     );
 
     await fillRegistrationForm();
-    await screen.findByRole("form", {
-      name: "Email verification form",
-    });
-    await userEvent.setup().type(
-      screen.getByLabelText("Verification code"),
-      "123456",
-    );
-    await userEvent.setup().click(
-      screen.getByRole("button", { name: "Verify email" }),
-    );
+    await screen.findByRole("form", { name: "Email verification form" });
+    await user.type(screen.getByLabelText("Verification code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
+    expect(await screen.findByRole("status"))
+      .toHaveTextContent("That verification code is incorrect.");
+    expect(request).not.toHaveBeenCalled();
 
-    expect(clerk.attemptEmailVerification)
-      .toHaveBeenCalledWith({ code: "123456" });
-    expect(clerk.activateSignUp)
-      .toHaveBeenCalledWith({ session: "session-id" });
-    expect(request).toHaveBeenCalledTimes(3);
-    expect(onAuthenticated).toHaveBeenCalledWith({
-      id: "clerk-user-id",
-      email: "artist@example.com",
-      username: "Night Owls",
-      accountType: "band",
-    });
+    await user.clear(screen.getByLabelText("Verification code"));
+    await user.type(screen.getByLabelText("Verification code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
+
     expect(await screen.findByRole("status"))
       .toHaveTextContent("Account created and email verified.");
+    expect(request).toHaveBeenCalledOnce();
+    expect(onAuthenticated).toHaveBeenCalledOnce();
   });
 
   it("provisions accounts when Clerk completes sign-up without verification", async () => {
@@ -237,7 +267,7 @@ describe("RemoteAuthPage", () => {
 
     await fillRegistrationForm();
 
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledOnce();
     expect(onAuthenticated).toHaveBeenCalledOnce();
     expect(await screen.findByRole("status"))
       .toHaveTextContent("Account created for Night Owls.");

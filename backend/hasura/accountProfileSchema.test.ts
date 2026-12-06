@@ -1,0 +1,83 @@
+// @vitest-environment node
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const database = new PGlite();
+
+describe("account and role-profile schema", () => {
+  beforeAll(async () => {
+    await database.exec(await readFile(
+      "hasura/migrations/default/001_accounts_and_profiles/up.sql",
+      "utf8",
+    ));
+    await database.exec(`
+      INSERT INTO public.user_accounts (id, email, name, account_type)
+      VALUES
+        ('schema-band', 'band@example.test', 'Schema band', 'band'),
+        ('schema-promoter', 'promoter@example.test', 'Schema promoter', 'promoter'),
+        ('schema-venue', 'venue@example.test', 'Schema venue', 'venue');
+      INSERT INTO public.profiles (id, account_type, name, contact_email)
+        SELECT id, account_type, name, email FROM public.user_accounts;
+      INSERT INTO public.band_profiles (profile_id, website)
+        VALUES ('schema-band', 'https://band.example.test');
+      INSERT INTO public.promoter_profiles (profile_id, typical_event_sizes)
+        VALUES ('schema-promoter', '50-100');
+      INSERT INTO public.venue_profiles (profile_id, capacity, address)
+        VALUES ('schema-venue', 120, '1 Test Road');
+    `);
+  });
+
+  afterAll(async () => {
+    await database.close();
+  });
+
+  it("stores each role's account, public profile and matching role details", async () => {
+    const accounts = await database.query(`
+      SELECT account.id, account.account_type, profile.name,
+        band.website, promoter.typical_event_sizes, venue.capacity
+      FROM public.user_accounts AS account
+      JOIN public.profiles AS profile ON profile.id = account.id
+      LEFT JOIN public.band_profiles AS band ON band.profile_id = account.id
+      LEFT JOIN public.promoter_profiles AS promoter ON promoter.profile_id = account.id
+      LEFT JOIN public.venue_profiles AS venue ON venue.profile_id = account.id
+      ORDER BY account.id
+    `);
+
+    expect(accounts.rows).toEqual([
+      {
+        id: "schema-band",
+        account_type: "band",
+        name: "Schema band",
+        website: "https://band.example.test",
+        typical_event_sizes: null,
+        capacity: null,
+      },
+      {
+        id: "schema-promoter",
+        account_type: "promoter",
+        name: "Schema promoter",
+        website: null,
+        typical_event_sizes: "50-100",
+        capacity: null,
+      },
+      {
+        id: "schema-venue",
+        account_type: "venue",
+        name: "Schema venue",
+        website: null,
+        typical_event_sizes: null,
+        capacity: 120,
+      },
+    ]);
+  });
+
+  it("rejects role-profile rows that do not match the account's role", async () => {
+    await expect(database.query(
+      "INSERT INTO public.venue_profiles (profile_id) VALUES ('schema-band')",
+    )).rejects.toThrow();
+    await expect(database.query(
+      "INSERT INTO public.profiles (id, account_type, name, contact_email) VALUES ('schema-band', 'venue', 'Wrong role', 'wrong@example.test')",
+    )).rejects.toThrow();
+  });
+});

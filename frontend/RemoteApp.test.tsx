@@ -204,27 +204,32 @@ function setupBackend(options: {
       } });
     }
 
-    const operation = body.query.match(/insert_[a-z_]+_one/)?.[0];
-    if (!operation || options.mutationFailure) {
-      return jsonResponse({
-        data: { [operation ?? "unknown"]: null },
-      });
+    const operations = [...body.query.matchAll(/(insert_[a-z_]+_one)\s*\(/g)]
+      .map((match) => match[1]);
+    if (operations.length === 0 || options.mutationFailure) {
+      return jsonResponse({ data: Object.fromEntries(
+        (operations.length > 0 ? operations : ["unknown"])
+          .map((operation) => [operation, null]),
+      ) });
     }
 
     const input = body.variables?.object;
-    if (typeof input !== "object" || input === null) {
-      return jsonResponse({ data: { [operation]: null } });
+    if (operations.length === 1 && (typeof input !== "object" || input === null)) {
+      return jsonResponse({ data: { [operations[0]]: null } });
     }
-    const record = input as Record<string, unknown>;
+    const record = typeof input === "object" && input !== null
+      ? input as Record<string, unknown>
+      : {};
     const id = record.id ?? record.profile_id ?? clerk.auth.userId;
-    return jsonResponse({
-      data: {
-        [operation]:
-          operation === "insert_user_accounts_one" ||
+    const data = Object.fromEntries(operations.map((operation) => [
+      operation,
+      operation === "insert_user_accounts_one" ||
           operation === "insert_profiles_one"
-            ? { id }
-            : { profile_id: id },
-      },
+        ? { id }
+        : { profile_id: id },
+    ]));
+    return jsonResponse({
+      data,
     });
   });
   vi.stubGlobal("fetch", fetcher);
@@ -1024,7 +1029,7 @@ describe("RemoteApp", () => {
     })).toBeVisible();
   });
 
-  it("provisions a missing profile from the authenticated Clerk signup metadata", async () => {
+  it("provisions a missing account and all role profiles from Clerk signup metadata", async () => {
     const { requests } = setupBackend({
       account: null,
     });
@@ -1045,18 +1050,21 @@ describe("RemoteApp", () => {
       .toBeVisible();
     expect(requests.filter((request) =>
       request.query.includes("insert_"),
-    )).toHaveLength(3);
+    )).toHaveLength(1);
     const accountProvision = requests.find((request) =>
       request.query.includes("ProvisionAccount"),
     );
 
     expect(accountProvision?.variables).toMatchObject({
-      object: {
+      account: {
         email: "venue@example.com",
         name: "New Venue",
         account_type: "venue",
       },
+      profile: { account_type: "venue" },
     });
+    expect(accountProvision?.query)
+      .toContain("insert_venue_profiles_one");
   });
 
   it.each([
@@ -1214,6 +1222,29 @@ describe("RemoteApp", () => {
 
     expect(await screen.findByRole("alert"))
       .toHaveTextContent("Hasura returned an invalid account.");
+  });
+
+  it("does not accept account data belonging to a different Clerk identity", async () => {
+    setupBackend({
+      account: {
+        id: "another-user",
+        name: "Private account name",
+        email: "private@example.com",
+        account_type: "band",
+      },
+    });
+    setSignedIn("clerk-user", {
+      firstName: "Signed-in user",
+      primaryEmailAddress: { emailAddress: "signed-in@example.com" },
+      unsafeMetadata: {},
+    });
+
+    renderRemote();
+
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Hasura returned an account for a different user.");
+    expect(screen.queryByText("Private account name"))
+      .not.toBeInTheDocument();
   });
 
   it("reports failed account provisioning mutations", async () => {
