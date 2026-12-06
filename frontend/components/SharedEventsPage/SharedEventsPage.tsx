@@ -18,7 +18,7 @@ import type {
 import { EventForm } from "../EventForm/EventForm";
 import { SharedVenueBookings } from "../SharedVenueBookings/SharedVenueBookings";
 import { SharedReviews } from "../SharedReviews/SharedReviews";
-import { SharedTickets } from "../SharedTickets/SharedTickets";
+import { reservationRecoveryKey, SharedTickets } from "../SharedTickets/SharedTickets";
 
 type SharedEventsPageProps = {
   client: HasuraClient;
@@ -69,6 +69,9 @@ function SharedEventsPage({
   const [managingVenue, setManagingVenue] = useState(false);
   const [managingReviews, setManagingReviews] = useState(false);
   const [viewingTickets, setViewingTickets] = useState(false);
+  const [recoveryEvents, setRecoveryEvents] = useState<string[]>([]);
+  const [recoveryScanError, setRecoveryScanError] = useState("");
+  const [recoveryScanAttempt, setRecoveryScanAttempt] = useState(0);
   const bandId = writesEnabled && currentAccount?.accountType === "band"
     ? currentAccount.id
     : undefined;
@@ -76,6 +79,19 @@ function SharedEventsPage({
     ? currentAccount.id
     : undefined;
   const applicationsAccountId = bandId ?? (reviewing ? promoterId : undefined);
+
+  useEffect(() => {
+    setRecoveryEvents([]);
+    setRecoveryScanError("");
+    if (!viewingTickets || state.status !== "loaded" || currentAccount) return;
+    try {
+      setRecoveryEvents(state.events.filter((event) =>
+        event.status !== "draft" && sessionStorage.getItem(reservationRecoveryKey(event.id)) !== null,
+      ).map((event) => event.id));
+    } catch (cause: unknown) {
+      setRecoveryScanError(`Could not check reservation recovery references: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
+    }
+  }, [viewingTickets, state, currentAccount, recoveryScanAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -279,9 +295,15 @@ function SharedEventsPage({
           {viewingTickets && state.status === "loaded" && (
             <section aria-label="Shared ticketing">
               <h2>Shared ticketing</h2>
+             {recoveryScanError && <>
+               <p role="alert">{recoveryScanError}</p>
+               <button type="button" onClick={() => setRecoveryScanAttempt((previous) => previous + 1)}>
+                 Retry recovery check
+               </button>
+             </>}
               {state.events.filter((event) =>
                 (event.status === "open" && Date.parse(event.startsAt) > Date.now()) ||
-                (currentAccount && event.status !== "draft")).map((event) => (
+               (event.status !== "draft" && (currentAccount || recoveryEvents.includes(event.id)))).map((event) => (
                   <SharedTickets key={event.id} client={client} event={event} account={currentAccount} />
                 ))}
             </section>

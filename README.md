@@ -65,6 +65,102 @@ authentication or access control.
 - Native iOS and Android apps are not configured. Real payment processing
   remains deliberately out of scope.
 
+### Ticketing privacy preparation
+
+This is a preliminary engineering assessment, not a completed privacy
+review or legal advice. Do not collect real attendee details until the
+outstanding controls and review have been completed.
+
+- Reservations collect an attendee name and email alongside event, ticket,
+  quantity, price, creation time and a reservation reference. No payment
+  information is collected. Browser-local demo reservations remain on the
+  device; shared draft reservations would be stored in PostgreSQL. Shared
+  reservation recovery stores only the reference in session storage, keyed
+  by event and account; it does not store the attendee name or email there.
+  Recovery references are not scoped to the backend endpoint: switching
+  backends on the same origin can associate a reference with the wrong
+  backend. Do not switch backends while references may be pending; contact
+  the organiser before retrying if the backend has changed.
+- The draft permits the event promoter and explicitly granted participants
+  to access attendee details. The intended restrictions, revocation and
+  protection against unrelated users still require isolated verification.
+- The draft removes names and emails 28 days after event start but retains
+  reservation records and totals. No trusted scheduler is configured, and
+  browser cleanup is best-effort. Backup copies, logs and other exports
+  need their own retention and deletion procedures.
+- Before launch, identify the responsible data controller and processors,
+  lawful basis, notices and process for access, correction and deletion
+  requests. Review the retained records, operational logs, incident response
+  and provider agreements with an appropriate privacy adviser.
+- Add trusted rate limiting and other abuse controls: the per-email limit
+  does not verify addresses or stop automated reservations. Verify the
+  controls and monitoring in isolation before enabling public ticketing.
+
+#### Proposed trusted ticketing operations
+
+The gateway and deployment safeguards below are not implemented or deployed:
+
+- Route public reservations through a trusted gateway with a shared,
+  atomic rate-limit store. It must derive client identity only from a
+  trusted network boundary, not arbitrary forwarded headers. The agreed
+  policy is 30 requests per client IP in any rolling ten-minute period,
+  across all events and including retries; fail closed if the shared store
+  is unavailable. Define an escalation policy, report limit/store failures
+  explicitly, and monitor abuse without logging attendee details or tokens.
+- Prevent bypass of that gateway: remove direct public reservation
+  mutation access and restrict the gateway's database/Hasura credentials.
+  Preserve the caller's reservation reference for idempotent retries and
+  ensure retries cannot be mistaken for new reservations. Review the
+  gateway's authentication, failure modes and trust boundaries.
+- A one-shot retention worker and an accompanying privilege draft are
+  prepared below, but neither a scheduler nor monitoring is deployed.
+- The gateway, shared rate-limit store, scheduler, access restrictions,
+  metrics and alerts must be deployed and tested against disposable
+  infrastructure. Neither the per-email cap nor the browser supplies
+  trusted abuse prevention.
+
+#### Draft ticket retention worker
+
+The provider-neutral job runs the existing anonymisation function once and
+exits. It is not scheduled automatically and has not been tested against
+Neon or Hasura. Do not apply the draft to production. In a disposable
+environment, after ticketing draft 005, review and apply
+`hasura/drafts/007_ticket_retention_worker/up.sql`. It changes the
+function to `SECURITY DEFINER` with a fixed search path. The function owner
+must be a narrowly privileged non-login role with only the table and
+schema access needed for anonymisation. The PGlite role test demonstrates
+one column-level grant set; verify it against the deployed schema and
+triggers. Audit existing function grants and role memberships before
+applying the change. Never give the worker credentials membership in the
+owner role or direct table access.
+
+Create a separate login role for the worker using the provider's secure
+credential mechanism, then explicitly grant it schema usage and only
+`EXECUTE` on `public.anonymise_expired_ticket_reservations()`. Check that
+PUBLIC, Hasura roles and other untrusted roles cannot execute the
+function, and verify that the worker cannot read or modify the tables
+directly. The rollback restores invoker security; revoke the worker grant
+separately. Test ownership, triggers, role permissions, TLS and concurrent
+operation against the disposable deployment before any launch.
+
+On Node 24, configure `HARMONISE_RETENTION_CONFIRMATION=YES_DRAFT_ONLY`
+and `HARMONISE_RETENTION_DATABASE_URL` through a secret manager or
+protected environment, then invoke `npm run ticket-retention`. Do not put
+the URL in source, shell history, or logs. The PostgreSQL URL must include
+a database name and use TLS with a verified certificate; the only supported
+URL query parameter is optional `sslmode=verify-full`. The job exits
+nonzero on configuration, connection, query or result failure, and logs
+only a generic failure or an anonymised-row count, never attendee data or
+credentials. Database/provider diagnostics must also be access-controlled
+and configured not to retain sensitive data.
+
+Choose and deploy a trusted scheduler with retries; monitor successful
+completion, failures, missed or late runs, and overdue records, and alert
+an operator. A scheduler cannot guarantee the 28-day deadline during an
+outage: define an incident and catch-up process. A successful zero-count
+run alone does not establish that no overdue data exists. Establish
+separate retention and deletion procedures for backups, logs and exports.
+
 Remote profile editing is separately opt-in with
 `VITE_SHARED_PROFILE_EDIT_PREVIEW=true`. It is experimental and must
 not be enabled against production: the combined profile mutation,
@@ -111,6 +207,26 @@ token through a secure environment mechanism, then run:
 npx vitest run --config vitest.config.ts backend/hasura/isolatedPermissions.integration.test.ts
 ```
 
+An additional read-only row-isolation probe is prepared but also skipped by
+default. In a verified disposable environment, create two reservations with
+synthetic attendee details for events owned by two different test users,
+and a third unrelated test user. Set
+`HARMONISE_ISOLATED_ROW_CONFIRMATION=YES_DISPOSABLE_FIXTURES_ONLY`, the
+common confirmation and endpoint above, and provide these securely:
+
+- `HARMONISE_ISOLATED_FIRST_RESERVATION_ID` and
+  `HARMONISE_ISOLATED_SECOND_RESERVATION_ID`
+- `HARMONISE_ISOLATED_FIRST_OWNER_JWT`,
+  `HARMONISE_ISOLATED_SECOND_OWNER_JWT`, and
+  `HARMONISE_ISOLATED_UNRELATED_USER_JWT`
+
+Run the same command above. Each owner must see their own fixture and its
+attendee fields but not the other fixture; the unrelated user must see
+neither. The probe does not create, modify or delete fixtures, and a passing
+result covers only these specific row reads—not delegation, mutations,
+concurrency or other permissions. These checks have only been tested with
+mock responses; they have not run against live Hasura.
+
 The probe refuses non-loopback endpoints and redirects, but a loopback
 tunnel could still point to production: independently verify its target.
 Without explicit confirmation the live test is skipped. Do not copy
@@ -124,6 +240,10 @@ reviews, ticket reservations and dashboard activity remain in
 browser localStorage for the next migration stages. The
 Playwright suite opts into its isolated local demo-auth mode;
 it does not require production Clerk credentials.
+
+The GitHub Actions CI workflow builds the app and runs the coverage and
+Playwright suites. It does not configure or verify a live Hasura backend;
+the isolated permissions test remains skipped unless explicitly enabled.
 
 An experimental, read-only shared-gig preview can be enabled in
 remote mode by setting `VITE_SHARED_BOOKINGS_PREVIEW=true` in
@@ -206,8 +326,13 @@ shared booking flags enabled, `VITE_SHARED_TICKETS_PREVIEW=true`
 enables mock-tested ticket types, guest reservations and promoter
 reservation totals. No payment is collected. If a reservation's
 outcome is uncertain, retain its reference and retry the same request
-or contact the organiser; leaving the page loses the in-memory retry
-details. Reservations are limited to four tickets per email per event,
+or contact the organiser. The reference is saved before submission in the
+current tab's session storage; after reopening the ticket view in that tab,
+re-enter the same ticket type, quantity, name and email to retry. Closing
+the tab or clearing browser storage can lose the reference, so keep a copy.
+The app cannot send a reservation if it cannot save the recovery reference.
+Clearing it does not cancel a reservation and a new request may duplicate it.
+Reservations are limited to four tickets per email per event,
 but unverified email addresses and browser-local limits cannot prevent
 abuse. The draft includes a non-public maintenance function to remove
 attendee names and emails 28 days after the event start while preserving

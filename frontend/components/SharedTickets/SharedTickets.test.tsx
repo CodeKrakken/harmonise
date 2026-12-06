@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import type { LiveEvent, LocalAccount } from "../../../shared.types";
 import { SharedTickets } from "./SharedTickets";
@@ -39,6 +39,10 @@ async function fillReservation(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("SharedTickets", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
   it("lets a promoter grant and revoke ticketing access to an accepted venue", async () => {
     const user = userEvent.setup();
     let active = false;
@@ -340,6 +344,248 @@ describe("SharedTickets", () => {
     await user.click(screen.getByRole("button", { name: "Retry reservation" }));
     expect(await screen.findByText(/reservation recorded/i)).toBeInTheDocument();
     expect(requests[1]).toEqual(requests[0]);
+  });
+
+  it("recovers an uncertain reservation after reopening without storing attendee details", async () => {
+    const user = userEvent.setup();
+    const requests: Record<string, unknown>[] = [];
+    let closed = false;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null) throw new Error("Missing args");
+        requests.push({ ...args });
+        if (requests.length === 1) throw new Error("Response lost.");
+        return { reserve_tickets: [{ id: requests[0].requested_reservation_id }] };
+      }
+      if (closed && query.includes("TicketInventory")) return {
+        ticket_types: [type], ticket_availability: [{ ...availability, reserved_quantity: 50, remaining: 0 }],
+      };
+      return data(query);
+    });
+    const page = mount(client);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may have succeeded");
+    const stored = Object.values(sessionStorage);
+    expect(stored).toEqual([requests[0].requested_reservation_id]);
+    expect(JSON.stringify(stored)).not.toMatch(/Alice|alice@example\.test/);
+    page.unmount();
+    closed = true;
+    render(<SharedTickets event={{ ...event, status: "completed" }} client={client} />);
+    const recovery = await screen.findByRole("form", { name: "Recover reservation" });
+    expect(within(recovery).getByText(String(requests[0].requested_reservation_id))).toBeInTheDocument();
+    await user.selectOptions(within(recovery).getByLabelText("Ticket type"), "type");
+    await user.type(within(recovery).getByLabelText("Name"), "Alice");
+    await user.type(within(recovery).getByLabelText("Email"), "alice@example.test");
+    await user.clear(within(recovery).getByLabelText("Number of tickets"));
+    await user.type(within(recovery).getByLabelText("Number of tickets"), "2");
+    await user.click(within(recovery).getByRole("button", { name: "Retry reservation" }));
+    expect(await screen.findByText(/reservation recorded/i)).toBeInTheDocument();
+    expect(requests[1]).toEqual(requests[0]);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("does not submit when its recovery reference cannot be stored (%s)", async (failure) => {
+    const user = userEvent.setup();
+    const queries: string[] = [];
+    const client = clientFor(async (query) => { queries.push(query); return data(query); });
+    mount(client);
+    const form = await fillReservation(user);
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw failure;
+    });
+    try {
+      await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Storage unavailable.");
+      expect(queries.some((query) => query.includes("reserve_tickets"))).toBe(false);
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("blocks reservations if recovery storage cannot be read (%s)", async (failure) => {
+    const user = userEvent.setup();
+    const storage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw failure;
+    });
+    try {
+      mount(clientFor(async (query) => data(query)));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not read the reservation recovery reference");
+      expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+      storage.mockRestore();
+      await user.click(screen.getByRole("button", { name: "Retry recovery storage" }));
+      expect(screen.getByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it("warns about an invalid stored reference and lets the visitor clear it", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`, "invalid");
+    mount(clientFor(async (query) => data(query)));
+    expect(await screen.findByRole("alert")).toHaveTextContent("saved reservation reference is invalid");
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+    expect(screen.getByText(/making another may create a duplicate/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear recovery reference" }));
+    expect(screen.getByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("reports a confirmed reservation if its reference cannot be cleared (%s)", async (failure) => {
+    const user = userEvent.setup();
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("requested_reservation_id" in args)) throw new Error("Missing id");
+        return { reserve_tickets: [{ id: args.requested_reservation_id }] };
+      }
+      return data(query);
+    });
+    mount(client);
+    const form = await fillReservation(user);
+    const storage = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw failure;
+    });
+    try {
+      await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Reservation recorded.");
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not clear the saved recovery reference");
+      expect(sessionStorage.length).toBe(1);
+      storage.mockRestore();
+      await user.click(screen.getByRole("button", { name: "Clear recovery reference" }));
+      expect(sessionStorage.length).toBe(0);
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("reports a failed attempt to clear a recovery reference (%s)", async (failure) => {
+    const user = userEvent.setup();
+    const key = `live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`;
+    sessionStorage.setItem(key, "invalid");
+    mount(clientFor(async (query) => data(query)));
+    await screen.findByText(/saved reservation reference is invalid/i);
+    const storage = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw failure; });
+    try {
+      await user.click(screen.getByRole("button", { name: "Clear recovery reference" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not clear the reservation recovery reference");
+      expect(sessionStorage.getItem(key)).toBe("invalid");
+      expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it.each([
+    ["Ticket type", "requested_type_id"],
+    ["Name", "requested_name"],
+    ["Email", "requested_email"],
+  ])("reports backend rejection when recovered %s is missing from form data", async (label, key) => {
+    const user = userEvent.setup();
+    const reference = "11111111-2222-4333-8444-555555555555";
+    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`, reference);
+    let submitted: Record<string, unknown> | undefined;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null) throw new Error("Missing mutation arguments.");
+        submitted = { ...args };
+        throw new Error("Original reservation details are required.");
+      }
+      return data(query);
+    });
+    mount(client);
+    const form = await screen.findByRole("form", { name: "Recover reservation" });
+    await user.selectOptions(within(form).getByLabelText("Ticket type"), "type");
+    await user.type(within(form).getByLabelText("Name"), "Alice");
+    await user.type(within(form).getByLabelText("Email"), "alice@example.test");
+    within(form).getByLabelText(label).setAttribute("disabled", "");
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Original reservation details are required.");
+    expect(submitted?.[key]).toBe("");
+    expect(submitted?.requested_reservation_id).toBe(reference);
+    expect(screen.queryByText(/reservation recorded/i)).not.toBeInTheDocument();
+  });
+
+  it("retains a recovery reference if the page closes before the response arrives", async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    let reference: unknown;
+    const client = clientFor((query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("requested_reservation_id" in args)) throw new Error("Missing id");
+        reference = args.requested_reservation_id;
+        return new Promise((resolve) => { finish = resolve; });
+      }
+      return Promise.resolve(data(query));
+    });
+    const page = mount(client);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    page.unmount();
+    await act(async () => finish({ reserve_tickets: [{ id: reference }] }));
+    mount(client);
+    expect(await screen.findByRole("form", { name: "Recover reservation" })).toHaveTextContent(String(reference));
+    expect(Object.values(sessionStorage)).toEqual([reference]);
+  });
+
+  it("allows correcting re-entered details without changing the saved reference", async () => {
+    const user = userEvent.setup();
+    const requests: Record<string, unknown>[] = [];
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null) throw new Error("Missing args");
+        requests.push({ ...args });
+        if (requests.length < 3) throw new Error("Could not confirm reservation.");
+        return { reserve_tickets: [{ id: requests[0].requested_reservation_id }] };
+      }
+      return data(query);
+    });
+    const page = mount(client);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    await screen.findByRole("alert");
+    page.unmount();
+    mount(client);
+    let recovery = await screen.findByRole("form", { name: "Recover reservation" });
+    await user.selectOptions(within(recovery).getByLabelText("Ticket type"), "type");
+    await user.type(within(recovery).getByLabelText("Name"), "Alice");
+    await user.type(within(recovery).getByLabelText("Email"), "wrong@example.test");
+    await user.clear(within(recovery).getByLabelText("Number of tickets"));
+    await user.type(within(recovery).getByLabelText("Number of tickets"), "2");
+    await user.click(within(recovery).getByRole("button", { name: "Retry reservation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may have succeeded");
+    await user.click(screen.getByRole("button", { name: "Edit recovery details" }));
+    recovery = screen.getByRole("form", { name: "Recover reservation" });
+    await user.selectOptions(within(recovery).getByLabelText("Ticket type"), "type");
+    await user.type(within(recovery).getByLabelText("Name"), "Alice");
+    await user.type(within(recovery).getByLabelText("Email"), "alice@example.test");
+    await user.clear(within(recovery).getByLabelText("Number of tickets"));
+    await user.type(within(recovery).getByLabelText("Number of tickets"), "2");
+    await user.click(within(recovery).getByRole("button", { name: "Retry reservation" }));
+    expect(await screen.findByText(/reservation recorded/i)).toBeInTheDocument();
+    expect(requests[2]).toEqual(requests[0]);
+  });
+
+  it("does not expose a pending reservation reference after changing accounts", async () => {
+    const user = userEvent.setup();
+    const client = clientFor(async (query) => {
+      if (query.includes("reserve_tickets")) throw new Error("Response lost.");
+      return data(query);
+    });
+    const page = mount(client, promoter);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may have succeeded");
+    const reference = Object.values(sessionStorage)[0];
+    page.rerender(<SharedTickets event={event} client={client} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    expect(screen.queryByText(String(reference))).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Recover reservation" })).not.toBeInTheDocument();
   });
 
   it("does not display another account's private reservation data", async () => {

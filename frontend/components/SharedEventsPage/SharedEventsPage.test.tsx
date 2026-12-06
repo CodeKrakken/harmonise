@@ -84,6 +84,7 @@ async function fillEventForm(user: ReturnType<typeof userEvent.setup>) {
 describe("SharedEventsPage", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it("only opens shared reviews when both experimental write and review gates are enabled", async () => {
@@ -146,6 +147,48 @@ describe("SharedEventsPage", () => {
     render(<SharedEventsPage client={clientFor(request)} currentAccount={band} writesEnabled ticketsEnabled />);
     await user.click(await screen.findByRole("button", { name: "View tickets" }));
     expect(await screen.findByRole("heading", { name: "Reservations" })).toBeInTheDocument();
+  });
+
+  it("lets a guest recover a reservation for a completed event without listing unrelated past events", async () => {
+    const user = userEvent.setup();
+    const reference = "11111111-2222-4333-8444-555555555555";
+    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([eventRow.id, null, null])}`, reference);
+    const client = clientFor(async (query) => {
+      if (query.includes("BookingEvents")) return { events: [
+        { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+        { ...eventRow, id: "other", title: "Other past event", starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+      ] };
+      if (query.includes("TicketInventory")) return { ticket_types: [], ticket_availability: [] };
+      throw new Error("Unexpected request.");
+    });
+    render(<SharedEventsPage client={client} writesEnabled ticketsEnabled />);
+    await user.click(await screen.findByRole("button", { name: "View tickets" }));
+    expect(await screen.findByRole("form", { name: "Recover reservation" })).toHaveTextContent(reference);
+    expect(screen.queryByRole("region", { name: "Tickets for Other past event" })).not.toBeInTheDocument();
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("reports and retries a failed guest recovery check (%s)", async (failure) => {
+    const user = userEvent.setup();
+    const reference = "11111111-2222-4333-8444-555555555555";
+    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([eventRow.id, null, null])}`, reference);
+    const client = clientFor(async (query) => {
+      if (query.includes("BookingEvents")) return { events: [
+        { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+      ] };
+      if (query.includes("TicketInventory")) return { ticket_types: [], ticket_availability: [] };
+      throw new Error("Unexpected request.");
+    });
+    const storage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw failure; });
+    try {
+      render(<SharedEventsPage client={client} writesEnabled ticketsEnabled />);
+      await user.click(await screen.findByRole("button", { name: "View tickets" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not check reservation recovery references");
+      storage.mockRestore();
+      await user.click(screen.getByRole("button", { name: "Retry recovery check" }));
+      expect(await screen.findByRole("form", { name: "Recover reservation" })).toHaveTextContent(reference);
+    } finally {
+      storage.mockRestore();
+    }
   });
 
   it("loads shared gigs and filters them using London dates", async () => {

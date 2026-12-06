@@ -13,6 +13,10 @@ type State = { status: "loading" } | { status: "error"; identity: Identity; mess
 type PendingReservation = { id: string; typeId: string; quantity: number; name: string; email: string };
 type PendingType = { id: string; name: string; pricePence: number; quantity: number };
 
+function reservationRecoveryKey(eventId: string, account?: LocalAccount) {
+  return `live-music-reservation-reference:${JSON.stringify([eventId, account?.id ?? null, account?.accountType ?? null])}`;
+}
+
 function SharedTickets({ client, event, account }: Props) {
   const accountId = account?.id;
   const accountType = account?.accountType;
@@ -29,6 +33,10 @@ function SharedTickets({ client, event, account }: Props) {
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [pendingReservation, setPendingReservation] = useState<PendingReservation>();
   const [pendingType, setPendingType] = useState<PendingType>();
+  const [recoveryReference, setRecoveryReference] = useState<string>();
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const recoveryKey = reservationRecoveryKey(event.id, account);
 
   useEffect(() => {
     mounted.current = true;
@@ -40,6 +48,20 @@ function SharedTickets({ client, event, account }: Props) {
     setPendingReservation(undefined);
     setPendingType(undefined);
   }, [client, event.id, accountId, accountType]);
+  useEffect(() => {
+    setRecoveryReference(undefined);
+    setRecoveryError("");
+    try {
+      const reference = sessionStorage.getItem(recoveryKey);
+      if (reference !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reference)) {
+        setRecoveryError("The saved reservation reference is invalid. Contact the organiser before clearing it.");
+      } else {
+        setRecoveryReference(reference ?? undefined);
+      }
+    } catch (cause: unknown) {
+      setRecoveryError(`Could not read the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
+    }
+  }, [recoveryKey, recoveryAttempt]);
   useEffect(() => {
     let active = true;
     const requestIdentity = identity.current;
@@ -119,8 +141,15 @@ function SharedTickets({ client, event, account }: Props) {
   async function reserve(request: PendingReservation) {
     const operationIdentity = identity.current;
     const sameIdentity = () => mounted.current && identity.current === operationIdentity;
-    setBusy(true);
     setNotice(undefined);
+    try {
+      sessionStorage.setItem(recoveryKey, request.id);
+    } catch (cause: unknown) {
+      setNotice({ text: `Could not save the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."} The reservation was not sent.`, error: true });
+      return;
+    }
+    setRecoveryReference(request.id);
+    setBusy(true);
     setPendingReservation(request);
     try {
       const receipt = await createSharedTicketStore(client).reserve(
@@ -128,7 +157,13 @@ function SharedTickets({ client, event, account }: Props) {
       );
       if (sameIdentity()) {
         setPendingReservation(undefined);
-        setNotice({ text: `Reservation recorded. Reference ${receipt.id}. No payment was collected.`, error: false });
+        try {
+          sessionStorage.removeItem(recoveryKey);
+          setRecoveryReference(undefined);
+          setNotice({ text: `Reservation recorded. Reference ${receipt.id}. No payment was collected.`, error: false });
+        } catch (cause: unknown) {
+          setNotice({ text: `Reservation recorded. Reference ${receipt.id}. No payment was collected. Could not clear the saved recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`, error: true });
+        }
       }
     } catch (cause: unknown) {
       if (sameIdentity()) setNotice({
@@ -138,6 +173,18 @@ function SharedTickets({ client, event, account }: Props) {
       });
     } finally {
       if (sameIdentity()) setAttempt((previous) => previous + 1);
+    }
+  }
+
+  function forgetReference() {
+    try {
+      sessionStorage.removeItem(recoveryKey);
+      setRecoveryReference(undefined);
+      setRecoveryError("");
+      setPendingReservation(undefined);
+      setNotice({ text: "Recovery reference cleared. Check with the organiser before making another reservation.", error: false });
+    } catch (cause: unknown) {
+      setRecoveryError(`Could not clear the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
     }
   }
 
@@ -157,13 +204,44 @@ function SharedTickets({ client, event, account }: Props) {
     <p>Experimental shared reservations. No payment is collected.</p>
     <p>Maximum four tickets per email per event.</p>
     {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
-    {pendingReservation && <button type="button" disabled={busy}
-      onClick={() => { void reserve(pendingReservation); }}>Retry reservation</button>}
+    {recoveryError && <p role="alert">{recoveryError}</p>}
+    {recoveryError && <button type="button" onClick={() => setRecoveryAttempt((previous) => previous + 1)}>
+      Retry recovery storage
+    </button>}
+    {pendingReservation && <>
+      <button type="button" disabled={busy}
+        onClick={() => { void reserve(pendingReservation); }}>Retry reservation</button>
+      <button type="button" disabled={busy}
+        onClick={() => setPendingReservation(undefined)}>Edit recovery details</button>
+    </>}
+    {recoveryReference && !pendingReservation && <form aria-label="Recover reservation" onSubmit={(submission) => {
+      submission.preventDefault();
+      const data = new FormData(submission.currentTarget);
+      void reserve({ id: recoveryReference, typeId: String(data.get("type") ?? ""),
+        quantity: Number(data.get("quantity")), name: String(data.get("name") ?? ""),
+        email: String(data.get("email") ?? "") });
+    }}>
+      <p>Reservation outcome may be uncertain. Reference: <span>{recoveryReference}</span></p>
+      <p>Re-enter the original ticket type, quantity, name and email. Contact the organiser if unsure.</p>
+      <label>Ticket type<select name="type" required defaultValue="" disabled={busy}>
+        <option value="">Choose a ticket type</option>
+        {state.inventory.map((ticket) => <option key={ticket.id} value={ticket.id}>{ticket.name}</option>)}
+      </select></label>
+      <label>Name<input name="name" autoComplete="name" required disabled={busy} /></label>
+      <label>Email<input name="email" type="email" autoComplete="email" required disabled={busy} /></label>
+      <label>Number of tickets<input name="quantity" type="number" min="1" max="4"
+        step="1" defaultValue="1" required disabled={busy} /></label>
+      <button type="submit" disabled={busy}>Retry reservation</button>
+    </form>}
+    {(recoveryReference || recoveryError) && <>
+      <p>Clearing a reference does not cancel a reservation and making another may create a duplicate.</p>
+      <button type="button" disabled={busy} onClick={forgetReference}>Clear recovery reference</button>
+    </>}
     {state.inventory.length === 0 && <p>No ticket types yet.</p>}
     {state.inventory.map((ticket) => <article key={ticket.id}>
       <h4>{ticket.name}</h4>
       <p>£{(ticket.pricePence / 100).toFixed(2)} · {ticket.remaining} remaining</p>
-      {open && ticket.remaining > 0 && !pendingReservation ? <form aria-label={`Reserve ${ticket.name}`}
+      {open && ticket.remaining > 0 && !pendingReservation && !recoveryReference && !recoveryError ? <form aria-label={`Reserve ${ticket.name}`}
         onSubmit={(submission) => {
           submission.preventDefault();
           const data = new FormData(submission.currentTarget);
@@ -222,4 +300,4 @@ function SharedTickets({ client, event, account }: Props) {
   </section>;
 }
 
-export { SharedTickets };
+export { reservationRecoveryKey, SharedTickets };

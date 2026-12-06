@@ -8,10 +8,12 @@
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "ticket-retention": "node --input-type=module -e 'import { runTicketRetentionCli } from \"./backend/hasura/ticketRetention.ts\"; process.exitCode = await runTicketRetentionCli(process.env, console);'"
   },
   "dependencies": {
     "@clerk/react": "^6.20.1",
+    "pg": "^8.16.3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-native-web": "^0.21.1",
@@ -24,6 +26,7 @@
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.15.6",
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",
     "@vitest/coverage-v8": "5.1.2",

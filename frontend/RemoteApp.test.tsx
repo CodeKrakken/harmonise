@@ -457,15 +457,18 @@ describe("RemoteApp", () => {
     if (!original) throw new Error("Missing backend handler.");
     let finish: (response: Response) => void = () => {};
     let fail: (reason: unknown) => void = () => {};
+    let readStarted = false;
     fetcher.mockImplementation((input, init) => {
       const body = JSON.parse(String(init?.body)) as { query: string; variables?: { where?: Record<string, unknown> } };
       if (body.query.includes("query Profiles") && body.variables?.where?.id) {
+        readStarted = true;
         return new Promise((resolve, reject) => { finish = resolve; fail = reject; });
       }
       return original(input, init);
     });
     const page = renderRemote("/profile/edit");
     expect(await screen.findByText("Loading your profile…")).toBeInTheDocument();
+    await waitFor(() => expect(readStarted).toBe(true));
     clerk.auth.isSignedIn = false;
     clerk.auth.userId = null;
     page.rerender(<RemoteApp />);

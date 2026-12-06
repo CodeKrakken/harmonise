@@ -163,6 +163,57 @@ test("guests reserve a shared ticket type without payment", async ({ page }) => 
   await expect(page.getByText(/48 remaining/)).toBeVisible();
 });
 
+test("guests recover an uncertain shared reservation after a reload", async ({ page }) => {
+  const requests: Record<string, unknown>[] = [];
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string; variables?: { args?: Record<string, unknown> };
+    };
+    if (body.query.includes("BookingEvents")) {
+      await route.fulfill({ json: { data: { events: [{
+        id: "event", promoter_id: "promoter", title: "Future show", description: "Live",
+        starts_at: "2100-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
+        capacity: 100, status: "open", performance_slots: [], accepted_event_venues: [],
+      }] } } });
+    } else if (body.query.includes("TicketInventory")) {
+      await route.fulfill({ json: { data: {
+        ticket_types: [{ id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 }],
+        ticket_availability: [{ ticket_type_id: "type", event_id: "event", reserved_quantity: 2, remaining: 48 }],
+      } } });
+    } else if (body.query.includes("reserve_tickets")) {
+      requests.push(body.variables?.args ?? {});
+      if (requests.length === 1) {
+        await route.fulfill({ status: 503, json: { errors: [{ message: "Response lost" }] } });
+      } else {
+        await route.fulfill({ json: { data: { reserve_tickets: [{ id: requests[0].requested_reservation_id }] } } });
+      }
+    } else {
+      await route.fulfill({ status: 500, json: { errors: [{ message: "Unexpected request" }] } });
+    }
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=guest&tickets=true");
+  await page.getByRole("button", { name: "View tickets" }).click();
+  const form = page.getByRole("form", { name: "Reserve General" });
+  await form.getByLabel("Name", { exact: true }).fill("Alice");
+  await form.getByLabel("Email", { exact: true }).fill("alice@example.test");
+  await form.getByLabel("Number of tickets").fill("2");
+  await form.getByRole("button", { name: "Reserve tickets" }).click();
+  await expect(page.getByRole("alert")).toContainText("may have succeeded");
+  expect(await page.evaluate(() => Object.values(sessionStorage))).toEqual([requests[0].requested_reservation_id]);
+  await page.reload();
+  await page.getByRole("button", { name: "View tickets" }).click();
+  const recovery = page.getByRole("form", { name: "Recover reservation" });
+  await expect(recovery).toContainText(String(requests[0].requested_reservation_id));
+  await recovery.getByLabel("Ticket type").selectOption("type");
+  await recovery.getByLabel("Name", { exact: true }).fill("Alice");
+  await recovery.getByLabel("Email", { exact: true }).fill("alice@example.test");
+  await recovery.getByLabel("Number of tickets").fill("2");
+  await recovery.getByRole("button", { name: "Retry reservation" }).click();
+  await expect(page.getByText(/reservation recorded.*no payment/i)).toBeVisible();
+  expect(requests[1]).toEqual(requests[0]);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
 test("experimental publishing writes to the shared backend", async ({ page }) => {
   let published = false;
   let eventId = "";
