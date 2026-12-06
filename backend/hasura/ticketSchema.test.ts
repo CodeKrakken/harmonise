@@ -35,10 +35,11 @@ describe("draft ticket database rules", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
+      "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
       "hasura/drafts/003_events_and_bookings/up.sql",
       "hasura/drafts/005_ticketing/up.sql",
     ]) await db.exec(await readFile(path, "utf8"));
-  });
+  }, 30_000);
   beforeEach(async () => {
     await db.exec(`
       TRUNCATE public.user_accounts CASCADE;

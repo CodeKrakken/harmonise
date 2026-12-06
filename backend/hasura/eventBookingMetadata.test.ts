@@ -235,6 +235,7 @@ describe("draft booking Hasura metadata", () => {
         "apply_to_slot",
         "complete_event",
         "decline_applications",
+        "edit_event",
         "invite_application",
         "publish_event",
         "request_venue",

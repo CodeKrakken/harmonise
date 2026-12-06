@@ -24,7 +24,6 @@ import type {
   Profile,
 } from "../shared.types";
 import { Dashboard } from "./components/Dashboard/Dashboard";
-import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
 import { ProfileEditor } from "./components/ProfileEditor/ProfileEditor";
 import { RemoteAuthPage } from "./components/RemoteAuthPage/RemoteAuthPage";
@@ -565,40 +564,39 @@ function RemoteApplication({
           <Route
             path="/events"
             element={
-              sharedPreview ? (
-                !isLoaded ? (
-                  <p role="status">Loading authentication…</p>
-                ) : isSignedIn && !userId ? (
-                  <p role="alert">
-                    Could not identify your signed-in account.
-                  </p>
-                ) : (
-                  <SharedEventsPage
-                    key={isSignedIn ? userId : "anonymous"}
-                    client={bookingClient}
-                    profiles={profiles}
-                    writesEnabled={
-                      import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"
-                    }
-                    reviewsEnabled={
-                      import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"
-                    }
-                    ticketsEnabled={
-                      import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"
-                    }
-                    currentAccount={
-                      isSignedIn && !accountLoading &&
-                      !accountError && currentAccount?.id === userId
-                        ? currentAccount
-                        : undefined
-                    }
-                  />
-                )
+              !isLoaded ? (
+                <p role="status">Loading authentication…</p>
+              ) : isSignedIn && !userId ? (
+                <p role="alert">
+                  Could not identify your signed-in account.
+                </p>
               ) : (
-                <EventsPage
-                  currentAccount={currentAccount}
+                <SharedEventsPage
+                  key={isSignedIn ? userId : "anonymous"}
+                  client={bookingClient}
                   profiles={profiles}
-                  retentionRevision={retention.revision}
+                  eventWritesEnabled={
+                    Boolean(isSignedIn && !accountLoading &&
+                      !accountError && currentAccount?.id === userId)
+                  }
+                  writesEnabled={
+                    sharedPreview &&
+                    import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"
+                  }
+                  reviewsEnabled={
+                    sharedPreview &&
+                    import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"
+                  }
+                  ticketsEnabled={
+                    sharedPreview &&
+                    import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"
+                  }
+                  currentAccount={
+                    isSignedIn && !accountLoading &&
+                    !accountError && currentAccount?.id === userId
+                      ? currentAccount
+                      : undefined
+                  }
                 />
               )
             }

@@ -14,6 +14,7 @@ describe("draft completed event history", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
+      "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
       "hasura/drafts/003_events_and_bookings/up.sql",
       "hasura/drafts/006_event_history/up.sql",
     ]) await db.exec(await readFile(path, "utf8"));
@@ -47,7 +48,7 @@ describe("draft completed event history", () => {
         (id, event_id, event_title, promoter_name, event_date, venue_id, status, responded_at)
         VALUES ('${request}', '${event}', 'Past show', 'Promoter', '2000-01-01', 'venue', 'accepted', now());
     `);
-  });
+  }, 60_000);
   afterAll(async () => { await db.close(); });
 
   it("exposes completed events only for their confirmed participants", async () => {

@@ -7,11 +7,14 @@ import {
 import type {
   LiveEvent,
   LocalAccount,
+  PerformanceSlot,
 } from "../../../shared.types";
 import { EventSlotFields, readSlot } from "./EventSlotFields";
 
 type EventFormProps = {
   promoter: LocalAccount;
+  initialEvent?: LiveEvent;
+  submitLabel?: string;
   onSubmit: (
     event: Omit<
       LiveEvent,
@@ -19,6 +22,46 @@ type EventFormProps = {
     >,
   ) => void;
 };
+
+type FormSlot = {
+  id: number;
+  existing?: PerformanceSlot;
+};
+
+function londonDateTimeValue(value?: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(
+    parts.map(({ type, value: part }) => [type, part]),
+  );
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+function selectedLondonOccurrence(event?: LiveEvent): string {
+  const input = londonDateTimeValue(event?.startsAt);
+  if (!event || !input) {
+    return "";
+  }
+
+  const result = londonWallTime(input);
+  const normalizedInstant = new Date(event.startsAt).toISOString();
+  return result.status === "ambiguous" &&
+    result.instants.includes(normalizedInstant)
+    ? normalizedInstant
+    : "";
+}
 
 function readField(
   formData: FormData,
@@ -33,13 +76,20 @@ function toPence(value: string): number {
 
 function EventForm({
   promoter,
+  initialEvent,
+  submitLabel = "Publish event",
   onSubmit,
 }: EventFormProps) {
-  const [slots, setSlots] = useState([0]);
-  const nextSlotId = useRef(1);
+  const [slots, setSlots] = useState<FormSlot[]>(() =>
+    initialEvent
+      ? initialEvent.slots.map((slot, id) => ({ id, existing: slot }))
+      : [{ id: 0 }],
+  );
+  const nextSlotId = useRef(slots.length);
   const [timeError, setTimeError] = useState("");
   const [occurrences, setOccurrences] = useState<string[]>([]);
-  const [occurrence, setOccurrence] = useState("");
+  const [occurrence, setOccurrence] = useState(() =>
+    selectedLondonOccurrence(initialEvent));
 
   function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
@@ -86,7 +136,8 @@ function EventForm({
         readField(formData, "ticketPrice"),
       ),
       capacity: Number(readField(formData, "capacity")),
-      slots: slots.map((slotId) => readSlot(formData, slotId)),
+      slots: slots.map(({ id, existing }) =>
+        readSlot(formData, id, existing)),
     });
   }
 
@@ -105,7 +156,12 @@ function EventForm({
       />
 
       <label htmlFor="event-title">Event title</label>
-      <input id="event-title" name="title" required />
+      <input
+        id="event-title"
+        name="title"
+        defaultValue={initialEvent?.title}
+        required
+      />
 
       <label htmlFor="event-description">
         Description
@@ -113,6 +169,7 @@ function EventForm({
       <textarea
         id="event-description"
         name="description"
+        defaultValue={initialEvent?.description}
         required
       />
 
@@ -123,6 +180,7 @@ function EventForm({
         id="event-starts-at"
         name="startsAt"
         type="datetime-local"
+        defaultValue={londonDateTimeValue(initialEvent?.startsAt)}
         aria-invalid={Boolean(timeError)}
         aria-describedby={timeError
           ? "event-time-help event-time-error"
@@ -167,7 +225,12 @@ function EventForm({
       )}
 
       <label htmlFor="event-location">Location</label>
-      <input id="event-location" name="location" required />
+      <input
+        id="event-location"
+        name="location"
+        defaultValue={initialEvent?.location}
+        required
+      />
 
       <label htmlFor="event-ticket-price">
         Ticket price (£)
@@ -178,6 +241,9 @@ function EventForm({
         type="number"
         min="0"
         step="0.01"
+        defaultValue={initialEvent
+          ? (initialEvent.ticketPricePence / 100).toFixed(2)
+          : undefined}
         required
       />
 
@@ -188,18 +254,23 @@ function EventForm({
         type="number"
         min="1"
         step="1"
+        defaultValue={initialEvent?.capacity}
         required
       />
 
-      {slots.map((slotId, index) => <EventSlotFields key={slotId}
-        slotId={slotId} number={index + 1} removable={slots.length > 1}
-        onRemove={() => setSlots((current) => current.filter((id) => id !== slotId))} />)}
+      {slots.map(({ id, existing }, index) => <EventSlotFields key={id}
+        slotId={id} number={index + 1}
+        removable={slots.length > 1 &&
+          (!existing || existing.status === "available")}
+        initialSlot={existing}
+        onRemove={() => setSlots((current) =>
+          current.filter((slot) => slot.id !== id))} />)}
       <button type="button" onClick={() => {
         const id = nextSlotId.current++;
-        setSlots((current) => [...current, id]);
+        setSlots((current) => [...current, { id }]);
       }}>Add performance slot</button>
 
-      <button type="submit">Publish event</button>
+      <button type="submit">{submitLabel}</button>
     </form>
   );
 }

@@ -280,65 +280,68 @@ must separately arrange and monitor the retention job, verify its
 database role, and test all permissions and concurrent operations before
 deployment.
 
-By default, event publishing, applications, venue bookings,
+In remote-auth mode, event and performance-slot reads, publishing,
+editing and discovery use Hasura. Applications, venue bookings,
 reviews, ticket reservations and dashboard activity remain in
-browser localStorage for the next migration stages. The
-Playwright suite opts into its isolated local demo-auth mode;
-it does not require production Clerk credentials.
+browser localStorage until their roadmap migrations are complete.
+Existing local event data is left untouched and is not imported;
+it remains available only in the local/demo workflow.
+The isolated demo-auth mode used by Playwright continues to use
+browser-local data and does not require production Clerk credentials.
 
 The GitHub Actions CI workflow builds the app and runs the coverage and
 Playwright suites. It does not configure or verify a live Hasura backend;
 the isolated permissions test remains skipped unless explicitly enabled.
 
-An experimental, read-only shared-gig preview can be enabled in
-remote mode by setting `VITE_SHARED_BOOKINGS_PREVIEW=true` in
-`frontend/.env.local` and restarting Vite. It reads events from
-Hasura, never falls back to local events, and displays errors with
-a retry option. Signed-in users can also view an experimental
-shared dashboard; reputation and ticket reservations require their
-respective additional preview flags. Demo mode is unchanged.
-Venue profiles also display their advertised dates or their openness
-to requests; requests still require venue confirmation.
-The preview requires a separately configured Hasura instance with
-the draft schema and appropriate permissions; do not deploy the
-draft as-is. The preview's unit and browser tests mock GraphQL,
-and do not verify a live Hasura or Neon service.
+Remote event discovery reads public events and performance slots
+from Hasura by default, never falls back to browser-local events,
+and displays backend errors with a retry option. Authenticated
+promoters can publish and edit their own open events. The isolated
+demo mode is unchanged. Shared dashboards and venue availability
+remain behind `VITE_SHARED_BOOKINGS_PREVIEW=true`; reputation and
+ticket reservations require their respective additional preview flags.
+The active event schema is in the versioned migration and metadata
+under `hasura/migrations/` and `hasura/metadata/`. Apply it only to
+an explicitly approved development/test Hasura instance. Unit and
+browser tests mock GraphQL, and do not verify a live Hasura or Neon
+service.
 
 A second, independent flag, `VITE_SHARED_BOOKINGS_WRITE_PREVIEW=true`,
-enables experimental event publishing for authenticated promoters
-and slot applications and invitations for bands when the shared-gig
-preview is enabled. Promoters can review or decline applications,
-invite bands and complete past events; bands can accept or decline
-invitations and view confirmed terms. Promoters can request venues;
-venues can manage availability and respond to requests. Both flags
-are off by default. Writes have only been tested with mocked GraphQL
-and must not be enabled against production: the draft permissions,
-functions and GraphQL contract still need isolated verification.
+enables experimental slot applications and invitations for bands
+when the shared-gig preview is enabled. Promoters can review or
+decline applications, invite bands and complete past events; bands
+can accept or decline invitations and view confirmed terms.
+Promoters can request venues; venues can manage availability and
+respond to requests. These booking writes have only been tested
+with mocked GraphQL and must not be enabled against production:
+the draft permissions, functions and GraphQL contract still need
+isolated verification.
 Reviews and ticketing require the separate flags described below. If a write
 request fails, its outcome may be unknown; check the shared data
 before retrying.
 
-A draft event and booking schema is under `hasura/drafts/`.
-It includes event publishing, completion and booking operations,
-but is not deployable: Hasura verification and full app integration
-are still required. Event times are entered and displayed in
+A draft booking schema is under `hasura/drafts/003_events_and_bookings/`
+and depends on the active event and performance-slot migration. It
+contains booking operations, but is not deployable: Hasura verification
+and full app integration are still required. Event times are entered and displayed in
 London time, independently of the device time zone. The form
 rejects times skipped when clocks go forward and lets promoters
 choose either occurrence when clocks go back. The draft JSON
-metadata is a source fragment, not included in the active
-metadata or a complete
-replacement. It specifies session-injected mutations, no direct
-table writes, public event reads and participant-only private
-reads. Verify these permissions and relationships against an
-isolated Hasura instance before integrating or exposing them.
+metadata is a source fragment, not a complete replacement. It
+specifies session-injected booking mutations, no direct table writes,
+public event reads and participant-only private reads. Verify the
+booking permissions and relationships against an isolated Hasura
+instance before integrating or exposing them.
 The draft derives a band's venue
 from the accepted venue request, even when accepted later.
 Its `accepted_event_venues` view exposes only event and venue
 identifiers for accepted requests on non-draft events. Private
 venue requests must remain visible only to their participants.
-The draft read and mutation adapters are tested with mocked
+The booking read and mutation adapters are tested with mocked
 responses only; neither the GraphQL contract nor permission
-enforcement has been verified against a live Hasura service.
+enforcement has been verified against a live Hasura service. The
+active event migration and metadata have not been applied to or
+verified against a live Hasura service.
 
 A separate draft review schema under `hasura/drafts/004_reviews/`
 enforces completed booking participation and ratings, and derives

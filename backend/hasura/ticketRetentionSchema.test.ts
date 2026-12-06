@@ -9,6 +9,7 @@ describe("draft ticket retention worker privileges", () => {
     try {
       for (const path of [
         "hasura/migrations/default/001_accounts_and_profiles/up.sql",
+        "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
         "hasura/drafts/003_events_and_bookings/up.sql",
         "hasura/drafts/005_ticketing/up.sql",
         "hasura/drafts/007_ticket_retention_worker/up.sql",
@@ -57,5 +58,5 @@ describe("draft ticket retention worker privileges", () => {
     } finally {
       await db.close();
     }
-  });
+  }, 60_000);
 });

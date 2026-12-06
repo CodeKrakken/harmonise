@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EventForm } from "./EventForm";
 import { readSlot } from "./EventSlotFields";
-import type { LocalAccount } from "../../../shared.types";
+import type { LiveEvent, LocalAccount } from "../../../shared.types";
 
 const promoter: LocalAccount = {
   id: "promoter-1",
@@ -241,6 +241,101 @@ describe("EventForm", () => {
     expect(onSubmit.mock.calls[0][0])
       .not.toHaveProperty("venueId");
     unmount();
+  });
+
+  it("prefills an event in London time and preserves existing slot identity and status", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const existing: LiveEvent = {
+      id: "event-1",
+      promoterId: promoter.id,
+      title: "Existing show",
+      description: "Independent music",
+      startsAt: "2027-07-14T23:30:00.000Z",
+      location: "Camden",
+      ticketPricePence: 1200,
+      capacity: 100,
+      status: "open",
+      slots: [{
+        id: "slot-1",
+        title: "Headline act",
+        genre: "Soul",
+        startTime: "19:30",
+        durationMinutes: 45,
+        financialTerms: { type: "fixed_fee", amountPence: 5000 },
+        status: "filled",
+      }, {
+        id: "slot-2",
+        title: "Opening act",
+        genre: "Soul",
+        startTime: "18:30",
+        durationMinutes: 30,
+        financialTerms: { type: "no_guarantee" },
+        status: "available",
+      }],
+    };
+
+    render(
+      <EventForm
+        promoter={promoter}
+        initialEvent={existing}
+        submitLabel="Save event"
+        onSubmit={onSubmit}
+      />,
+    );
+
+    expect(screen.getByLabelText("Date and time"))
+      .toHaveValue("2027-07-15T00:30");
+    expect(within(screen.getByRole("group", {
+      name: "Performance slot 1",
+    })).getByLabelText("Fixed fee (£)")).toHaveValue(50);
+    expect(screen.queryByRole("button", {
+      name: "Remove performance slot 1",
+    })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {
+      name: "Remove performance slot 2",
+    })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save event" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Existing show",
+      startsAt: existing.startsAt,
+      slots: [
+        expect.objectContaining({ id: "slot-1", status: "filled" }),
+        expect.objectContaining({ id: "slot-2", status: "available" }),
+      ],
+    }));
+  });
+
+  it("keeps the existing instant for an ambiguous London wall time", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const existing: LiveEvent = {
+      id: "event-2",
+      promoterId: promoter.id,
+      title: "Autumn show",
+      description: "Live music",
+      startsAt: "2027-10-31T01:30:00+00:00",
+      location: "London",
+      ticketPricePence: 0,
+      capacity: 100,
+      status: "open",
+      slots: [],
+    };
+
+    render(
+      <EventForm
+        promoter={promoter}
+        initialEvent={existing}
+        submitLabel="Save event"
+        onSubmit={onSubmit}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Save event" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      startsAt: new Date(existing.startsAt).toISOString(),
+      slots: [],
+    }));
   });
 
   it("shows terms for the selected arrangement", async () => {

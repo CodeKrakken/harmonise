@@ -14,6 +14,7 @@ const db = new PGlite();
 const eventId = "11111111-1111-4111-8111-111111111111";
 const secondEventId = "22222222-2222-4222-8222-222222222222";
 const slotId = "33333333-3333-4333-8333-333333333333";
+const secondSlotId = "66666666-6666-4666-8666-666666666666";
 const applicationId = "44444444-4444-4444-8444-444444444444";
 const secondApplicationId = "55555555-5555-4555-8555-555555555555";
 const venueRequestId = "77777777-7777-4777-8777-777777777777";
@@ -149,6 +150,32 @@ async function publishEvent(
   ]);
 }
 
+async function editEvent(
+  id: string,
+  promoterId: string,
+  slots: unknown,
+  options: {
+    title?: string;
+    startsAt?: string;
+  } = {},
+) {
+  return db.query(`
+    SELECT * FROM public.edit_event(
+      $1, $2, $3, $4::text, $5, $6, $7, $8::jsonb, $9::json
+    )
+  `, [
+    id,
+    options.title ?? " Updated show ",
+    " Updated live music ",
+    options.startsAt ?? "2027-07-14T20:00:00Z",
+    " Camden ",
+    1500,
+    120,
+    JSON.stringify(slots),
+    session(promoterId),
+  ]);
+}
+
 async function completeEvent(id: string, promoterId: string) {
   return db.query(`
     SELECT * FROM public.complete_event($1, $2::json)
@@ -162,14 +189,20 @@ describe("event and booking database constraints", () => {
         "001_accounts_and_profiles/up.sql",
       "utf8",
     );
+    const events = await readFile(
+      "hasura/migrations/default/" +
+        "1796574701235_events_and_performance_slots/up.sql",
+      "utf8",
+    );
     const bookings = await readFile(
       "hasura/drafts/" +
         "003_events_and_bookings/up.sql",
       "utf8",
     );
     await db.exec(accounts);
+    await db.exec(events);
     await db.exec(bookings);
-  });
+  }, 30_000);
 
   beforeEach(async () => {
     await db.exec(`
@@ -276,6 +309,57 @@ describe("event and booking database constraints", () => {
     );
     expect(events.rows).toEqual([]);
     expect(slots.rows).toEqual([]);
+  });
+
+  it("edits only the owner's open event and preserves existing slot state", async () => {
+    await publishEvent(eventId, "promoter", [
+      eventSlot,
+      { ...eventSlot, id: secondSlotId, title: "Support" },
+    ]);
+    await db.query(
+      "UPDATE public.performance_slots SET status = 'filled' WHERE id = $1",
+      [slotId],
+    );
+    const editedSlot = { ...eventSlot, title: "Headline", status: "available" };
+    const addedSlot = {
+      ...eventSlot,
+      id: secondApplicationId,
+      title: "New support",
+    };
+
+    await expect(editEvent(eventId, "band", [editedSlot]))
+      .rejects.toThrow("Only promoters can edit events.");
+    await expect(editEvent(eventId, "promoter2", [editedSlot]))
+      .rejects.toThrow("This event does not belong to you.");
+
+    const updated = await editEvent(eventId, "promoter", [
+      editedSlot,
+      addedSlot,
+    ]);
+    expect(updated.rows).toMatchObject([{
+      id: eventId,
+      title: "Updated show",
+      description: "Updated live music",
+      location: "Camden",
+      ticket_price_pence: 1500,
+      capacity: 120,
+    }]);
+    const slots = await db.query(`
+      SELECT id, title, status FROM public.performance_slots
+      WHERE event_id = $1 ORDER BY id
+    `, [eventId]);
+    expect(slots.rows).toEqual([
+      { id: slotId, title: "Headline", status: "filled" },
+      { id: secondApplicationId, title: "New support", status: "available" },
+    ]);
+
+    await expect(editEvent(eventId, "promoter", [addedSlot], {
+      title: "Must not partially update",
+    })).rejects.toThrow("Filled or cancelled slots cannot be removed.");
+    const unchanged = await db.query(`
+      SELECT title FROM public.events WHERE id = $1
+    `, [eventId]);
+    expect(unchanged.rows).toEqual([{ title: "Updated show" }]);
   });
 
   it("rejects malformed or forged event and slot inputs", async () => {
@@ -1122,6 +1206,7 @@ describe("event and booking database constraints", () => {
       apply_to_slot: "gig_applications",
       complete_event: "events",
       decline_applications: "gig_applications",
+      edit_event: "events",
       invite_application: "gig_applications",
       publish_event: "events",
       request_venue: "venue_booking_requests",
@@ -1140,7 +1225,7 @@ describe("event and booking database constraints", () => {
     );
   });
 
-  it("rolls back and reapplies the draft schema", async () => {
+  it("rolls back and reapplies the booking draft without removing core events", async () => {
     const down = await readFile(
       "hasura/drafts/003_events_and_bookings/down.sql",
       "utf8",
@@ -1153,7 +1238,7 @@ describe("event and booking database constraints", () => {
         ) AS response_function
     `);
     expect(removed.rows).toEqual([{
-      events: null,
+      events: "events",
       response_function: null,
     }]);
 

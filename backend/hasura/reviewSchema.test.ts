@@ -43,12 +43,13 @@ describe("draft review database rules", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
+      "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
       "hasura/drafts/003_events_and_bookings/up.sql",
       "hasura/drafts/004_reviews/up.sql",
     ]) {
       await db.exec(await readFile(path, "utf8"));
     }
-  });
+  }, 30_000);
 
   beforeEach(async () => {
     await db.exec(`

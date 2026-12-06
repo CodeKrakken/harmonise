@@ -16857,6 +16857,8 @@ Harmonise — remaining task roadmap
 Working rule: One task at a time. Copilot must not add tasks or expand scope without approval.
 
 
+TASK 1
+
 User: Okay. We're moving on now.
 
 We are working through the agreed Harmonise roadmap in roadmap.txt. This is Task 1 of 8: **Complete authentication and profiles**.
@@ -17542,3 +17544,1292 @@ The real Hasura isolation integration test was not run: it requires a confirmed 
 
 **Task 1 is complete for the code and locally testable behavior; live Hasura verification remains outstanding.** I’ll stop here and wait for your approval.
 
+TASK 2
+
+User: Please read development-notes and tell me what you think your next task is.
+
+Copilot: Read , line 17470 to the end
+Completed with input: {
+  "path": "/home/pea/harmonise/development-notes.txt",
+  "view_range": [
+    17470,
+    -1
+  ]
+}
+
+Search for `## 1\. What was already working|Task 1 is complete|Remaining verification`
+
+Search for `Task 2|Next task|next task|Task 1|approval|roadmap`
+
+Read , lines 16850 to 16970
+Completed with input: {
+  "path": "/home/pea/harmonise/development-notes.txt",
+  "view_range": [
+    16850,
+    16970
+  ]
+}
+
+According to `development-notes.txt`, Task 1—authentication and profiles—is complete for code and locally testable behavior. Live Hasura isolation verification remains outstanding.
+
+So my next step is to **wait for your approval**, as the notes explicitly say not to continue until then. They don’t identify the next roadmap task by name.
+
+User: Please proceed according to the list from lines 16825-16856. Task 1 is complete and I approve the work.
+
+Copilot: Read , lines 16820 to 16860
+Completed with input: {
+  "path": "/home/pea/harmonise/development-notes.txt",
+  "view_range": [
+    16820,
+    16860
+  ]
+}
+
+Ran terminal command: git status --short && git diff --stat && git branch --show-current
+
+I’ll work only on Task 2: move event and performance-slot persistence to Hasura, then verify event creation, editing, discovery, and filtering. First I’m tracing the current localStorage flows and existing Hasura store conventions.
+
+Find files matching `**/*event*`
+
+Search for `localStorage|eventStore|performanceSlot|PerformanceSlot|Event`
+
+Find files matching `backend/hasura/**/*`
+
+Search for `event|slot|application|venue_booking`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/components/eventStore/eventStore.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/components/eventStore/eventStore.test.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingStore.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/metadata.json"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/hasuraClient.ts"
+}
+
+Search for `createEventStore|\.getAvailable\(|\.getAll\(\)|eventStore|eventBookingStore|\...`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/App.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventsPage/EventsPage.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/shared.types.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/package.json"
+}
+
+Find files matching `frontend/components/SharedEventsPage/*`
+
+Search for `SharedEventsPage|SharedEventForm|RemoteApp|createEventBookingStore|eventBooki...`
+
+Search for `EVENTS|PERFORMANCE_SLOTS|events|performance_slots|publish_event|complete_event`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingStore.test.ts"
+}
+
+Read , lines 1 to 300
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    1,
+    300
+  ]
+}
+
+Read , lines 1 to 280
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.test.tsx",
+  "view_range": [
+    1,
+    280
+  ]
+}
+
+Read , lines 1 to 260
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql",
+  "view_range": [
+    1,
+    260
+  ]
+}
+
+Read , lines 261 to 580
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql",
+  "view_range": [
+    261,
+    580
+  ]
+}
+
+Ran terminal command: find hasura/migrations hasura/metadata -maxdepth 6 -type f | sort && printf '\nDraft files:\n' && find hasura/drafts -maxdepth 3 -type f | sort
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingMetadata.test.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/tables/tables.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/tables/public_promoter_profiles.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/migrations/default/001_accounts_and_profiles/up.sql"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/down.sql"
+}
+
+Search for `filterAvailableEvents|EventFilters|filteredEvents|setFilters|EventForm|publis...`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/harmonise/AGENTS.md"
+}
+
+Read , lines 1 to 230
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    1,
+    230
+  ]
+}
+
+Read , lines 1000 to 1170
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    1000,
+    1170
+  ]
+}
+
+Read , lines 285 to 580
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    285,
+    580
+  ]
+}
+
+Read , lines 550 to 610
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    550,
+    610
+  ]
+}
+
+Search for `hasura migrate|drafts/|003_events_and_bookings|eventBookingSchema`
+
+Read , lines 1 to 100
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    1,
+    100
+  ]
+}
+
+Read , lines 300 to 390
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    300,
+    390
+  ]
+}
+
+Read , lines 650 to 750
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    650,
+    750
+  ]
+}
+
+Read , lines 300 to 345
+Completed with input: {
+  "path": "/home/pea/harmonise/README.md",
+  "view_range": [
+    300,
+    345
+  ]
+}
+
+Search for `sharedPreview|VITE_SHARED_EVENTS|VITE_SHARED_BOOKINGS_WRITE_PREVIEW|bookingCl...`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/config.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventSlotFields.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.test.tsx"
+}
+
+Read , lines 1 to 330
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.test.tsx",
+  "view_range": [
+    1,
+    330
+  ]
+}
+
+Search for `/events|Events|shared bookings|VITE_SHARED_BOOKINGS_PREVIEW|RemoteApp`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/databases.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/tables/public_user_accounts.yaml"
+}
+
+The production `/events` route still switches back to localStorage unless a booking-preview flag is enabled, and there is no event-edit flow. I’ll add focused tests for default Hasura-backed discovery, editing, and event-store mutation behavior before implementing those gaps.
+
+Edit , , 
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/eventBookingStore.test.ts frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+Tool execution failed with exit code 1
+
+Search for `^CREATE (TABLE|VIEW|FUNCTION|TRIGGER|UNIQUE INDEX|INDEX)|^DROP (FUNCTION|TRIG...`
+
+Read , lines 200 to 440
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    200,
+    440
+  ]
+}
+
+Read , lines 440 to 700
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    440,
+    700
+  ]
+}
+
+Read , lines 980 to 1170
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    980,
+    1170
+  ]
+}
+
+Search for `CREATE FUNCTION public\.publish_event|CREATE FUNCTION public\.complete_event|...`
+
+Search for `function (londonWallTime|formatLondonEventTime|.*London.*)|Intl.DateTimeForma...`
+
+Search for `function .*Date|dateTime|datetime-local|toISOString|formatLondonEventTime`
+
+Read , lines 1 to 75
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingStore.ts",
+  "view_range": [
+    1,
+    75
+  ]
+}
+
+Read , lines 280 to 370
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.test.tsx",
+  "view_range": [
+    280,
+    370
+  ]
+}
+
+Read , lines 450 to 590
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.test.tsx",
+  "view_range": [
+    450,
+    590
+  ]
+}
+
+Read , lines 257 to 315
+Completed with input: {
+  "path": "/home/pea/harmonise/shared.functions.ts",
+  "view_range": [
+    257,
+    315
+  ]
+}
+
+Edit 
+
+"Apply Patch" failed
+Completed with input: {"path":"/home/pea/harmonise/frontend/components/EventForm/EventSlotFields.tsx"}
+Tool execution failed: Error: Failed to find expected lines in /home/pea/harmonise/frontend/components/EventForm/EventForm.tsx:
+      }}>Publish event</button>
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventSlotFields.tsx"
+}
+
+Read , lines 45 to 95
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    45,
+    95
+  ]
+}
+
+Read , lines 160 to 215
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    160,
+    215
+  ]
+}
+
+Read , lines 305 to 350
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    305,
+    350
+  ]
+}
+
+Read , lines 495 to 560
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    495,
+    560
+  ]
+}
+
+Edit 
+
+Edit 
+
+Edit 
+
+Ran terminal command: date +%s%3N
+
+Edit , 
+
+Edit , , , , , , , 
+
+Read , lines 1 to 210
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql",
+  "view_range": [
+    1,
+    210
+  ]
+}
+
+Read , lines 210 to 330
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql",
+  "view_range": [
+    210,
+    330
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/down.sql"
+}
+
+Read , lines 1 to 100
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/metadata.json",
+  "view_range": [
+    1,
+    100
+  ]
+}
+
+Edit , 
+
+Edit , , 
+
+Edit 
+
+Read , lines 250 to 430
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/metadata.json",
+  "view_range": [
+    250,
+    430
+  ]
+}
+
+Read , lines 20 to 35
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    20,
+    35
+  ]
+}
+
+Read , lines 20 to 72
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    20,
+    72
+  ]
+}
+
+Read , lines 20 to 48
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingStore.ts",
+  "view_range": [
+    20,
+    48
+  ]
+}
+
+Read , lines 300 to 355
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.test.tsx",
+  "view_range": [
+    300,
+    355
+  ]
+}
+
+Edit 
+
+"Apply Patch" failed
+Completed with input: "*** Begin Patch\n*** Update File: /home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts\n@@\n       \"apply_to_slot\": \"gig_applications\",\n       \"complete_event\": \"events\",\n       \"decline_applications\": \"gig_applications\",\n+      \"edit_event\": \"events\",\n       \"invite_application\": \"gig_applications\",\n*** Update File: /home/pea/harmonise/backend/hasura/eventBookingMetadata.test.ts\n@@\n         \"complete_event\",\n         \"decline_applications\",\n+        \"edit_event\",\n         \"invite_application\",\n*** Update File: /home/pea/harmonise/frontend/RemoteApp.tsx\n@@\n import type {\n   AccountType,\n   LocalAccount,\n   Profile,\n } from \"../shared.types\";\n import { Dashboard } from \"./components/Dashboard/Dashboard\";\n-import { EventsPage } from \"./components/EventsPage/EventsPage\";\n import { ProfileView } from \"./components/ProfileView/ProfileView\";\n*** End Patch\n"
+Tool execution failed: Failed to apply patch: Error: Failed to find expected lines in /home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts:
+      "apply_to_slot": "gig_applications",
+      "complete_event": "events",
+      "decline_applications": "gig_applications",
+      "invite_application": "gig_applications",
+
+Read , lines 1130 to 1155
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingSchema.test.ts",
+  "view_range": [
+    1130,
+    1155
+  ]
+}
+
+Read , lines 225 to 255
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingMetadata.test.ts",
+  "view_range": [
+    225,
+    255
+  ]
+}
+
+Read , lines 10 to 25
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    10,
+    25
+  ]
+}
+
+Search for `const returns: Record|string\[\] = \[|complete_event|publish_event`
+
+Edit , , 
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/eventBookingStore.test.ts backend/hasura/eventBookingSchema.test.ts backend/hasura/eventBookingMetadata.test.ts frontend/components/EventForm/EventForm.test.tsx frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+Tool execution failed with exit code 1
+
+Ran terminal command: npm install --no-save --package-lock=false @electric-sql/pglite
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/eventBookingStore.test.ts backend/hasura/eventBookingSchema.test.ts backend/hasura/eventBookingMetadata.test.ts frontend/components/EventForm/EventForm.test.tsx frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+
+Read , lines 275 to 355
+Completed with input: {
+  "path": "/home/pea/harmonise/README.md",
+  "view_range": [
+    275,
+    355
+  ]
+}
+
+Read , lines 355 to 410
+Completed with input: {
+  "path": "/home/pea/harmonise/README.md",
+  "view_range": [
+    355,
+    410
+  ]
+}
+
+Search for `Read-only preview|Experimental shared|Event listings|events and performance|d...`
+
+Search for `VITE_SHARED_BOOKINGS_PREVIEW|VITE_SHARED_BOOKINGS_WRITE_PREVIEW|events in Has...`
+
+Read , lines 130 to 215
+Completed with input: {
+  "path": "/home/pea/harmonise/shared.functions.ts",
+  "view_range": [
+    130,
+    215
+  ]
+}
+
+Read , lines 351 to 376
+Completed with input: {
+  "path": "/home/pea/harmonise/shared.functions.ts",
+  "view_range": [
+    351,
+    376
+  ]
+}
+
+Read , lines 288 to 312
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    288,
+    312
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/down.sql"
+}
+
+Edit , 
+
+Edit , 
+
+Edit 
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/eventBookingStore.test.ts backend/hasura/eventBookingSchema.test.ts backend/hasura/eventBookingMetadata.test.ts backend/hasura/eventMigrationMetadata.test.ts frontend/components/EventForm/EventForm.test.tsx frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+Tool execution failed with exit code 1
+
+Ran terminal command: npx tsc -b
+Tool execution failed with exit code 1
+
+Ran terminal command: git diff --check && git status --short
+
+Edit , , 
+
+Edit 
+
+Edit 
+
+Ran terminal command: npx tsc -b
+
+Ran terminal command: git diff --check && git status --short
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/eventBookingStore.test.ts backend/hasura/eventBookingSchema.test.ts backend/hasura/eventBookingMetadata.test.ts backend/hasura/eventMigrationMetadata.test.ts frontend/components/EventForm/EventForm.test.tsx frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+
+The Hasura event store, event form, remote route, schema migration, and active permissions are now connected. The focused tests and type-check pass; I’m running the full coverage suite next, then I’ll verify the browser suite and production build.
+
+Ran terminal command: npm run test:coverage
+
+Ask User
+Completed with input: {
+  "message": "One scope decision before I finish Task 2: remote-auth mode currently stores events in each browser’s localStorage. Switching `/events` to Hasura means those existing local events will no longer appear there. Should I add a one-time, promoter-owned import into Hasura, or leave existing browser data untouched and migrate only new event activity?",
+  "requestedSchema": {
+    "properties": {
+      "legacy_events": {
+        "type": "string",
+        "title": "Existing local events",
+        "description": "Choose how to handle events already saved in browser localStorage.",
+        "oneOf": [
+          {
+            "const": "import",
+            "title": "Add a safe one-time import of this promoter’s events to Hasura"
+          },
+          {
+            "const": "leave",
+            "title": "Leave browser data untouched; Hasura stores new activity only"
+          }
+        ],
+        "default": "import"
+      }
+    }
+  }
+}
+
+`Run full test suite with coverage` completed
+
+Read Terminal
+Completed with input: {
+  "shellId": "13",
+  "delay": 0
+}
+
+Search for `003_events_and_bookings/up\.sql|events_and_bookings/up\.sql`
+
+Find files matching `backend/hasura/*Schema.test.ts`
+
+Read , lines 1 to 55
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/reviewSchema.test.ts",
+  "view_range": [
+    1,
+    55
+  ]
+}
+
+Read , lines 1 to 50
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventHistorySchema.test.ts",
+  "view_range": [
+    1,
+    50
+  ]
+}
+
+Read , lines 1 to 60
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/ticketSchema.test.ts",
+  "view_range": [
+    1,
+    60
+  ]
+}
+
+Read , lines 1 to 70
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/ticketRetentionSchema.test.ts",
+  "view_range": [
+    1,
+    70
+  ]
+}
+
+Edit , , , 
+
+Edit 
+
+Ran terminal command: npx vitest run --config vitest.config.ts --maxWorkers=2 backend/hasura/eventBookingSchema.test.ts backend/hasura/reviewSchema.test.ts backend/hasura/eventHistorySchema.test.ts backend/hasura/ticketSchema.test.ts backend/hasura/ticketRetentionSchema.test.ts
+
+Ran terminal command: npx vitest run --config vitest.config.ts --coverage --maxWorkers=4
+Tool execution failed with exit code 1
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/vitest.config.ts"
+}
+
+Read , lines 1 to 35
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventHistorySchema.test.ts",
+  "view_range": [
+    1,
+    35
+  ]
+}
+
+Read , lines 1 to 18
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/ticketRetentionSchema.test.ts",
+  "view_range": [
+    1,
+    18
+  ]
+}
+
+Ran terminal command: git diff --stat && git diff --check
+
+Edit , 
+
+Ran terminal command: npm run test:coverage
+
+Read , lines 150 to 215
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    150,
+    215
+  ]
+}
+
+Read , lines 285 to 380
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    285,
+    380
+  ]
+}
+
+Read , lines 485 to 590
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    485,
+    590
+  ]
+}
+
+Read , lines 1 to 280
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.tsx",
+  "view_range": [
+    1,
+    280
+  ]
+}
+
+Read , lines 560 to 620
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    560,
+    620
+  ]
+}
+
+Read , lines 170 to 380
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
+  "view_range": [
+    170,
+    380
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/playwright.config.ts"
+}
+
+Search for `By default, event|read-only shared-gig|event publishing for|draft event and b...`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/tables/public_events.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/tables/public_performance_slots.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/functions/functions.yaml"
+}
+
+Read , lines 1 to 150
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/drafts/003_events_and_bookings/up.sql",
+  "view_range": [
+    1,
+    150
+  ]
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 0
+}
+
+Read , lines 275 to 345
+Completed with input: {
+  "path": "/home/pea/harmonise/README.md",
+  "view_range": [
+    275,
+    345
+  ]
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 5
+}
+
+Coverage is still running. I’m continuing with the independent browser and production-build checks while it finishes, then I’ll inspect the final diff.
+
+Ran terminal command: npm run e2e
+
+Ran terminal command: npm run build
+
+Ran terminal command: git diff --check && git status --short
+
+Ran terminal command: npx tsc -b
+
+Ran terminal command: git diff --stat
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/migrations/default/1796574701235_events_and_performance_slots/down.sql"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/hasura/metadata/databases/default/functions/public_edit_event.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventSlotFields.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/eventBookingStore.ts"
+}
+
+Read , lines 550 to 625
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    550,
+    625
+  ]
+}
+
+Search for `function londonWallTime|londonWallTime|formatLondonEventTime`
+
+Read , lines 1 to 180
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    1,
+    180
+  ]
+}
+
+Read , lines 180 to 340
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    180,
+    340
+  ]
+}
+
+Read , lines 300 to 450
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    300,
+    450
+  ]
+}
+
+Read , lines 500 to 620
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    500,
+    620
+  ]
+}
+
+Read , lines 470 to 520
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/SharedEventsPage/SharedEventsPage.tsx",
+  "view_range": [
+    470,
+    520
+  ]
+}
+
+Read , lines 308 to 365
+Completed with input: {
+  "path": "/home/pea/harmonise/shared.functions.ts",
+  "view_range": [
+    308,
+    365
+  ]
+}
+
+Search for `ambiguous|occurrence`
+
+Read , lines 300 to 355
+Completed with input: {
+  "path": "/home/pea/harmonise/frontend/components/EventForm/EventForm.test.tsx",
+  "view_range": [
+    300,
+    355
+  ]
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "20",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "21",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "20",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 30
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 20
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 30
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "17",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 0
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/backend/hasura/accountProfileSchema.test.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/harmonise/vitest.config.ts"
+}
+
+Search for `beforeAll\(async[\s\S]*?,\s*60_000|beforeAll\(async`
+
+`Run Playwright end-to-end tests` completed
+
+Read Terminal
+Completed with input: {
+  "shellId": "18",
+  "delay": 0
+}
+
+The browser suite and production build passed. Full coverage exposed one remaining PGlite setup timeout, and I also found that Hasura’s `+00:00` timestamps can fail the edit form’s repeated-hour identity check; I’m addressing both before final verification.
+
+Edit , , 
+
+Edit 
+
+Ran terminal command: npx vitest run --config vitest.config.ts backend/hasura/accountProfileSchema.test.ts frontend/components/EventForm/EventForm.test.tsx frontend/components/SharedEventsPage/SharedEventsPage.test.tsx frontend/RemoteApp.test.tsx
+
+Ran terminal command: npx tsc -b
+
+Ran terminal command: git diff --check
+
+Read Terminal
+Completed with input: {
+  "shellId": "23",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "24",
+  "delay": 0
+}
+
+Ran terminal command: git diff -- frontend/components/EventForm/EventForm.tsx frontend/components/EventForm/EventForm.test.tsx backend/hasura/accountProfileSchema.test.ts
+
+Read Terminal
+Completed with input: {
+  "shellId": "23",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "24",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "23",
+  "delay": 15
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "24",
+  "delay": 15
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "23",
+  "delay": 15
+}
+
+The focused tests (136) and TypeScript check pass. I’m rerunning the full coverage suite by itself to avoid the contention that caused the earlier PGlite timeout.
+
+Ran terminal command: npm run test:coverage
+
+Ran terminal command: git diff --check && git status --short && git diff --stat
+
+Read Terminal
+Completed with input: {
+  "shellId": "27",
+  "delay": 30
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "27",
+  "delay": 120
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "27",
+  "delay": 120
+}
+
+Ran terminal command: ps -eo pid,etime,pcpu,pmem,args | grep -E 'vitest|npm run test:coverage' | grep -v grep
+
+Read Terminal
+Completed with input: {
+  "shellId": "27",
+  "delay": 120
+}
+
+Ran terminal command: ps -eo pid,etime,pcpu,pmem,args | grep -E 'vitest|npm run test:coverage' | grep -v grep
+
+Read Terminal
+Completed with input: {
+  "shellId": "27",
+  "delay": 60
+}
+
+Edit 
+
+The full suite now passes: 872 tests passed, with 3 skipped. Coverage is 99.93% statements and 99.92% lines; I’ve simplified the timestamp normalization to remove a redundant invalid-date branch and am doing final build and focused checks.
+
+Ran terminal command: npx vitest run --config vitest.config.ts frontend/components/EventForm/EventForm.test.tsx
+
+Ran terminal command: npm run build
+
+Ran terminal command: git diff --check
+
+Read Terminal
+Completed with input: {
+  "shellId": "31",
+  "delay": 0
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 0
+}
+
+Ran terminal command: git status --short && git diff --check
+
+Read Terminal
+Completed with input: {
+  "shellId": "31",
+  "delay": 15
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 15
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "31",
+  "delay": 20
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 20
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 30
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 30
+}
+
+Read Terminal
+Completed with input: {
+  "shellId": "33",
+  "delay": 0
+}
+
+Implemented Task 2: remote event discovery, publishing, editing, and filtering now use Hasura, with an active event and performance-slot migration and permissions. Event editing preserves slot IDs/statuses and correctly handles ambiguous London times returned with `+00:00` offsets. Existing browser-stored events remain untouched and are not imported.
+
+- **Verification:** 872 tests passed, 3 skipped; 25 Playwright tests passed; TypeScript check, production build, and `git diff --check` passed.
+- **Coverage:** 99.93% statements, 99.81% branches, 99.77% functions, 99.92% lines—not 100%.
+- **Not live-verified:** The migration and metadata have not been applied to a Hasura instance.
+
+Key changes: `Hasura migration`, `event page`, and `README`.

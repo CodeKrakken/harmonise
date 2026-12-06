@@ -1,0 +1,45 @@
+table:
+  name: events
+  schema: public
+array_relationships:
+  - name: performance_slots
+    using:
+      foreign_key_constraint_on:
+        table:
+          name: performance_slots
+          schema: public
+        column: event_id
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - id
+        - promoter_id
+        - title
+        - description
+        - starts_at
+        - location
+        - ticket_price_pence
+        - capacity
+        - status
+      filter:
+        status:
+          _neq: draft
+  - role: user
+    permission:
+      columns:
+        - id
+        - promoter_id
+        - title
+        - description
+        - starts_at
+        - location
+        - ticket_price_pence
+        - capacity
+        - status
+      filter:
+        _or:
+          - status:
+              _neq: draft
+          - promoter_id:
+              _eq: X-Hasura-User-Id

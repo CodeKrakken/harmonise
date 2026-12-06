@@ -29,6 +29,7 @@ type PublishableEvent = Pick<
 
 type Mutation =
   | "publish_event"
+  | "edit_event"
   | "complete_event"
   | "apply_to_slot"
   | "invite_application"
@@ -167,7 +168,9 @@ function eventFromRow(value: unknown): LiveEvent {
     throw new Error(INVALID_DATA);
   }
 
-  const venue = venueId(row.accepted_event_venues);
+  const venue = row.accepted_event_venues === undefined
+    ? undefined
+    : venueId(row.accepted_event_venues);
   const event: LiveEvent = {
     id: identifier(row.id),
     promoterId: identifier(row.promoter_id),
@@ -309,7 +312,6 @@ function createEventBookingStore(client: HasuraClient) {
           performance_slots(order_by: {start_time: asc}) {
             id title genre start_time duration_minutes financial_terms status
           }
-          ${VENUE_FIELDS}
         }
       }
     `));
@@ -450,6 +452,19 @@ function createEventBookingStore(client: HasuraClient) {
     }, event.id);
   }
 
+  async function edit(event: LiveEvent): Promise<void> {
+    await mutateOne("edit_event", {
+      requested_event_id: event.id,
+      event_title: event.title,
+      event_description: event.description,
+      event_starts_at: event.startsAt,
+      event_location: event.location,
+      event_ticket_price_pence: event.ticketPricePence,
+      event_capacity: event.capacity,
+      requested_slots: event.slots,
+    }, event.id);
+  }
+
   async function complete(eventId: string): Promise<void> {
     await mutateOne("complete_event", {
       requested_event_id: eventId,
@@ -542,6 +557,7 @@ function createEventBookingStore(client: HasuraClient) {
     getVenueRequests,
     getVenueAvailability,
     publish,
+    edit,
     complete,
     apply,
     invite,

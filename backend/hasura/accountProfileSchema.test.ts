@@ -26,7 +26,7 @@ describe("account and role-profile schema", () => {
       INSERT INTO public.venue_profiles (profile_id, capacity, address)
         VALUES ('schema-venue', 120, '1 Test Road');
     `);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await database.close();

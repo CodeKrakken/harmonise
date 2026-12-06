@@ -273,7 +273,7 @@ describe("SharedEventsPage", () => {
       .toBeInTheDocument();
     expect(screen.getByText(/Opening act.*Soul.*Fixed fee £50.00/))
       .toBeInTheDocument();
-    expect(screen.getByText(/read-only preview/i))
+    expect(screen.getByText(/read-only event preview/i))
       .toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /apply|reserve|publish/i }))
       .not.toBeInTheDocument();
@@ -285,6 +285,55 @@ describe("SharedEventsPage", () => {
     await user.type(screen.getByLabelText("Filter by location"), "camden");
     await user.type(screen.getByLabelText("Filter by date"), "2027-07-15");
     expect(screen.getByText("Shared soul night")).toBeInTheDocument();
+  });
+
+  it("lets a promoter edit an event and its performance slots", async () => {
+    const user = userEvent.setup();
+    let updated = false;
+    const request = vi.fn(async (query: string) => {
+      if (query.includes("BookingEvents")) {
+        return {
+          events: [{
+            ...eventRow,
+            title: updated ? "Updated soul night" : eventRow.title,
+            performance_slots: [{
+              ...eventRow.performance_slots[0],
+              title: updated ? "Headline act" : "Opening act",
+            }],
+          }],
+        };
+      }
+      if (query.includes("mutation edit_event")) {
+        updated = true;
+        return { edit_event: [{ id: eventRow.id }] };
+      }
+      throw new Error("Unexpected request.");
+    });
+    render(
+      <SharedEventsPage
+        client={clientFor(request)}
+        currentAccount={promoter}
+        eventWritesEnabled
+      />,
+    );
+
+    await screen.findByRole("article");
+    await user.click(screen.getByRole("button", {
+      name: "Edit Shared soul night",
+    }));
+    expect(screen.getByLabelText("Event title")).toHaveValue("Shared soul night");
+    expect(screen.getByLabelText("Slot title")).toHaveValue("Opening act");
+    await user.clear(screen.getByLabelText("Event title"));
+    await user.type(screen.getByLabelText("Event title"), "Updated soul night");
+    await user.clear(screen.getByLabelText("Slot title"));
+    await user.type(screen.getByLabelText("Slot title"), "Headline act");
+    await user.click(screen.getByRole("button", { name: "Save event" }));
+
+    expect(await screen.findByText("Event updated.")).toBeInTheDocument();
+    expect(await screen.findByText("Updated soul night")).toBeInTheDocument();
+    expect(screen.getByText(/Headline act.*Soul/)).toBeInTheDocument();
+    expect(request.mock.calls.some(([query]) =>
+      query.includes("mutation edit_event"))).toBe(true);
   });
 
   it("shows a backend error without using local events, and retries", async () => {

@@ -633,8 +633,7 @@ describe("RemoteApp", () => {
     }
   });
 
-  it("uses shared reads instead of browser events in preview mode", async () => {
-    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+  it("uses Hasura event reads instead of browser events by default", async () => {
     localStorage.setItem("live-music-events", JSON.stringify([{
       title: "Local-only event",
     }]));
@@ -669,6 +668,27 @@ describe("RemoteApp", () => {
     expect(requests.some((item) => item.query.includes("BookingEvents")))
       .toBe(true);
     localStorage.removeItem("live-music-events");
+  });
+
+  it("allows an authenticated promoter to create Hasura events without booking previews", async () => {
+    setSignedIn("clerk-promoter", null);
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-promoter",
+        email: "promoter@example.test",
+        name: "Promoter",
+        account_type: "promoter",
+      },
+    });
+
+    renderRemote("/events");
+
+    expect(await screen.findByRole("button", { name: "Create event" }))
+      .toBeInTheDocument();
+    expect(requests.find((item) => item.query.includes("BookingEvents"))
+      ?.headers.get("authorization")).toBe("Bearer hasura-session-token");
+    expect(screen.queryByRole("button", { name: "Review applications" }))
+      .not.toBeInTheDocument();
   });
 
   it("does not display a local dashboard in shared preview mode", () => {

@@ -227,6 +227,11 @@
       "permissions": [{ "role": "user" }]
     },
     {
+      "function": { "schema": "public", "name": "edit_event" },
+      "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
+      "permissions": [{ "role": "user" }]
+    },
+    {
       "function": { "schema": "public", "name": "complete_event" },
       "configuration": { "exposed_as": "mutation", "session_argument": "hasura_session" },
       "permissions": [{ "role": "user" }]

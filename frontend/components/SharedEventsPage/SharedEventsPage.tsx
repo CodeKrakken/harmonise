@@ -25,6 +25,7 @@ type SharedEventsPageProps = {
   profiles?: Profile[];
   currentAccount?: LocalAccount;
   writesEnabled?: boolean;
+  eventWritesEnabled?: boolean;
   reviewsEnabled?: boolean;
   ticketsEnabled?: boolean;
 };
@@ -49,6 +50,7 @@ function SharedEventsPage({
   profiles = [],
   currentAccount,
   writesEnabled = false,
+  eventWritesEnabled = writesEnabled,
   reviewsEnabled = false,
   ticketsEnabled = false,
 }: SharedEventsPageProps) {
@@ -56,6 +58,7 @@ function SharedEventsPage({
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState<EventFilters>({});
   const [creating, setCreating] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<LiveEvent>();
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
   const [notice, setNotice] = useState("");
@@ -76,6 +79,10 @@ function SharedEventsPage({
     ? currentAccount.id
     : undefined;
   const promoterId = writesEnabled && currentAccount?.accountType === "promoter"
+    ? currentAccount.id
+    : undefined;
+  const eventPromoterId = eventWritesEnabled &&
+    currentAccount?.accountType === "promoter"
     ? currentAccount.id
     : undefined;
   const applicationsAccountId = bandId ?? (reviewing ? promoterId : undefined);
@@ -162,16 +169,19 @@ function SharedEventsPage({
     };
   }, [applicationsAccountId, client, applicationAttempt]);
 
-  async function publishEvent(
+  async function saveEvent(
     promoter: LocalAccount,
     details: Omit<LiveEvent, "id" | "status" | "promoterId">,
+    eventToEdit?: LiveEvent,
   ): Promise<void> {
-    const event: LiveEvent = {
-      ...details,
-      id: crypto.randomUUID(),
-      promoterId: promoter.id,
-      status: "open",
-    };
+    const event: LiveEvent = eventToEdit
+      ? { ...eventToEdit, ...details }
+      : {
+        ...details,
+        id: crypto.randomUUID(),
+        promoterId: promoter.id,
+        status: "open",
+      };
     const errors = validateEvent(event);
     setPublishError("");
     setNotice("");
@@ -182,9 +192,14 @@ function SharedEventsPage({
 
     setPublishing(true);
     try {
-      await createEventBookingStore(client).publish(event);
+      if (eventToEdit) {
+        await createEventBookingStore(client).edit(event);
+      } else {
+        await createEventBookingStore(client).publish(event);
+      }
       setCreating(false);
-      setNotice("Event published.");
+      setEditingEvent(undefined);
+      setNotice(eventToEdit ? "Event updated." : "Event published.");
       setAttempt((previous) => previous + 1);
     } catch (cause: unknown) {
       const message = cause instanceof Error
@@ -284,8 +299,11 @@ function SharedEventsPage({
         </p>
       ) : (
         <p>
-          Read-only preview: applications, bookings, reviews and
-          ticket reservations are not available here yet.
+          {eventWritesEnabled
+            ? "Events and performance slots are stored in Hasura."
+            : "Read-only event preview: events and performance slots are loaded from Hasura."}
+          {" "}Applications, bookings, reviews and ticket reservations
+          are not available here yet.
         </p>
       )}
       {writesEnabled && reviewsEnabled && currentAccount && (
@@ -318,22 +336,44 @@ function SharedEventsPage({
           )}
         </>
       )}
-      {writesEnabled && currentAccount?.accountType === "promoter" && (
+      {eventWritesEnabled && currentAccount?.accountType === "promoter" && (
         <>
-          {!creating ? (
+          {!creating && !editingEvent ? (
             <button type="button" onClick={() => setCreating(true)}>
               Create event
             </button>
-          ) : (
+          ) : creating ? (
             <fieldset disabled={publishing}>
               <EventForm
                 promoter={currentAccount}
                 onSubmit={(details) => {
-                  void publishEvent(currentAccount, details);
+                  void saveEvent(currentAccount, details);
                 }}
               />
+              <button type="button" onClick={() => setCreating(false)}>
+                Cancel event creation
+              </button>
             </fieldset>
-          )}
+          ) : editingEvent ? (
+            <fieldset disabled={publishing}>
+              <EventForm
+                key={editingEvent.id}
+                promoter={currentAccount}
+                initialEvent={editingEvent}
+                submitLabel="Save event"
+                onSubmit={(details) => {
+                  void saveEvent(currentAccount, details, editingEvent);
+                }}
+              />
+              <button type="button" onClick={() => setEditingEvent(undefined)}>
+                Cancel event edit
+              </button>
+            </fieldset>
+          ) : null}
+        </>
+      )}
+      {writesEnabled && currentAccount?.accountType === "promoter" && (
+        <>
           <button type="button" onClick={() => setReviewing(true)}>
             Review applications
           </button>
@@ -450,6 +490,26 @@ function SharedEventsPage({
       )}
       {state.status === "loaded" && (
         <>
+          {eventPromoterId && (
+            <section aria-label="Your events">
+              <h2>Your events</h2>
+              {state.events.filter((event) =>
+                event.promoterId === eventPromoterId &&
+                event.status === "open",
+              ).map((event) => (
+                <button
+                  type="button"
+                  key={event.id}
+                  onClick={() => {
+                    setCreating(false);
+                    setEditingEvent(event);
+                  }}
+                >
+                  Edit {event.title}
+                </button>
+              ))}
+            </section>
+          )}
           {promoterId && (
             <section aria-label="Complete events">
               {state.events.filter((event) =>

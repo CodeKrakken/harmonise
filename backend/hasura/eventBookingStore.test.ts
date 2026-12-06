@@ -112,14 +112,14 @@ function createClient(response: unknown) {
 
 describe("createEventBookingStore", () => {
   it("reads public events, slots and accepted venues", async () => {
-    const { client, request } = createClient({ events: [eventRow] });
+    const { client, request } = createClient({
+      events: [{ ...eventRow, accepted_event_venues: [] }],
+    });
     const result = await createEventBookingStore(client).getEvents();
 
-    expect(result).toEqual([{ ...event, venueId: "venue" }]);
-    expect(request.mock.calls[0][0])
-      .toContain("accepted_event_venues");
-    expect(request.mock.calls[0][0])
-      .not.toContain("venue_booking_requests");
+    expect(result).toEqual([event]);
+    expect(request.mock.calls[0][0]).not.toContain("accepted_event_venues");
+    expect(request.mock.calls[0][0]).not.toContain("venue_booking_requests");
   });
 
   it("reads an event without a venue or performance slots", async () => {
@@ -382,6 +382,39 @@ describe("createEventBookingStore", () => {
         event_ticket_price_pence: event.ticketPricePence,
         event_capacity: event.capacity,
         requested_slots: event.slots,
+      },
+    });
+  });
+
+  it("edits event and slot details without sending an actor identity", async () => {
+    const updated: LiveEvent = {
+      ...event,
+      title: "Updated show",
+      slots: [{
+        ...event.slots[0],
+        id: "66666666-6666-4666-8666-666666666666",
+        title: "Headline",
+      }],
+    };
+    const { client, request } = createClient({
+      edit_event: [{ id: event.id }],
+    });
+
+    await createEventBookingStore(client).edit(updated);
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0]).toContain("edit_event(args: $args)");
+    expect(request.mock.calls[0][0]).toContain("$args: edit_event_args!");
+    expect(request.mock.calls[0][1]).toEqual({
+      args: {
+        requested_event_id: event.id,
+        event_title: updated.title,
+        event_description: updated.description,
+        event_starts_at: updated.startsAt,
+        event_location: updated.location,
+        event_ticket_price_pence: updated.ticketPricePence,
+        event_capacity: updated.capacity,
+        requested_slots: updated.slots,
       },
     });
   });
