@@ -18854,3 +18854,53 @@ Lines: 100% (2,726/2,726)
 I added tests for financial-term prefills and event-form cancellation, and simplified the event-form conditional to remove an unreachable branch. Changes are in EventForm.test.tsx, SharedEventsPage.test.tsx, and SharedEventsPage.tsx.
 
 Validation passed: coverage suite (890 passed, 3 skipped), Playwright (26 passed), production build, and git diff --check. The build emitted existing dependency-directive and bundle-size warnings, but succeeded. Live Hasura/Neon verification remains outstanding; Task 4 has not been started.
+
+TASK 4
+
+Task 4 of 8 — Migrate venue availability and bookings to Hasura
+Task 3 is complete. Implement Task 4 only.
+
+Objective
+Move venue availability and venue booking requests from localStorage to Hasura GraphQL, preserving the existing functionality and business rules.
+
+Scope
+Inspect the existing venue availability and booking implementation, including types, stores, components and tests.
+Implement the necessary Hasura database tables, relationships, permissions and metadata.
+Migrate venue availability records to Hasura.
+Migrate venue booking requests to Hasura.
+Support the existing workflow:
+Promoters find available venues.
+Promoters request venue bookings for events.
+Venues review booking requests.
+Venues accept or reject requests.
+Promoters can see the resulting booking status.
+Preserve the existing rule that an event can proceed without an in-app venue booking.
+Ensure venue bookings are associated with the correct venue, promoter and event.
+Enforce account-type permissions and data isolation.
+Replace localStorage persistence for these features with Hasura.
+Testing requirements
+Follow strict TDD: write failing tests before implementation.
+Add unit tests for business rules and state transitions.
+Add Hasura integration tests for persistence, relationships and permissions.
+Add Playwright tests covering the complete venue availability and booking workflow using separate accounts.
+Test duplicate requests, invalid state transitions, unauthorised actions and relevant edge cases.
+Maintain the 100% coverage target.
+Run the full existing test suite and production build.
+Restrictions
+Do not modify Tasks 1–3 unless a genuine integration defect prevents this task from working.
+Do not start Task 5.
+Do not change existing business rules or introduce new features.
+Do not migrate unrelated localStorage data.
+Do not redesign the database or authentication architecture.
+Do not introduce unnecessary dependencies or abstractions.
+Do not use TypeScript any.
+Do not expand the agreed roadmap.
+Completion report
+When finished, report:
+
+Database tables, relationships and permissions created or changed.
+Functionality migrated.
+Files changed.
+Tests run and results.
+Any outstanding problems.
+Stop after reporting. Wait for approval before proceeding to Task 5.
