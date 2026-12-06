@@ -6,6 +6,7 @@ import { App } from "./App";
 import { RemoteApp } from "./RemoteApp";
 import { sampleProfiles } from "../shared.data";
 import type { Profile } from "../shared.types";
+import * as ProfileEditorModule from "./components/ProfileEditor/ProfileEditor";
 
 const clerk = vi.hoisted(() => ({
   auth: {
@@ -315,6 +316,31 @@ describe("RemoteApp", () => {
       .toMatchObject({ attendeeName: null, attendeeEmail: null, quantity: 1 });
   });
 
+  it("warns when browser-local reservation retention cannot be checked", () => {
+    setupBackend();
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "missing", eventTitle: "Unknown", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    renderRemote();
+    expect(screen.getByRole("alert")).toHaveTextContent("attendee details could not be checked");
+  });
+
+  it.each([
+    ["/dashboard", "Shared dashboard is unavailable."],
+    ["/profile/edit", "Profile editing is unavailable."],
+  ])("does not display %s when account loading fails", async (path, message) => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    setSignedIn("missing-account", null);
+    setupBackend();
+    renderRemote(path);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /shared dashboard/i })).not.toBeInTheDocument();
+  });
+
   it("only exposes experimental profile editing when enabled and signed in", async () => {
     vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
     setupBackend();
@@ -338,6 +364,49 @@ describe("RemoteApp", () => {
     } });
     renderRemote(`/profiles/${venue.id}`);
     expect(await screen.findByText("2027-06-01")).toBeInTheDocument();
+  });
+
+  it("does not fetch shared data for a sample venue", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
+    const { requests } = setupBackend();
+    renderRemote(`/profiles/${sampleProfiles[2].id}`);
+    expect(await screen.findByText("Shared availability is unavailable for sample profiles.")).toBeInTheDocument();
+    expect(screen.getByText("Shared reputation is unavailable for sample profiles.")).toBeInTheDocument();
+    expect(screen.getByText("Shared event history is unavailable for sample profiles.")).toBeInTheDocument();
+    expect(requests.some((item) => /VenueAvailability|ReviewReputation|ProfileReviews|CompletedEventHistory/.test(item.query))).toBe(false);
+  });
+
+  it("waits for authentication before fetching shared details for a real venue", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
+    clerk.auth.isLoaded = false;
+    const venue = { ...sampleProfiles[2], id: "shared-venue" };
+    const { requests } = setupBackend({ profiles: [venue] });
+    const page = renderRemote(`/profiles/${venue.id}`);
+    expect(await screen.findAllByText("Loading authentication…")).toHaveLength(3);
+    expect(requests.some((item) => /VenueAvailability|ReviewReputation|ProfileReviews|CompletedEventHistory/.test(item.query))).toBe(false);
+    clerk.auth.isLoaded = true;
+    page.rerender(<RemoteApp />);
+    expect(await screen.findByText("Open to requests for any date.")).toBeInTheDocument();
+    expect(await screen.findByText("Not yet reviewed")).toBeInTheDocument();
+    expect(await screen.findByText("No completed events yet.")).toBeInTheDocument();
+  });
+
+  it("prevents profile editing while authentication or account identification is incomplete", () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    setupBackend();
+    clerk.auth.isLoaded = false;
+    const page = renderRemote("/profile/edit");
+    expect(screen.getByText("Loading authentication…")).toBeInTheDocument();
+    clerk.auth.isLoaded = true;
+    clerk.auth.isSignedIn = true;
+    clerk.auth.userId = undefined;
+    page.rerender(<RemoteApp />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not identify your signed-in account.");
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
   });
 
   it("saves the signed-in profile using an authenticated combined mutation", async () => {
@@ -375,6 +444,112 @@ describe("RemoteApp", () => {
     profiles.push(profile);
     await user.click(screen.getByRole("button", { name: "Reload saved profile" }));
     expect(await screen.findByLabelText("Location")).toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])("ignores an editor profile read after sign-out on %s", async (outcome) => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { fetcher } = setupBackend({
+      profiles: [profile], account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    const original = fetcher.getMockImplementation();
+    if (!original) throw new Error("Missing backend handler.");
+    let finish: (response: Response) => void = () => {};
+    let fail: (reason: unknown) => void = () => {};
+    fetcher.mockImplementation((input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query: string; variables?: { where?: Record<string, unknown> } };
+      if (body.query.includes("query Profiles") && body.variables?.where?.id) {
+        return new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+      }
+      return original(input, init);
+    });
+    const page = renderRemote("/profile/edit");
+    expect(await screen.findByText("Loading your profile…")).toBeInTheDocument();
+    clerk.auth.isSignedIn = false;
+    clerk.auth.userId = null;
+    page.rerender(<RemoteApp />);
+    expect(screen.getByText("Sign in to edit your profile.")).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "success") finish(jsonResponse({ data: { profiles: [graphProfile(profile)] } }));
+      else fail(new Error("Old profile read failed."));
+    });
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Old profile read failed.")).not.toBeInTheDocument();
+  });
+
+  it("does not navigate on a completed profile save after sign-out", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { fetcher } = setupBackend({
+      profiles: [profile], account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    const original = fetcher.getMockImplementation();
+    if (!original) throw new Error("Missing backend handler.");
+    let finish: (response: Response) => void = () => {};
+    fetcher.mockImplementation((input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query: string };
+      if (body.query.includes("mutation SaveProfile")) return new Promise((resolve) => { finish = resolve; });
+      return original(input, init);
+    });
+    const page = renderRemote("/profile/edit");
+    await screen.findByLabelText("Location");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(fetcher.mock.calls.some(([, init]) =>
+      String(init?.body).includes("mutation SaveProfile"))).toBe(true));
+    clerk.auth.isSignedIn = false;
+    clerk.auth.userId = null;
+    page.rerender(<RemoteApp />);
+    expect(screen.getByText("Sign in to edit your profile.")).toBeInTheDocument();
+    await act(async () => finish(jsonResponse({ data: {
+      insert_profiles_one: { id: profile.id }, insert_band_profiles_one: { profile_id: profile.id },
+    } })));
+    expect(screen.getByText("Sign in to edit your profile.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/profile/edit");
+  });
+
+  it("reports a non-Error failure while loading the shared editor", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { fetcher } = setupBackend({
+      profiles: [profile], account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    const original = fetcher.getMockImplementation();
+    if (!original) throw new Error("Missing backend handler.");
+    fetcher.mockImplementation((input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query: string; variables?: { where?: Record<string, unknown> } };
+      if (body.query.includes("query Profiles") && body.variables?.where?.id) return Promise.reject("offline");
+      return original(input, init);
+    });
+    renderRemote("/profile/edit");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your profile.");
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+  });
+
+  it("requires a reload after a non-Error shared profile save failure", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { fetcher } = setupBackend({
+      profiles: [profile], account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    const original = fetcher.getMockImplementation();
+    if (!original) throw new Error("Missing backend handler.");
+    fetcher.mockImplementation((input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query: string };
+      if (body.query.includes("mutation SaveProfile")) return Promise.reject("offline");
+      return original(input, init);
+    });
+    renderRemote("/profile/edit");
+    await screen.findByLabelText("Location");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Backend request failed.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Save outcome is uncertain");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
   });
 
   it("keeps edits after an uncertain remote save and requires reloading before retrying", async () => {
@@ -420,6 +595,34 @@ describe("RemoteApp", () => {
     page.rerender(<RemoteApp />);
     await act(async () => { resolveToken("old-token"); });
     expect(requests.some((item) => item.query.includes("mutation SaveProfile"))).toBe(false);
+  });
+
+  it("rejects a stale editor save before requesting a token for the new identity", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    const saves: Array<(updated: Profile) => Promise<void>> = [];
+    const OriginalEditor = ProfileEditorModule.ProfileEditor;
+    const editor = vi.spyOn(ProfileEditorModule, "ProfileEditor").mockImplementation((props) => {
+      saves.push(props.onSave);
+      return <OriginalEditor {...props} />;
+    });
+    try {
+      setSignedIn(profile.id, null);
+      const { requests } = setupBackend({
+        profiles: [profile],
+        account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+      });
+      const page = renderRemote("/profile/edit");
+      await screen.findByLabelText("Location");
+      const staleSave = saves.at(-1);
+      if (!staleSave) throw new Error("Editor save handler not captured.");
+      clerk.auth.userId = "clerk-other";
+      page.rerender(<RemoteApp />);
+      await expect(staleSave(profile)).rejects.toThrow("Your session changed.");
+      expect(requests.some((item) => item.query.includes("mutation SaveProfile"))).toBe(false);
+    } finally {
+      editor.mockRestore();
+    }
   });
 
   it("uses shared reads instead of browser events in preview mode", async () => {

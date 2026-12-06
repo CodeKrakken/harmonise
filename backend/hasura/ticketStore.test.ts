@@ -68,6 +68,20 @@ describe("shared ticket store", () => {
     await expect(createSharedTicketStore(invalid).getReservations("event")).rejects.toThrow("invalid ticket data");
   });
 
+  it("rejects malformed attendee emails returned in reservation data", async () => {
+    const client = clientFor({ ticket_reservations: [{
+      ...receipt, attendee_name: "Alice", attendee_email: "not-an-email",
+    }] }).client;
+    await expect(createSharedTicketStore(client).getReservations("event")).rejects.toThrow("invalid ticket data");
+  });
+
+  it("rejects reservations returned for a different event", async () => {
+    const client = clientFor({ ticket_reservations: [{
+      ...receipt, event_id: "another-event", attendee_name: "Alice", attendee_email: "alice@example.test",
+    }] }).client;
+    await expect(createSharedTicketStore(client).getReservations("event")).rejects.toThrow("invalid ticket data");
+  });
+
   it("reads event-scoped grants and sets access with a validated response", async () => {
     const read = clientFor({ ticketing_grants: [{ event_id: "event", profile_id: "band", active: true }] });
     await expect(createSharedTicketStore(read.client).getGrants("event"))

@@ -77,6 +77,8 @@ describe("TicketOrderStore", () => {
       expect(store.getReservedQuantity(event.id)).toBe(2);
       expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0].attendeeEmail)
         .toBeNull();
+      expect(store.purgeExpiredAttendeeDetails([])).toEqual({ unmatchedOrders: 0, removedOrders: 0 });
+      expect(store.getAll()).toEqual([{ ...order, attendeeName: null, attendeeEmail: null }]);
     } finally {
       vi.useRealTimers();
     }

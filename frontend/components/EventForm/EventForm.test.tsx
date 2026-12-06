@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { EventForm } from "./EventForm";
+import { readSlot } from "./EventSlotFields";
 import type { LocalAccount } from "../../../shared.types";
 
 const promoter: LocalAccount = {
@@ -39,6 +40,16 @@ function fillEvent(startsAt: string) {
 }
 
 describe("EventForm", () => {
+  it("rejects an unrecognised financial arrangement instead of publishing terms", () => {
+    const data = new FormData();
+    data.set("slot-1-arrangement", "unknown");
+    expect(() => readSlot(data, 1)).toThrow("Choose a valid financial arrangement.");
+  });
+
+  it("rejects a slot with no financial arrangement", () => {
+    expect(() => readSlot(new FormData(), 1)).toThrow("Choose a valid financial arrangement.");
+  });
+
   it("publishes multiple slots with their own financial arrangements", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

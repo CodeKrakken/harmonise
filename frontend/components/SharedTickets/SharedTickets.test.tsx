@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
@@ -59,6 +59,25 @@ describe("SharedTickets", () => {
     expect(await screen.findByRole("button", { name: "Grant ticketing access to venue" })).toBeInTheDocument();
   });
 
+  it("reports uncertain access changes and refreshes the current grant state", async () => {
+    const user = userEvent.setup();
+    let active = false;
+    const client = clientFor(async (query) => {
+      if (query.includes("set_ticketing_access")) {
+        active = true;
+        throw new Error("Access response lost.");
+      }
+      if (query.includes("TicketingGrants")) return { ticketing_grants: active
+        ? [{ event_id: event.id, profile_id: "venue", active: true }] : [] };
+      return data(query);
+    });
+    render(<SharedTickets event={{ ...event, venueId: "venue" }} client={client} account={promoter} />);
+    await user.click(await screen.findByRole("button", { name: "Grant ticketing access to venue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("may have succeeded");
+    expect(await screen.findByRole("button", { name: "Revoke ticketing access from venue" }))
+      .toBeInTheDocument();
+  });
+
   it("fetches private reservations only for an explicitly granted participant", async () => {
     const queries: string[] = [];
     const client = clientFor(async (query) => {
@@ -73,6 +92,24 @@ describe("SharedTickets", () => {
     expect(queries.some((query) => query.includes("TicketReservations"))).toBe(true);
   });
 
+  it("shows confirmed bands and previously granted participants for access management", async () => {
+    const client = clientFor(async (query) => {
+      if (query.includes("ConfirmedBookings")) return { confirmed_bookings: [{
+        id: "booking", application_id: "application", event_id: event.id, event_title: event.title,
+        slot_id: "slot", slot_title: "Opening", promoter_id: promoter.id, band_id: band.id,
+        band_name: band.username, starts_at: event.startsAt, financial_terms: { type: "no_guarantee" },
+        confirmed_at: "2020-01-01T10:00:00Z", event: { accepted_event_venues: [] },
+      }] };
+      if (query.includes("TicketingGrants")) return { ticketing_grants: [
+        { event_id: event.id, profile_id: "former-band", active: true },
+      ] };
+      return data(query);
+    });
+    mount(client, promoter);
+    expect(await screen.findByRole("button", { name: "Grant ticketing access to Band" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoke ticketing access from former-band" })).toBeInTheDocument();
+  });
+
   it("shows guests availability without fetching private reservations", async () => {
     const calls: string[] = [];
     mount(clientFor(async (query) => { calls.push(query); return data(query); }));
@@ -82,6 +119,63 @@ describe("SharedTickets", () => {
     expect(screen.queryByRole("form", { name: "Create ticket type" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Number of tickets")).toHaveAttribute("max", "4");
     expect(screen.getByText(/four tickets per email per event/i)).toBeInTheDocument();
+  });
+
+  it("does not offer reservations for sold-out or closed events", async () => {
+    const soldOut = clientFor(async (query) => query.includes("TicketInventory") ? {
+      ticket_types: [type], ticket_availability: [{ ...availability, reserved_quantity: 50, remaining: 0 }],
+    } : data(query));
+    const page = mount(soldOut);
+    expect(await screen.findByText("Sold out")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+    page.rerender(<SharedTickets event={{ ...event, status: "completed" }}
+      client={clientFor(async (query) => data(query))} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+  });
+
+  it("does not display an old account's result after a pending ticket-type creation", async () => {
+    const user = userEvent.setup();
+    let finish: (result: unknown) => void = () => {};
+    const client = clientFor((query) => query.includes("create_ticket_type")
+      ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(data(query)));
+    const page = mount(client, promoter);
+    const form = await screen.findByRole("form", { name: "Create ticket type" });
+    await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "20");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    page.rerender(<SharedTickets event={event} client={client} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    await act(async () => finish({ create_ticket_type: [] }));
+    expect(screen.queryByText(/may have succeeded/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Create ticket type" })).not.toBeInTheDocument();
+  });
+
+  it("ignores a successful ticket-type creation after changing accounts", async () => {
+    const user = userEvent.setup();
+    let finish: (result: unknown) => void = () => {};
+    let typeId: unknown;
+    const client = clientFor((query, variables) => {
+      if (query.includes("create_ticket_type")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("requested_type_id" in args)) throw new Error("Missing id.");
+        typeId = args.requested_type_id;
+        return new Promise((resolve) => { finish = resolve; });
+      }
+      return Promise.resolve(data(query));
+    });
+    const page = mount(client, promoter);
+    const form = await screen.findByRole("form", { name: "Create ticket type" });
+    await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "20");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    page.rerender(<SharedTickets event={event} client={client} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    await act(async () => finish({ create_ticket_type: [{ id: typeId }] }));
+    expect(screen.queryByText("Ticket type created.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Create ticket type" })).not.toBeInTheDocument();
   });
 
   it("lets a promoter create a ticket type and view private reservations", async () => {
@@ -137,6 +231,53 @@ describe("SharedTickets", () => {
     expect(await screen.findByText(/reservation recorded.*no payment/i)).toBeInTheDocument();
   });
 
+  it.each([
+    ["Name", "requested_name"],
+    ["Email", "requested_email"],
+  ])("surfaces a backend rejection when reservation %s is absent from form data", async (label, key) => {
+    const user = userEvent.setup();
+    let submitted: Record<string, unknown> | undefined;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null) throw new Error("Missing mutation arguments.");
+        submitted = { ...args };
+        throw new Error("Attendee details are required.");
+      }
+      return data(query);
+    });
+    mount(client);
+    const form = await fillReservation(user);
+    within(form).getByLabelText(label).setAttribute("disabled", "");
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Attendee details are required.");
+    expect(submitted?.[key]).toBe("");
+    expect(screen.queryByText(/reservation recorded/i)).not.toBeInTheDocument();
+  });
+
+  it("surfaces a backend rejection when the ticket type name is absent from form data", async () => {
+    const user = userEvent.setup();
+    let submitted: Record<string, unknown> | undefined;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("create_ticket_type")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null) throw new Error("Missing mutation arguments.");
+        submitted = { ...args };
+        throw new Error("Ticket name is required.");
+      }
+      return data(query);
+    });
+    mount(client, promoter);
+    const form = await screen.findByRole("form", { name: "Create ticket type" });
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "20");
+    within(form).getByLabelText("Ticket name").setAttribute("disabled", "");
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ticket name is required.");
+    expect(submitted?.ticket_name).toBe("");
+    expect(screen.queryByText("Ticket type created.")).not.toBeInTheDocument();
+  });
+
   it("retries an uncertain ticket type creation with the same identifier and details", async () => {
     const user = userEvent.setup();
     const requests: Record<string, unknown>[] = [];
@@ -160,6 +301,23 @@ describe("SharedTickets", () => {
     await user.click(screen.getByRole("button", { name: "Retry ticket type" }));
     expect(await screen.findByText("Ticket type created.")).toBeInTheDocument();
     expect(requests[1]).toEqual(requests[0]);
+  });
+
+  it("allows stopping an uncertain ticket-type retry after checking the inventory", async () => {
+    const user = userEvent.setup();
+    const client = clientFor(async (query) => {
+      if (query.includes("create_ticket_type")) throw new Error("Response lost.");
+      return data(query);
+    });
+    mount(client, promoter);
+    const form = await screen.findByRole("form", { name: "Create ticket type" });
+    await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "20");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    await user.click(await screen.findByRole("button", { name: "Stop retrying ticket type" }));
+    expect(screen.queryByRole("button", { name: "Retry ticket type" })).not.toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Create ticket type" })).toBeInTheDocument();
   });
 
   it("retains the same reservation id and details for a retry after an uncertain failure", async () => {
@@ -229,5 +387,123 @@ describe("SharedTickets", () => {
     await user.click(await screen.findByRole("button", { name: "Retry reservation" }));
     expect(await screen.findByText(/reservation recorded/i)).toBeInTheDocument();
     expect(requests[1]).toEqual(requests[0]);
+  });
+
+  it("reports a non-Error ticket read failure without showing inventory", async () => {
+    mount(clientFor(async () => { throw "offline"; }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load tickets.");
+    expect(screen.queryByText("No ticket types yet.")).not.toBeInTheDocument();
+  });
+
+  it("ignores a failed ticket read after changing accounts", async () => {
+    let reject: (reason: unknown) => void = () => {};
+    const first = clientFor((query) => query.includes("TicketInventory")
+      ? new Promise((_, fail) => { reject = fail; }) : Promise.resolve(data(query)));
+    const next = clientFor(async (query) => data(query));
+    const page = mount(first, promoter);
+    page.rerender(<SharedTickets event={event} client={next} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    await act(async () => reject(new Error("Old inventory unavailable.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])("ignores a stale access change after %s", async (outcome) => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    let reject: (reason: unknown) => void = () => {};
+    const client = clientFor((query) => query.includes("set_ticketing_access")
+      ? new Promise((resolve, fail) => { finish = resolve; reject = fail; })
+      : Promise.resolve(data(query)));
+    const show = { ...event, venueId: "venue" };
+    const page = render(<SharedTickets event={show} client={client} account={promoter} />);
+    await user.click(await screen.findByRole("button", { name: "Grant ticketing access to venue" }));
+    page.rerender(<SharedTickets event={show} client={client} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "success") finish({ set_ticketing_access: [{ event_id: event.id, profile_id: "venue", active: true }] });
+      else reject(new Error("Old access change failed."));
+    });
+    expect(screen.queryByText("Ticketing access updated.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])("ignores a stale reservation after %s", async (outcome) => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => {};
+    let reject: (reason: unknown) => void = () => {};
+    let reservationId: unknown;
+    const client = clientFor((query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("requested_reservation_id" in args)) {
+          throw new Error("Missing reservation id.");
+        }
+        reservationId = args.requested_reservation_id;
+        return new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+      }
+      return Promise.resolve(data(query));
+    });
+    const page = mount(client, promoter);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    page.rerender(<SharedTickets event={event} client={client} account={band} />);
+    expect(await screen.findByText(/48 remaining/)).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "success") finish({ reserve_tickets: [{ id: reservationId }] });
+      else reject(new Error("Old reservation failed."));
+    });
+    expect(screen.queryByText(/reservation recorded/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry reservation" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a successful reservation notice visible if the subsequent inventory refresh fails", async () => {
+    const user = userEvent.setup();
+    let reserved = false;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("reserve_tickets")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("requested_reservation_id" in args)) {
+          throw new Error("Missing reservation id.");
+        }
+        reserved = true;
+        return { reserve_tickets: [{ id: args.requested_reservation_id }] };
+      }
+      if (reserved && query.includes("TicketInventory")) throw new Error("Inventory unavailable.");
+      return data(query);
+    });
+    mount(client);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    expect(await screen.findByText("Inventory unavailable.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/reservation recorded.*no payment/i);
+  });
+
+  it.each([
+    ["access", "Could not update ticketing access."],
+    ["type", "Could not create ticket type."],
+    ["reservation", "Reservation request failed."],
+  ] as const)("warns about an uncertain %s operation after a non-Error failure", async (operation, message) => {
+    const user = userEvent.setup();
+    const mutations = { access: "set_ticketing_access", type: "create_ticket_type", reservation: "reserve_tickets" };
+    const client = clientFor(async (query) => {
+      if (query.includes(mutations[operation])) throw "offline";
+      return data(query);
+    });
+    render(<SharedTickets event={{ ...event, venueId: "venue" }} client={client} account={promoter} />);
+    if (operation === "access") {
+      await user.click(await screen.findByRole("button", { name: "Grant ticketing access to venue" }));
+    } else if (operation === "type") {
+      const form = await screen.findByRole("form", { name: "Create ticket type" });
+      await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+      await user.type(within(form).getByLabelText("Price (£)"), "10");
+      await user.type(within(form).getByLabelText("Quantity available"), "20");
+      await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    } else {
+      const form = await fillReservation(user);
+      await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    }
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("alert")).toHaveTextContent("may have succeeded");
   });
 });

@@ -34,4 +34,19 @@ describe("SharedEventHistory", () => {
     await act(async () => resolve({ completed_event_history: [row] }));
     expect(screen.queryByText(/Past show/)).not.toBeInTheDocument();
   });
+  it("reports a non-Error failure without presenting an empty history", async () => {
+    render(<SharedEventHistory profileId="band" client={clientFor(async () => { throw "offline"; })} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load event history.");
+    expect(screen.queryByText("No completed events yet.")).not.toBeInTheDocument();
+  });
+  it("ignores a failed request for a previous profile", async () => {
+    let reject: (reason: unknown) => void = () => {};
+    const first = clientFor(() => new Promise((_, fail) => { reject = fail; }));
+    const next = clientFor(async () => ({ completed_event_history: [] }));
+    const page = render(<SharedEventHistory profileId="band" client={first} />);
+    page.rerender(<SharedEventHistory profileId="other" client={next} />);
+    expect(await screen.findByText("No completed events yet.")).toBeInTheDocument();
+    await act(async () => reject(new Error("Old history unavailable.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

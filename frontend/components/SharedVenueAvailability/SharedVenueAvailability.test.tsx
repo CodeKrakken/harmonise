@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
@@ -42,5 +42,34 @@ describe("SharedVenueAvailability", () => {
     expect(screen.queryByText("Open to requests for any date.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry availability" }));
     expect(await screen.findByText("Open to requests for any date.")).toBeInTheDocument();
+  });
+
+  it("reports a non-Error rejection rather than pretending availability loaded", async () => {
+    render(<SharedVenueAvailability client={clientFor(async () => { throw "offline"; })} venueId="venue" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load availability.");
+  });
+
+  it("ignores an earlier venue's failed request after changing venues", async () => {
+    let reject: (reason: unknown) => void = () => {};
+    const first = clientFor(() => new Promise((_, fail) => { reject = fail; }));
+    const next = clientFor(async () => ({ venue_availability_by_pk: null }));
+    const page = render(<SharedVenueAvailability client={first} venueId="venue" />);
+    page.rerender(<SharedVenueAvailability client={next} venueId="other" />);
+    expect(await screen.findByText("Open to requests for any date.")).toBeInTheDocument();
+    await act(async () => reject(new Error("Old venue unavailable.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("ignores a previous venue's dates after changing venues", async () => {
+    let resolve: (value: unknown) => void = () => {};
+    const first = clientFor(() => new Promise((finish) => { resolve = finish; }));
+    const next = clientFor(async () => ({ venue_availability_by_pk: null }));
+    const page = render(<SharedVenueAvailability client={first} venueId="venue" />);
+    page.rerender(<SharedVenueAvailability client={next} venueId="other" />);
+    expect(await screen.findByText("Open to requests for any date.")).toBeInTheDocument();
+    await act(async () => resolve({ venue_availability_by_pk: {
+      venue_id: "venue", calendar_enabled: true, available_dates: ["2027-06-01"],
+    } }));
+    expect(screen.queryByText("2027-06-01")).not.toBeInTheDocument();
   });
 });

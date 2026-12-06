@@ -29,4 +29,33 @@ describe("isolated read-only permission probe", () => {
     await expect(checkIsolatedPermissions("YES_ISOLATED_ONLY", "http://127.0.0.1:8080/v1/graphql", "", fetcher))
       .rejects.toThrow("token");
   });
+
+  it("rejects unrelated anonymous GraphQL errors instead of treating them as proof of denial", async () => {
+    const fetcher = vi.fn(async () => Response.json({
+      errors: [{ message: "invalid field elsewhere", extensions: { code: "validation-failed" } }],
+    }));
+    await expect(checkIsolatedPermissions(
+      "YES_ISOLATED_ONLY", "http://127.0.0.1:8080/v1/graphql", "token", fetcher,
+    )).rejects.toThrow("Anonymous denial did not match");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed or denied authenticated reads after a valid anonymous denial", async () => {
+    const fetcher = vi.fn(async (_url: string | URL | Request, options?: RequestInit) =>
+      new Headers(options?.headers).has("authorization")
+        ? Response.json({ data: { ticket_reservations: [] }, errors: [{ message: "Permission denied" }] })
+        : Response.json({ errors: [{ message: "ticket_reservations not found",
+          extensions: { code: "validation-failed" } }] }));
+    await expect(checkIsolatedPermissions(
+      "YES_ISOLATED_ONLY", "http://127.0.0.1:8080/v1/graphql", "token", fetcher,
+    )).rejects.toThrow("Authenticated reservation access did not match");
+  });
+
+  it("reports HTTP failures instead of interpreting them as permission results", async () => {
+    const fetcher = vi.fn(async () => new Response("Unavailable", { status: 503 }));
+    await expect(checkIsolatedPermissions(
+      "YES_ISOLATED_ONLY", "http://127.0.0.1:8080/v1/graphql", "token", fetcher,
+    )).rejects.toThrow("Isolated GraphQL request failed (503)");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

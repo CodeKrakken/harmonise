@@ -247,6 +247,19 @@ describe("Dashboard", () => {
       .toHaveTextContent("2 tickets reserved · no payments collected");
   });
 
+  it("uses the singular for one unpaid reservation", () => {
+    const show = makeEvent("show", "Ticketed show", "2100-01-01T19:00:00Z");
+    localStorage.setItem("live-music-events", JSON.stringify([show]));
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: show.id, eventTitle: show.title, attendeeName: "Guest",
+      attendeeEmail: "guest@example.test", quantity: 1, unitPricePence: 1200,
+      totalPence: 1200, createdAt: "2020-01-01T10:00:00Z",
+    }]));
+    renderDashboard(promoter);
+    expect(screen.getByRole("region", { name: "Your events" }))
+      .toHaveTextContent("1 ticket reserved · no payments collected");
+  });
+
   it("shows venue event dates in London", () => {
     const late = makeEvent(
       "event-late",

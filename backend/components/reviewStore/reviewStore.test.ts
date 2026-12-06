@@ -164,6 +164,15 @@ describe("createReviewStore", () => {
     expect(() => store.submit({ ...review, reviewer: band })).toThrow();
   });
 
+  it("rejects a malformed submission without either a booking or an event", () => {
+    const store = createReviewStore(localStorage);
+    // Exercise the runtime boundary for untyped callers.
+    // @ts-expect-error The submission deliberately omits both required identifiers.
+    expect(() => store.submit({ reviewer: promoter, revieweeId: venue.id, ratings, feedback: "Good" }))
+      .toThrow("An event is required to review.");
+    expect(store.getAll()).toEqual([]);
+  });
+
   it("requires an accepted venue and a completed past event for venue-only reviews", () => {
     localStorage.setItem("live-music-applications", "[]");
     const store = createReviewStore(localStorage);

@@ -63,6 +63,15 @@ describe("ProfileEditor", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("rejects a submission whose profile name control is missing from form data", () => {
+    const save = vi.fn(async () => {});
+    render(<ProfileEditor profile={band} onSave={save} />);
+    screen.getByLabelText("Profile name").setAttribute("disabled", "");
+    fireEvent.submit(screen.getByRole("form", { name: "Edit profile" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a profile name.");
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed or unsafe labelled links", async () => {
     const user = userEvent.setup();
     const save = vi.fn(async () => {});
@@ -71,6 +80,32 @@ describe("ProfileEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter each social link as a label and an http or https URL.");
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed media links without saving", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn(async () => {});
+    render(<ProfileEditor profile={band} onSave={save} />);
+    await user.type(screen.getByLabelText("Music and video links"), "Live | javascript:alert(1)");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter each music and video link");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("does not submit again while a save is pending or explicitly disabled", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const page = render(<ProfileEditor profile={band} onSave={save} />);
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "Edit profile" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    finish();
+    await screen.findByRole("button", { name: "Save profile" });
+    page.rerender(<ProfileEditor profile={band} onSave={save} saveDisabled />);
+    fireEvent.submit(screen.getByRole("form", { name: "Edit profile" }));
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("rejects fractional venue capacity and invalid image URLs", async () => {
@@ -86,6 +121,16 @@ describe("ProfileEditor", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("shows a blank capacity for a new venue and requires it before saving", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn(async () => {});
+    render(<ProfileEditor profile={{ ...venue, capacity: 0 }} onSave={save} />);
+    expect(screen.getByLabelText("Capacity")).toHaveValue(null);
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("surfaces save errors and keeps the entered details", async () => {
     const user = userEvent.setup();
     render(<ProfileEditor profile={band} onSave={async () => { throw new Error("Backend unavailable."); }} />);
@@ -93,5 +138,13 @@ describe("ProfileEditor", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Backend unavailable.");
     expect(within(screen.getByRole("form", { name: "Edit profile" })).getByLabelText("Profile name"))
       .toHaveValue("Band");
+  });
+
+  it("reports an unexpected non-Error save failure", async () => {
+    const user = userEvent.setup();
+    render(<ProfileEditor profile={band} onSave={async () => { throw "offline"; }} />);
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save your profile.");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
   });
 });

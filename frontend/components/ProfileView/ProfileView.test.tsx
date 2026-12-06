@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ProfileView } from "./ProfileView";
+import { safeExternalUrl } from "../safeExternalUrl";
 import type {
   BandProfile,
   PromoterProfile,
@@ -134,6 +135,19 @@ describe("ProfileView", () => {
     expect(screen.getByText("Unsafe: link unavailable")).toBeInTheDocument();
   });
 
+  it("surfaces unexpected URL parsing failures instead of treating them as invalid links", () => {
+    const failure = new Error("URL service unavailable.");
+    const parser = vi.spyOn(globalThis, "URL").mockImplementation(function () { throw failure; });
+    try {
+      expect(() => safeExternalUrl("https://example.test")).toThrow(failure);
+      expect(() => render(<ProfileView profile={{
+        ...band, website: "", mediaLinks: [{ label: "Live", url: "https://youtube.com/watch?v=abcdefghijk" }],
+      }} />)).toThrow(failure);
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it.each([
     ["YouTube", "https://www.youtube.com/watch?v=abcdefghijk", "https://www.youtube-nocookie.com/embed/abcdefghijk"],
     ["SoundCloud", "https://soundcloud.com/artist/track", "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack"],
@@ -155,11 +169,14 @@ describe("ProfileView", () => {
       { label: "Invalid video", url: "https://youtube.com/watch?v=invalid" },
       { label: "Other", url: "https://example.test/video" },
       { label: "Malformed", url: "not a URL" },
+      { label: "YouTube channel", url: "https://youtube.com/channel/abcdefghijk" },
+      { label: "Private port", url: "https://youtube.com:444/watch?v=abcdefghijk" },
     ] }} />);
     expect(screen.getByRole("link", { name: "Lookalike" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Invalid video" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Other" })).toBeInTheDocument();
     expect(screen.getByText("Malformed: link unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "YouTube channel" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /load .* player/i })).not.toBeInTheDocument();
   });
 

@@ -70,6 +70,28 @@ describe("SharedDashboard", () => {
     expect(screen.queryByText(/ticket sales.*not yet available/i)).not.toBeInTheDocument();
   });
 
+  it("reports ticket-total failures and retries without losing the dashboard", async () => {
+    const user = userEvent.setup();
+    let unavailable = true;
+    const client = clientFor(async (query) => {
+      if (query.includes("TicketInventory")) {
+        if (unavailable) throw new Error("Ticket totals unavailable.");
+        return {
+          ticket_types: [{ id: "type", event_id: eventRow.id, name: "General", price_pence: 1200, quantity: 50 }],
+          ticket_availability: [{ ticket_type_id: "type", event_id: eventRow.id, reserved_quantity: 1, remaining: 49 }],
+        };
+      }
+      return result(query);
+    });
+    render(<MemoryRouter><SharedDashboard account={promoter} client={client} ticketsEnabled /></MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ticket totals unavailable.");
+    expect(screen.getByText("Shared soul night")).toBeInTheDocument();
+    unavailable = false;
+    await user.click(screen.getByRole("button", { name: "Retry ticket totals" }));
+    expect(await screen.findByText("1 ticket reserved · no payments collected")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("lets promoters find bands and venues, and venues find promoters", async () => {
     const client = clientFor(async (query) => result(query));
     const page = render(<MemoryRouter><SharedDashboard account={promoter} client={client} profiles={sampleProfiles} /></MemoryRouter>);
@@ -118,6 +140,31 @@ describe("SharedDashboard", () => {
     expect(screen.getByText("Pending")).toBeInTheDocument();
   });
 
+  it.each([
+    ["accepted", "Venue confirmed", "Accepted"],
+    ["rejected", "No active venue request", "Rejected"],
+  ])("shows %s venue requests consistently for promoters and venues", async (status, promoterStatus, venueStatus) => {
+    const request = { ...venueRequestRow, status, responded_at: "2027-01-02T10:00:00Z" };
+    const client = clientFor(async (query) => query.includes("VenueRequests")
+      ? { venue_booking_requests: [request] } : result(query));
+    const page = mount(promoter, client);
+    expect(await screen.findByText(promoterStatus)).toBeInTheDocument();
+    page.rerender(<MemoryRouter><SharedDashboard account={venue} client={client} /></MemoryRouter>);
+    expect(await screen.findByText(venueStatus)).toBeInTheDocument();
+  });
+
+  it("shows loading and empty states without inventing applications or venue requests", async () => {
+    const client = clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [] } : query.includes("VenueRequests")
+        ? { venue_booking_requests: [] } : result(query));
+    const page = render(<MemoryRouter><SharedDashboard account={promoter} client={client} profilesLoading /></MemoryRouter>);
+    expect(await screen.findAllByText("Loading profiles…")).toHaveLength(2);
+    page.rerender(<MemoryRouter><SharedDashboard account={band} client={client} /></MemoryRouter>);
+    expect(await screen.findByText("No applications yet.")).toBeInTheDocument();
+    page.rerender(<MemoryRouter><SharedDashboard account={venue} client={client} /></MemoryRouter>);
+    expect(await screen.findByText("No venue booking requests yet.")).toBeInTheDocument();
+  });
+
   it("reports failed shared reads and retries without using local data", async () => {
     const user = userEvent.setup();
     let failed = false;
@@ -142,6 +189,50 @@ describe("SharedDashboard", () => {
     expect(await screen.findByText("From Promoter")).toBeInTheDocument();
     await act(async () => resolve({ events: [eventRow] }));
     expect(screen.queryByText("Application pending")).not.toBeInTheDocument();
+  });
+
+  it("reports non-Error dashboard and ticket-total failures without claiming empty data", async () => {
+    const failing = clientFor(async () => { throw "offline"; });
+    const page = mount(band, failing);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your dashboard.");
+    const ticketFailure = clientFor(async (query) => {
+      if (query.includes("TicketInventory")) throw "offline";
+      return result(query);
+    });
+    page.rerender(<MemoryRouter><SharedDashboard account={promoter} client={ticketFailure} ticketsEnabled /></MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load ticket totals.");
+    expect(screen.queryByText(/tickets reserved/)).not.toBeInTheDocument();
+  });
+
+  it("ignores a failed dashboard request from a previous identity", async () => {
+    let reject: (reason: unknown) => void = () => {};
+    const first = clientFor((query) => query.includes("BookingEvents")
+      ? new Promise((_, fail) => { reject = fail; }) : Promise.resolve(result(query)));
+    const second = clientFor(async (query) => result(query));
+    const page = mount(band, first);
+    page.rerender(<MemoryRouter><SharedDashboard account={venue} client={second} /></MemoryRouter>);
+    expect(await screen.findByText("From Promoter")).toBeInTheDocument();
+    await act(async () => reject(new Error("Old dashboard unavailable.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])("ignores an old ticket-total request after %s", async (outcome) => {
+    let resolve: (value: unknown) => void = () => {};
+    let reject: (reason: unknown) => void = () => {};
+    const first = clientFor((query) => query.includes("TicketInventory")
+      ? new Promise((finish, fail) => { resolve = finish; reject = fail; }) : Promise.resolve(result(query)));
+    const next = clientFor(async (query) => query.includes("TicketInventory")
+      ? { ticket_types: [], ticket_availability: [] } : result(query));
+    const page = render(<MemoryRouter><SharedDashboard account={promoter} client={first} ticketsEnabled /></MemoryRouter>);
+    expect(await screen.findByText("Loading ticket totals…")).toBeInTheDocument();
+    page.rerender(<MemoryRouter><SharedDashboard account={promoter} client={next} ticketsEnabled /></MemoryRouter>);
+    expect(await screen.findByText("0 tickets reserved · no payments collected")).toBeInTheDocument();
+    await act(async () => {
+      if (outcome === "success") resolve({ ticket_types: [], ticket_availability: [] });
+      else reject(new Error("Old totals unavailable."));
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("0 tickets reserved · no payments collected")).toBeInTheDocument();
   });
 
   it("separates upcoming bookings from completed past performances", async () => {

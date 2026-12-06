@@ -65,6 +65,26 @@ describe("App routes", () => {
       .toEqual(completedEvents);
   });
 
+  it("preserves a promoter's newer event history when saving an open editor", async () => {
+    const user = userEvent.setup();
+    const account: LocalAccount = { id: "owner", username: "Promoter", email: "promoter@example.com", accountType: "promoter" };
+    const profile = { ...createBasicProfile(account), location: "London", description: "Live", genre: "Soul" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    localStorage.setItem("live-music-profiles", JSON.stringify([profile]));
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    const eventHistory = [{ id: "event", name: "Past", date: "2020-01-01" }];
+    localStorage.setItem("live-music-profiles", JSON.stringify([{ ...profile, eventHistory }]));
+    await user.type(screen.getByLabelText("Typical event sizes"), "100");
+    await user.clear(screen.getByLabelText("Location"));
+    await user.type(screen.getByLabelText("Location"), "Camden");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("heading", { name: "Promoter" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")[0])
+      .toMatchObject({ eventHistory, location: "Camden" });
+  });
+
   it("does not save edits after the local session changes", async () => {
     const user = userEvent.setup();
     const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
@@ -78,6 +98,21 @@ describe("App routes", () => {
     await user.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your session changed.");
     expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")[0].isBasic).toBe(true);
+  });
+
+  it("does not recreate a profile deleted while its editor is open", async () => {
+    const user = userEvent.setup();
+    const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
+    const profile = { ...createBasicProfile(account), location: "London", description: "Live", genre: "Soul" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    localStorage.setItem("live-music-profiles", JSON.stringify([profile]));
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    localStorage.setItem("live-music-profiles", "[]");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your profile changed or is no longer available.");
+    expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")).toEqual([]);
   });
 
   it("reports a missing profile instead of editing a sample", () => {
@@ -261,6 +296,27 @@ describe("App routes", () => {
     }
   });
 
+  it("reports an unexpected non-Error retention failure", () => {
+    createEventStore(localStorage).save({
+      id: "event", promoterId: "promoter", title: "Past show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", slots: [],
+    });
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "event", eventTitle: "Past show", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    const failure = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw "offline"; });
+    try {
+      render(<App />);
+      expect(screen.getByRole("alert")).toHaveTextContent("Unknown storage error.");
+      expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0].attendeeName).toBe("Guest");
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
   it("removes expired attendee details before showing a promoter's reservations", () => {
     const account: LocalAccount = { id: "promoter", username: "Promoter", email: "p@example.com", accountType: "promoter" };
     localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
@@ -333,6 +389,24 @@ describe("App routes", () => {
     render(<App />);
     expect(screen.getByRole("alert")).toHaveTextContent("inconsistent");
     expect(screen.queryByText("Completed show")).not.toBeInTheDocument();
+  });
+
+  it("reports an unexpected failure when loading completed event history", () => {
+    const account: LocalAccount = { id: "venue", username: "Venue", email: "v@example.com", accountType: "venue" };
+    localStorage.setItem("live-music-profiles", JSON.stringify([createBasicProfile(account)]));
+    window.history.pushState({}, "", "/profiles/venue");
+    const original = Storage.prototype.getItem;
+    const failure = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+      if (key === "live-music-events") throw "offline";
+      return original.call(this, key);
+    });
+    try {
+      render(<App />);
+      expect(screen.getByText("Could not load completed event history.")).toHaveAttribute("role", "alert");
+      expect(screen.queryByText("No completed events yet.")).not.toBeInTheDocument();
+    } finally {
+      failure.mockRestore();
+    }
   });
 
   it("shows actual completed events on a local promoter profile", () => {

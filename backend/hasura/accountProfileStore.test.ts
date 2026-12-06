@@ -545,6 +545,21 @@ describe("createAccountProfileStore", () => {
       .rejects.toThrow("Hasura did not confirm the profile save.");
   });
 
+  it("rejects a malformed combined profile save response", async () => {
+    const { client } = createClient(() => "invalid response");
+    await expect(createAccountProfileStore(client).saveProfile(bandProfile))
+      .rejects.toThrow("Hasura did not confirm the profile save.");
+  });
+
+  it("does not confirm a profile save when the returned profile belongs to another account", async () => {
+    const { client } = createClient(() => ({
+      insert_profiles_one: { id: "another-account" },
+      insert_band_profiles_one: { profile_id: bandProfile.id },
+    }));
+    await expect(createAccountProfileStore(client).saveProfile(bandProfile))
+      .rejects.toThrow("Hasura did not confirm the profile save.");
+  });
+
   it("rejects invalid profiles before sending a mutation", async () => {
     const { client, request } = createClient(() => ({}));
     const invalidProfile = {
