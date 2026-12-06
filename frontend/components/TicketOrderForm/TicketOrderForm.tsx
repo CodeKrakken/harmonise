@@ -47,6 +47,7 @@ function TicketOrderForm({
         £{(event.ticketPricePence / 100).toFixed(2)} each ·{" "}
         {remaining} remaining
       </p>
+      <p>Maximum four tickets per email per event.</p>
       {remaining === 0 ? (
         <p>Sold out</p>
       ) : (
@@ -81,7 +82,7 @@ function TicketOrderForm({
             name="quantity"
             type="number"
             min="1"
-            max={remaining}
+            max={Math.min(4, remaining)}
             step="1"
             defaultValue="1"
             required

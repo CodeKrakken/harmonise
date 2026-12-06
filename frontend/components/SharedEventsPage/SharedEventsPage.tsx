@@ -6,16 +6,27 @@ import {
   filterAvailableEvents,
   formatFinancialTerms,
   formatLondonEventTime,
+  validateEvent,
 } from "../../../shared.functions";
 import type {
   EventFilters,
+  GigApplication,
   LiveEvent,
+  LocalAccount,
   Profile,
 } from "../../../shared.types";
+import { EventForm } from "../EventForm/EventForm";
+import { SharedVenueBookings } from "../SharedVenueBookings/SharedVenueBookings";
+import { SharedReviews } from "../SharedReviews/SharedReviews";
+import { SharedTickets } from "../SharedTickets/SharedTickets";
 
 type SharedEventsPageProps = {
   client: HasuraClient;
   profiles?: Profile[];
+  currentAccount?: LocalAccount;
+  writesEnabled?: boolean;
+  reviewsEnabled?: boolean;
+  ticketsEnabled?: boolean;
 };
 
 type LoadState =
@@ -23,13 +34,48 @@ type LoadState =
   | { status: "error"; message: string }
   | { status: "loaded"; events: LiveEvent[] };
 
+type ApplicationState =
+  | { status: "loading" }
+  | { status: "error"; accountId: string; client: HasuraClient; message: string }
+  | {
+    status: "loaded";
+    accountId: string;
+    client: HasuraClient;
+    applications: GigApplication[];
+  };
+
 function SharedEventsPage({
   client,
   profiles = [],
+  currentAccount,
+  writesEnabled = false,
+  reviewsEnabled = false,
+  ticketsEnabled = false,
 }: SharedEventsPageProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState<EventFilters>({});
+  const [creating, setCreating] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [applications, setApplications] = useState<ApplicationState>({
+    status: "loading",
+  });
+  const [applicationAttempt, setApplicationAttempt] = useState(0);
+  const [applying, setApplying] = useState(false);
+  const [applicationError, setApplicationError] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [managingVenue, setManagingVenue] = useState(false);
+  const [managingReviews, setManagingReviews] = useState(false);
+  const [viewingTickets, setViewingTickets] = useState(false);
+  const bandId = writesEnabled && currentAccount?.accountType === "band"
+    ? currentAccount.id
+    : undefined;
+  const promoterId = writesEnabled && currentAccount?.accountType === "promoter"
+    ? currentAccount.id
+    : undefined;
+  const applicationsAccountId = bandId ?? (reviewing ? promoterId : undefined);
 
   useEffect(() => {
     let active = true;
@@ -56,14 +102,311 @@ function SharedEventsPage({
     };
   }, [client, attempt]);
 
+  useEffect(() => {
+    if (!applicationsAccountId) {
+      return;
+    }
+
+    let active = true;
+    setApplications({ status: "loading" });
+    void createEventBookingStore(client).getApplications()
+      .then((result) => {
+        if (active) {
+          setApplications({
+            status: "loaded",
+            accountId: applicationsAccountId,
+            client,
+            applications: result,
+          });
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setApplications({
+            status: "error",
+            accountId: applicationsAccountId,
+            client,
+            message: cause instanceof Error
+              ? cause.message
+              : "Could not load applications.",
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applicationsAccountId, client, applicationAttempt]);
+
+  async function publishEvent(
+    promoter: LocalAccount,
+    details: Omit<LiveEvent, "id" | "status" | "promoterId">,
+  ): Promise<void> {
+    const event: LiveEvent = {
+      ...details,
+      id: crypto.randomUUID(),
+      promoterId: promoter.id,
+      status: "open",
+    };
+    const errors = validateEvent(event);
+    setPublishError("");
+    setNotice("");
+    if (errors.length > 0) {
+      setPublishError(errors.join(" "));
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      await createEventBookingStore(client).publish(event);
+      setCreating(false);
+      setNotice("Event published.");
+      setAttempt((previous) => previous + 1);
+    } catch (cause: unknown) {
+      const message = cause instanceof Error
+        ? cause.message
+        : "Event could not be published.";
+      setPublishError(
+        `${message} The event may have succeeded; check shared events before retrying.`,
+      );
+      setAttempt((previous) => previous + 1);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function applyForSlot(slot: LiveEvent["slots"][number]): Promise<void> {
+    setApplying(true);
+    setApplicationError("");
+    setNotice("");
+    try {
+      await createEventBookingStore(client).apply(crypto.randomUUID(), slot.id, "");
+      setNotice(`Application sent for ${slot.title}.`);
+    } catch (cause: unknown) {
+      const message = cause instanceof Error
+        ? cause.message
+        : "Application could not be sent.";
+      setApplicationError(
+        `${message} The application may have succeeded; check your applications before retrying.`,
+      );
+    } finally {
+      setApplying(false);
+      setApplicationAttempt((previous) => previous + 1);
+    }
+  }
+
+  async function updateInvitation(
+    application: GigApplication,
+    action: "invite" | "accept" | "decline" | "decline_application",
+  ): Promise<void> {
+    setApplying(true);
+    setApplicationError("");
+    setNotice("");
+    try {
+      const store = createEventBookingStore(client);
+      if (action === "invite") {
+        await store.invite(application.id);
+        setNotice(`Invitation sent to ${application.bandName}.`);
+      } else if (action === "decline_application") {
+        await store.declineMany([application.id]);
+        setNotice(`Application declined for ${application.bandName}.`);
+      } else {
+        await store.respondToInvitation(application.id, action);
+        setNotice(action === "accept" ? "Invitation accepted." : "Invitation declined.");
+      }
+    } catch (cause: unknown) {
+      const message = cause instanceof Error
+        ? cause.message
+        : "Invitation could not be updated.";
+      setApplicationError(
+        `${message} The change may have succeeded; check applications before retrying.`,
+      );
+    } finally {
+      setApplying(false);
+      setApplicationAttempt((previous) => previous + 1);
+      setAttempt((previous) => previous + 1);
+    }
+  }
+
+  async function completeEvent(event: LiveEvent): Promise<void> {
+    setApplying(true);
+    setApplicationError("");
+    setNotice("");
+    try {
+      await createEventBookingStore(client).complete(event.id);
+      setNotice("Event marked as completed.");
+    } catch (cause: unknown) {
+      const message = cause instanceof Error
+        ? cause.message
+        : "Event could not be completed.";
+      setApplicationError(
+        `${message} The change may have succeeded; check shared events before retrying.`,
+      );
+    } finally {
+      setApplying(false);
+      setAttempt((previous) => previous + 1);
+    }
+  }
+
   return (
     <section className="events-page">
       <p className="eyebrow">Gigs and opportunities</p>
       <h1>Events</h1>
-      <p>
-        Read-only preview: applications, bookings, reviews and
-        ticket reservations are not available here yet.
-      </p>
+      {writesEnabled ? (
+        <p>
+          Experimental shared booking writes are unverified.
+          {!reviewsEnabled && " Reviews are not available here yet."}
+          {!ticketsEnabled && " Ticket reservations are not available here yet."}
+        </p>
+      ) : (
+        <p>
+          Read-only preview: applications, bookings, reviews and
+          ticket reservations are not available here yet.
+        </p>
+      )}
+      {writesEnabled && reviewsEnabled && currentAccount && (
+        <>
+          <button type="button" onClick={() => setManagingReviews(true)}>Manage reviews</button>
+          {managingReviews && state.status === "loaded" && (
+            <SharedReviews key={`${currentAccount.id}:${currentAccount.accountType}`}
+              client={client} account={currentAccount} events={state.events} profiles={profiles} />
+          )}
+        </>
+      )}
+      {writesEnabled && ticketsEnabled && (
+        <>
+          <button type="button" onClick={() => setViewingTickets(true)}>View tickets</button>
+          {viewingTickets && state.status === "loaded" && (
+            <section aria-label="Shared ticketing">
+              <h2>Shared ticketing</h2>
+              {state.events.filter((event) =>
+                (event.status === "open" && Date.parse(event.startsAt) > Date.now()) ||
+                (currentAccount && event.status !== "draft")).map((event) => (
+                  <SharedTickets key={event.id} client={client} event={event} account={currentAccount} />
+                ))}
+            </section>
+          )}
+        </>
+      )}
+      {writesEnabled && currentAccount?.accountType === "promoter" && (
+        <>
+          {!creating ? (
+            <button type="button" onClick={() => setCreating(true)}>
+              Create event
+            </button>
+          ) : (
+            <fieldset disabled={publishing}>
+              <EventForm
+                promoter={currentAccount}
+                onSubmit={(details) => {
+                  void publishEvent(currentAccount, details);
+                }}
+              />
+            </fieldset>
+          )}
+          <button type="button" onClick={() => setReviewing(true)}>
+            Review applications
+          </button>
+        </>
+      )}
+      {writesEnabled && currentAccount &&
+        (currentAccount.accountType === "promoter" || currentAccount.accountType === "venue") && (
+          <>
+            <button type="button" onClick={() => setManagingVenue(true)}>
+              Manage venue bookings
+            </button>
+            {managingVenue && (
+              <SharedVenueBookings
+                key={`${currentAccount.id}:${currentAccount.accountType}`}
+                client={client}
+                account={currentAccount}
+                events={state.status === "loaded" ? state.events : []}
+                eventsLoading={state.status === "loading"}
+                profiles={profiles}
+                onEventsChanged={() => setAttempt((previous) => previous + 1)}
+              />
+            )}
+          </>
+        )}
+      {publishError && <p role="alert">{publishError}</p>}
+      {applicationError && <p role="alert">{applicationError}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {applicationsAccountId && applications.status === "loading" && (
+        <p role="status">Loading your applications…</p>
+      )}
+      {applicationsAccountId && applications.status === "error" &&
+        applications.accountId === applicationsAccountId && applications.client === client && (
+          <>
+            <p role="alert">{applications.message}</p>
+            <button type="button" onClick={() =>
+              setApplicationAttempt((previous) => previous + 1)}>
+              Retry applications
+            </button>
+          </>
+        )}
+      {applicationsAccountId && applications.status === "loaded" &&
+        applications.accountId === applicationsAccountId &&
+        applications.client === client && state.status === "loaded" && (
+          <section aria-label={bandId ? "Your invitations and bookings" : "Applications to your events"}>
+            <h2>{bandId ? "Your invitations and bookings" : "Applications to your events"}</h2>
+            {applications.applications.map((application) => {
+              if (bandId && (application.bandId !== bandId ||
+                (application.status !== "invited" && application.status !== "accepted"))) {
+                return null;
+              }
+              const event = state.events.find((item) =>
+                item.id === application.eventId &&
+                (bandId ? application.bandId === bandId : item.promoterId === promoterId));
+              const slot = event?.slots.find((item) => item.id === application.slotId);
+              if (!event || !slot) {
+                return bandId ? (
+                  <p role="alert" key={application.id}>
+                    Invitation details are unavailable. Refresh before responding.
+                  </p>
+                ) : null;
+              }
+              return (
+                <article key={application.id}>
+                  <h3>{event.title} · {slot.title}</h3>
+                  <p>{application.bandName} · Application {application.status}</p>
+                  {application.message && <p>{application.message}</p>}
+                  {application.booking ? (
+                    <p>
+                      Confirmed booking · {formatFinancialTerms(application.booking.financialTerms)}
+                    </p>
+                  ) : (
+                    <p>{formatFinancialTerms(slot.financialTerms)}</p>
+                  )}
+                  {bandId && application.status === "invited" && (
+                    <>
+                      <button type="button" disabled={applying} onClick={() =>
+                        { void updateInvitation(application, "accept"); }}>
+                        Accept invitation for {slot.title}
+                      </button>
+                      <button type="button" disabled={applying} onClick={() =>
+                        { void updateInvitation(application, "decline"); }}>
+                        Decline invitation for {slot.title}
+                      </button>
+                    </>
+                  )}
+                  {promoterId && application.status === "pending" &&
+                    event.status === "open" && slot.status === "available" && (
+                      <>
+                        <button type="button" disabled={applying} onClick={() =>
+                          { void updateInvitation(application, "invite"); }}>
+                          Invite {application.bandName}
+                        </button>
+                        <button type="button" disabled={applying} onClick={() =>
+                          { void updateInvitation(application, "decline_application"); }}>
+                          Decline {application.bandName}
+                        </button>
+                      </>
+                    )}
+                </article>
+              );
+            })}
+          </section>
+        )}
       {state.status === "loading" && (
         <p role="status">Loading shared gigs…</p>
       )}
@@ -77,6 +420,24 @@ function SharedEventsPage({
       )}
       {state.status === "loaded" && (
         <>
+          {promoterId && (
+            <section aria-label="Complete events">
+              {state.events.filter((event) =>
+                event.promoterId === promoterId &&
+                event.status === "open" &&
+                Date.parse(event.startsAt) <= Date.now()
+              ).map((event) => (
+                <button
+                  type="button"
+                  key={event.id}
+                  disabled={applying}
+                  onClick={() => { void completeEvent(event); }}
+                >
+                  Mark {event.title} complete
+                </button>
+              ))}
+            </section>
+          )}
           <section aria-label="Gig filters">
             <h2>Find a gig</h2>
             <label htmlFor="shared-filter-location">Filter by location</label>
@@ -141,12 +502,35 @@ function SharedEventsPage({
                         {" · "}{event.capacity} capacity
                       </p>
                       <ul>
-                        {event.slots.map((slot) => (
-                          <li key={slot.id}>
-                            {slot.title} · {slot.genre} · {slot.startTime} ·{" "}
-                            {formatFinancialTerms(slot.financialTerms)}
-                          </li>
-                        ))}
+                        {event.slots.map((slot) => {
+                          const canApply = bandId &&
+                            applications.status === "loaded" &&
+                            applications.accountId === bandId &&
+                            applications.client === client;
+                          const application = canApply
+                            ? applications.applications.find(
+                              (item) => item.eventId === event.id &&
+                                item.slotId === slot.id && item.bandId === bandId,
+                            )
+                            : undefined;
+                          return (
+                            <li key={slot.id}>
+                              {slot.title} · {slot.genre} · {slot.startTime} ·{" "}
+                              {formatFinancialTerms(slot.financialTerms)}
+                              {application ? (
+                                <span> · Application {application.status}</span>
+                              ) : canApply && slot.status === "available" ? (
+                                <button
+                                  type="button"
+                                  disabled={applying}
+                                  onClick={() => { void applyForSlot(slot); }}
+                                >
+                                  Apply for {slot.title}
+                                </button>
+                              ) : null}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </article>
                   );

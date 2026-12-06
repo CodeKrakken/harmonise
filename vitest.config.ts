@@ -15,6 +15,7 @@ export default defineConfig({
     coverage: {
       include: [
         "backend/**/*.ts",
+        "frontend/**/*.ts",
         "frontend/**/*.tsx",
         "shared.*.ts",
       ],
@@ -22,6 +23,7 @@ export default defineConfig({
         "**/*.test.ts",
         "**/*.test.tsx",
         "frontend/e2e/**",
+        "frontend/testSetup.ts",
         "shared.types.ts",
       ],
       reporter: ["text", "html"],

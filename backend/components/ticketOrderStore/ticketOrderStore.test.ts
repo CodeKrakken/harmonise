@@ -3,6 +3,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 
 import type { LiveEvent } from "../../../shared.types";
@@ -50,12 +51,45 @@ describe("TicketOrderStore", () => {
       unitPricePence: 1200,
       totalPence: 2400,
     });
+
     expect(Date.parse(order.createdAt)).not.toBeNaN();
     expect(store.getForEvent(event.id)).toEqual([order]);
     expect(store.getReservedQuantity(event.id)).toBe(2);
     expect(JSON.parse(
       localStorage.getItem("live-music-ticket-orders") ?? "[]",
     )).toEqual([order]);
+  });
+
+  it("removes identifying details at 28 days after event start and preserves totals", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2027-03-14T18:59:59.999Z"));
+      const store = createTicketOrderStore(localStorage);
+      const order = { id: "order", eventId: event.id, eventTitle: event.title,
+        attendeeName: "Alex", attendeeEmail: "alex@example.com", quantity: 2,
+        unitPricePence: 1200, totalPence: 2400, createdAt: "2027-02-01T10:00:00Z" };
+      localStorage.setItem("live-music-ticket-orders", JSON.stringify([order]));
+      expect(store.purgeExpiredAttendeeDetails([event])).toEqual({ unmatchedOrders: 0, removedOrders: 0 });
+      expect(store.getAll()[0].attendeeName).toBe("Alex");
+      vi.setSystemTime(new Date("2027-03-14T19:00:00Z"));
+      expect(store.purgeExpiredAttendeeDetails([event])).toEqual({ unmatchedOrders: 0, removedOrders: 1 });
+      expect(store.getAll()).toEqual([{ ...order, attendeeName: null, attendeeEmail: null }]);
+      expect(store.getReservedQuantity(event.id)).toBe(2);
+      expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0].attendeeEmail)
+        .toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports reservations whose event cannot be found instead of guessing its retention deadline", () => {
+    const store = createTicketOrderStore(localStorage);
+    const order = { id: "order", eventId: "missing", eventTitle: "Unknown",
+      attendeeName: "Alex", attendeeEmail: "alex@example.com", quantity: 1,
+      unitPricePence: 100, totalPence: 100, createdAt: "2020-01-01T10:00:00Z" };
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([order]));
+    expect(store.purgeExpiredAttendeeDetails([])).toEqual({ unmatchedOrders: 1, removedOrders: 0 });
+    expect(store.getAll()).toEqual([order]);
   });
 
   it("rejects orders that exceed remaining event capacity", () => {
@@ -81,6 +115,22 @@ describe("TicketOrderStore", () => {
       .toThrow("Ticket quantity must be a positive whole number.");
     expect(() => store.reserve(reservation(1.5)))
       .toThrow("Ticket quantity must be a positive whole number.");
+  });
+
+  it("limits each reservation and each email per event to four tickets", () => {
+    const store = createTicketOrderStore(localStorage);
+    const largeEvent = { ...event, capacity: 20 };
+    const request = { ...reservation(3), event: largeEvent };
+    expect(() => store.reserve({ ...request, quantity: 5 })).toThrow("four");
+    store.reserve(request);
+    expect(() => store.reserve({ ...request, quantity: 2, attendeeEmail: "ALEX@example.com" }))
+      .toThrow("four");
+    store.reserve({ ...request, quantity: 1 });
+    expect(() => store.reserve({ ...request, quantity: 1 })).toThrow("four");
+    expect(() => store.reserve({ ...request, quantity: 1, attendeeEmail: "other@example.com" }))
+      .not.toThrow();
+    expect(() => store.reserve({ ...request, quantity: 1, event: { ...largeEvent, id: "another" } }))
+      .not.toThrow();
   });
 
   it("requires a name and a valid email address", () => {

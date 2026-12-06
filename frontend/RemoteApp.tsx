@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClerkProvider,
   useAuth,
@@ -26,8 +26,14 @@ import type {
 import { Dashboard } from "./components/Dashboard/Dashboard";
 import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
+import { ProfileEditor } from "./components/ProfileEditor/ProfileEditor";
 import { RemoteAuthPage } from "./components/RemoteAuthPage/RemoteAuthPage";
 import { SharedEventsPage } from "./components/SharedEventsPage/SharedEventsPage";
+import { SharedDashboard } from "./components/SharedDashboard/SharedDashboard";
+import { SharedReputation } from "./components/SharedReputation/SharedReputation";
+import { SharedEventHistory } from "./components/SharedEventHistory/SharedEventHistory";
+import { SharedVenueAvailability } from "./components/SharedVenueAvailability/SharedVenueAvailability";
+import { useLocalReservationRetention } from "./components/useLocalReservationRetention";
 
 function isRecord(
   value: unknown,
@@ -89,11 +95,8 @@ function HomePage({
 
   return (
     <section>
-      <p className="eyebrow"></p>
-      <h1></h1>
-      <p className="lead"></p>
-
-      <h2></h2>
+      <h1>Discover profiles</h1>
+      <p className="lead">Bands, promoters and venues.</p>
       <div className="profile-list">
         {profilesWithPreviews(profiles).map((profile) => (
           <Link
@@ -106,6 +109,7 @@ function HomePage({
             </span>
             <strong>{profile.name}</strong>
             <span>{profile.location}</span>
+            {!profiles.some((actual) => actual.id === profile.id) && <span>Sample profile</span>}
           </Link>
         ))}
       </div>
@@ -115,14 +119,21 @@ function HomePage({
 
 type ProfilePageProps = {
   client: HasuraClient;
+  reviewClient: HasuraClient;
+  reviewsEnabled: boolean;
+  reviewsReady: boolean;
+  historyEnabled: boolean;
+  availabilityEnabled: boolean;
+  profiles: Profile[];
 };
 
-function ProfilePage({ client }: ProfilePageProps) {
+function ProfilePage({ client, reviewClient, reviewsEnabled, reviewsReady, historyEnabled, availabilityEnabled, profiles }: ProfilePageProps) {
   const { profileId } = useParams();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sampleProfile, setSampleProfile] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -147,6 +158,7 @@ function ProfilePage({ client }: ProfilePageProps) {
           );
           const profileResult = result ?? sample;
           setProfile(profileResult);
+          setSampleProfile(!result && Boolean(sample));
           if (!profileResult) {
             setError("Profile not found.");
           }
@@ -195,7 +207,21 @@ function ProfilePage({ client }: ProfilePageProps) {
         navigate("/");
       }}
     >
-      <ProfileView profile={profile} />
+      <Link to="/">Back to profiles</Link>
+      {sampleProfile && <p>Sample profile — for preview only.</p>}
+      <ProfileView profile={profile} showReputation={!reviewsEnabled} showEventHistory={!historyEnabled} />
+      {availabilityEnabled && profile.accountType === "venue" && (sampleProfile
+        ? <p>Shared availability is unavailable for sample profiles.</p>
+        : !reviewsReady ? <p role="status">Loading authentication…</p>
+          : <SharedVenueAvailability client={reviewClient} venueId={profile.id} />)}
+      {reviewsEnabled && (sampleProfile
+        ? <p>Shared reputation is unavailable for sample profiles.</p>
+        : !reviewsReady ? <p role="status">Loading authentication…</p>
+          : <SharedReputation client={reviewClient} profileId={profile.id} profiles={profiles} />)}
+      {historyEnabled && (sampleProfile
+        ? <p>Shared event history is unavailable for sample profiles.</p>
+        : !reviewsReady ? <p role="status">Loading authentication…</p>
+          : <SharedEventHistory client={reviewClient} profileId={profile.id} />)}
     </section>
   );
 }
@@ -203,11 +229,80 @@ function ProfilePage({ client }: ProfilePageProps) {
 type RemoteApplicationProps = {
   client: HasuraClient;
   bookingClient: HasuraClient;
+  profileEditClient: HasuraClient;
 };
+
+function RemoteProfileEditPage({ client, account, onSaved }: {
+  client: HasuraClient;
+  account: LocalAccount;
+  onSaved: () => void;
+}) {
+  const navigate = useNavigate();
+  const store = useMemo(() => createAccountProfileStore(client), [client]);
+  const active = useRef(false);
+  const loadSequence = useRef(0);
+  const saveSequence = useRef(0);
+  const [profile, setProfile] = useState<Profile>();
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  async function reload() {
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setLoadError("");
+    try {
+      const result = await store.getProfileById(account.id);
+      if (!result || result.id !== account.id || result.accountType !== account.accountType) {
+        throw new Error("Your profile could not be found.");
+      }
+      if (active.current && sequence === loadSequence.current) {
+        setProfile(result);
+        setVersion((previous) => previous + 1);
+        setNeedsRefresh(false);
+      }
+    } catch (error) {
+      if (active.current && sequence === loadSequence.current) setLoadError(error instanceof Error ? error.message : "Could not load your profile.");
+    } finally {
+      if (active.current && sequence === loadSequence.current) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    active.current = true;
+    void reload();
+    return () => { active.current = false; loadSequence.current += 1; saveSequence.current += 1; };
+    // The client and account are stable for this keyed editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, account.id, account.accountType]);
+
+  return <section>
+    <p>Experimental shared profile editing. Save results must be verified against an isolated backend.</p>
+    {loading && <p role="status">Loading your profile…</p>}
+    {loadError && <p role="alert">{loadError}</p>}
+    {profile && <ProfileEditor key={version} profile={profile} saveDisabled={needsRefresh || loading} onSave={async (updated) => {
+      const sequence = saveSequence.current;
+      try {
+        await store.saveProfile(updated);
+      } catch (error) {
+        if (active.current && sequence === saveSequence.current) setNeedsRefresh(true);
+        const detail = error instanceof Error ? error.message : "Backend request failed.";
+        throw new Error(`Save outcome is uncertain: ${detail} Copy your edits, then reload the saved profile before retrying.`);
+      }
+      if (active.current && sequence === saveSequence.current) {
+        onSaved();
+        navigate(`/profiles/${account.id}`);
+      }
+    }} />}
+    {(needsRefresh || loadError) && <button type="button" disabled={loading} onClick={() => void reload()}>Reload saved profile</button>}
+  </section>;
+}
 
 function RemoteApplication({
   client,
   bookingClient,
+  profileEditClient,
 }: RemoteApplicationProps) {
   const {
     isLoaded,
@@ -230,6 +325,9 @@ function RemoteApplication({
   const [signOutError, setSignOutError] = useState("");
   const sharedPreview =
     import.meta.env.VITE_SHARED_BOOKINGS_PREVIEW === "true";
+  const retention = useLocalReservationRetention(!sharedPreview);
+  const profileEditPreview =
+    import.meta.env.VITE_SHARED_PROFILE_EDIT_PREVIEW === "true";
 
   useEffect(() => {
     let active = true;
@@ -389,6 +487,7 @@ function RemoteApplication({
           {isLoaded && isSignedIn ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
+              {profileEditPreview && <Link to="/profile/edit">Edit profile</Link>}
               {currentAccount && (
                 <span>{currentAccount.username}</span>
               )}
@@ -411,6 +510,7 @@ function RemoteApplication({
       </header>
 
       <main>
+        {retention.error && <p role="alert">{retention.error}</p>}
         {(accountError || profilesError || signOutError) && (
           <p role="alert">
             {accountError || profilesError || signOutError}
@@ -419,7 +519,7 @@ function RemoteApplication({
         {isLoaded && isSignedIn && accountLoading && (
           <p role="status">Loading your account…</p>
         )}
-        <Routes>
+        {retention.checked ? <Routes>
           <Route
             path="/"
             element={
@@ -433,13 +533,27 @@ function RemoteApplication({
             path="/dashboard"
             element={
               sharedPreview ? (
-                <section>
-                  <h1>Dashboard</h1>
-                  <p>
-                    Shared booking dashboards are not available
-                    in the read-only preview.
-                  </p>
-                </section>
+                !isLoaded ? (
+                  <p role="status">Loading authentication…</p>
+                ) : !isSignedIn ? (
+                  <section>
+                    <h1>Dashboard</h1>
+                    <p>Sign in to view your shared dashboard.</p>
+                    <Link to="/login">Sign in</Link>
+                  </section>
+                ) : !userId ? (
+                  <p role="alert">Could not identify your signed-in account.</p>
+                ) : accountError ? (
+                  <p>Shared dashboard is unavailable.</p>
+                ) : accountLoading || currentAccount?.id !== userId ? (
+                  <p role="status">Loading dashboard account…</p>
+                ) : (
+                  <SharedDashboard key={userId} client={bookingClient} account={currentAccount}
+                    profiles={profiles} profilesLoading={profilesLoading} profilesError={profilesError}
+                    reviewsEnabled={import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"}
+                    ticketsEnabled={import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true" &&
+                      import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"} />
+                )
               ) : (
                 <Dashboard
                   currentAccount={currentAccount}
@@ -463,12 +577,28 @@ function RemoteApplication({
                     key={isSignedIn ? userId : "anonymous"}
                     client={bookingClient}
                     profiles={profiles}
+                    writesEnabled={
+                      import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"
+                    }
+                    reviewsEnabled={
+                      import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"
+                    }
+                    ticketsEnabled={
+                      import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"
+                    }
+                    currentAccount={
+                      isSignedIn && !accountLoading &&
+                      !accountError && currentAccount?.id === userId
+                        ? currentAccount
+                        : undefined
+                    }
                   />
                 )
               ) : (
                 <EventsPage
                   currentAccount={currentAccount}
                   profiles={profiles}
+                  retentionRevision={retention.revision}
                 />
               )
             }
@@ -495,13 +625,29 @@ function RemoteApplication({
           />
           <Route
             path="/profiles/:profileId?"
-            element={<ProfilePage client={client} />}
+            element={<ProfilePage client={client} reviewClient={bookingClient}
+              reviewsEnabled={sharedPreview && import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"}
+              historyEnabled={sharedPreview && import.meta.env.VITE_SHARED_HISTORY_PREVIEW === "true"}
+              availabilityEnabled={sharedPreview}
+              reviewsReady={Boolean(isLoaded && (!isSignedIn || userId))}
+              profiles={profiles} />}
+          />
+          <Route
+            path="/profile/edit"
+            element={!profileEditPreview ? <p>Shared profile editing is not enabled.</p>
+              : !isLoaded ? <p role="status">Loading authentication…</p>
+                : !isSignedIn ? <p>Sign in to edit your profile.</p>
+                  : !userId ? <p role="alert">Could not identify your signed-in account.</p>
+                    : accountError ? <p>Profile editing is unavailable.</p>
+                      : accountLoading || currentAccount?.id !== userId ? <p role="status">Loading your account…</p>
+                        : <RemoteProfileEditPage key={userId} client={profileEditClient} account={currentAccount}
+                            onSaved={() => handleAuthenticated()} />}
           />
           <Route
             path="*"
             element={<h1>Page not found</h1>}
           />
-        </Routes>
+        </Routes> : <p role="status">Checking local reservations…</p>}
       </main>
     </View>
   );
@@ -542,7 +688,13 @@ function AuthenticatedRemoteApp({
 }: {
   endpoint: string;
 }) {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
+  const identity = isLoaded && isSignedIn && userId ? userId : undefined;
+  const identityRef = useRef({ identity, generation: 0 });
+  if (identityRef.current.identity !== identity) {
+    identityRef.current = { identity, generation: identityRef.current.generation + 1 };
+  }
+  const generation = identityRef.current.generation;
   const client = useMemo(
     () =>
       createHasuraClient({
@@ -563,11 +715,29 @@ function AuthenticatedRemoteApp({
       }),
     [endpoint, getToken, isLoaded, isSignedIn],
   );
+  const profileEditClient = useMemo(
+    () => createHasuraClient({
+      endpoint,
+      getAccessToken: async () => {
+        if (!identity || identityRef.current.generation !== generation) {
+          throw new Error("Your session changed. Sign in again before saving.");
+        }
+        const token = await getToken({ template: "hasura" });
+        if (identityRef.current.generation !== generation) {
+          throw new Error("Your session changed. Sign in again before saving.");
+        }
+        return token;
+      },
+      allowAnonymous: false,
+    }),
+    [endpoint, getToken, identity, generation],
+  );
 
   return (
     <RemoteApplication
       client={client}
       bookingClient={bookingClient}
+      profileEditClient={profileEditClient}
     />
   );
 }

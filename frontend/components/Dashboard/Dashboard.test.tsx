@@ -205,8 +205,46 @@ describe("Dashboard", () => {
     const upcoming = screen.getByRole("region", {
       name: "Upcoming bookings",
     });
+
     expect(within(upcoming).getByText("15/07/2027"))
       .toBeInTheDocument();
+  });
+
+  it("does not show cancelled or future-completed bookings as upcoming or past performances", () => {
+    const cancelled = makeEvent("cancelled", "Cancelled show", "2100-01-01T19:00:00Z", { status: "cancelled" });
+    const premature = makeEvent("premature", "Future completed show", "2100-01-02T19:00:00Z",
+      { status: "completed" });
+    localStorage.setItem("live-music-events", JSON.stringify([cancelled, premature]));
+    localStorage.setItem("live-music-applications", JSON.stringify([
+      makeApplication(cancelled, "cancelled", "accepted"),
+      makeApplication(premature, "premature", "accepted"),
+    ]));
+    renderDashboard(band);
+    expect(screen.getByRole("region", { name: "Upcoming bookings" })).not.toHaveTextContent("Cancelled show");
+    expect(screen.getByRole("region", { name: "Upcoming bookings" })).not.toHaveTextContent("Future completed show");
+    expect(screen.getByRole("region", { name: "Past performances" })).not.toHaveTextContent("Future completed show");
+  });
+
+  it("does not claim a venue is booked without an accepted venue request", () => {
+    const show = makeEvent("show", "Unconfirmed venue", "2100-01-01T19:00:00Z", { venueId: venue.id });
+    localStorage.setItem("live-music-events", JSON.stringify([show]));
+    renderDashboard(promoter);
+    const events = screen.getByRole("region", { name: "Your events" });
+    expect(events).not.toHaveTextContent("Venue booked");
+    expect(events).not.toHaveTextContent("Venue confirmed");
+  });
+
+  it("shows unpaid reservation totals for each promoter event", () => {
+    const show = makeEvent("show", "Ticketed show", "2100-01-01T19:00:00Z");
+    localStorage.setItem("live-music-events", JSON.stringify([show]));
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: show.id, eventTitle: show.title, attendeeName: "Guest",
+      attendeeEmail: "guest@example.test", quantity: 2, unitPricePence: 1200,
+      totalPence: 2400, createdAt: "2020-01-01T10:00:00Z",
+    }]));
+    renderDashboard(promoter);
+    expect(screen.getByRole("region", { name: "Your events" }))
+      .toHaveTextContent("2 tickets reserved · no payments collected");
   });
 
   it("shows venue event dates in London", () => {
@@ -474,7 +512,7 @@ describe("Dashboard", () => {
       .toBeInTheDocument();
     expect(within(dashboard).getByText("Venue confirmed"))
       .toBeInTheDocument();
-    expect(within(dashboard).getByText("Venue booked"))
+    expect(within(dashboard).getByText("Venue listed; booking not confirmed"))
       .toBeInTheDocument();
     expect(within(dashboard).getByText("No venue request"))
       .toBeInTheDocument();

@@ -1,44 +1,39 @@
 import type {
   Profile,
   Review,
-  ReviewRatings,
 } from "../../../shared.types";
+import { reviewFields } from "../reviewFields";
+
+import { safeExternalUrl } from "../safeExternalUrl";
+import { MediaLinkView } from "./MediaLinkView";
 
 type ProfileViewProps = {
   profile: Profile;
   reviews?: Review[];
+  showReputation?: boolean;
+  showEventHistory?: boolean;
 };
-
-const reviewFields: {
-  key: keyof ReviewRatings;
-  label: string;
-}[] = [
-  { key: "reliability", label: "Reliability" },
-  { key: "communication", label: "Communication" },
-  { key: "professionalism", label: "Professionalism" },
-  {
-    key: "paymentReliability",
-    label: "Payment reliability",
-  },
-  { key: "organisation", label: "Organisation" },
-  { key: "fairness", label: "Fairness" },
-];
 
 function ProfileView({
   profile,
   reviews = [],
+  showReputation = true,
+  showEventHistory = true,
 }: ProfileViewProps) {
   return (
     <article className="profile-card">
       <p className="eyebrow">{profile.accountType}</p>
       <h2>{profile.name}</h2>
+      {profile.profileImage && (safeExternalUrl(profile.profileImage)
+        ? <img src={profile.profileImage} alt={`${profile.name} profile image`} />
+        : <p>Profile image unavailable.</p>)}
       <p>{profile.location || "Location not provided"}</p>
       <p>
         {profile.description ||
           "Profile description not added yet."}
       </p>
       <p>Genre: {profile.genre || "Not specified"}</p>
-      <p>
+      {showReputation && <p>
         {profile.reputation.reviewCount > 0
           ? `${profile.reputation.average.toFixed(1)} from ${
             profile.reputation.reviewCount
@@ -48,16 +43,33 @@ function ProfileView({
               : "reviews"
           }`
           : "Not yet reviewed"}
-      </p>
+      </p>}
       <a href={`mailto:${profile.contactEmail}`}>
         Contact
       </a>
+      {profile.contactPhone && <p>{profile.contactPhone}</p>}
+      {profile.additionalInfo && <p>{profile.additionalInfo}</p>}
 
       {profile.accountType === "band" && (
         <section aria-label="Band details">
-          {profile.website && (
+          {profile.website && safeExternalUrl(profile.website) && (
             <a href={profile.website}>Website</a>
           )}
+          {profile.website && !safeExternalUrl(profile.website) && <p>Website link unavailable.</p>}
+          {profile.socialLinks.length > 0 && <section aria-label="Social links">
+            <h3>Social links</h3>
+            <ul>{profile.socialLinks.map((link, index) => <li key={`${link.url}:${index}`}>
+              {safeExternalUrl(link.url)
+                ? <a href={link.url}>{link.label}</a>
+                : `${link.label}: link unavailable`}
+            </li>)}</ul>
+          </section>}
+          {profile.mediaLinks.length > 0 && <section aria-label="Music and video">
+            <h3>Music and video</h3>
+            <ul className="media-links">{profile.mediaLinks.map((link, index) => <li key={`${link.url}:${index}`}>
+              <MediaLinkView link={link} />
+            </li>)}</ul>
+          </section>}
           {profile.technicalDetails && (
             <p>{profile.technicalDetails}</p>
           )}
@@ -70,7 +82,7 @@ function ProfileView({
             Typical event size:{" "}
             {profile.typicalEventSizes || "Not specified"}
           </p>
-          <p>Events: {profile.eventHistory.length}</p>
+          {showEventHistory && <p>Events: {profile.eventHistory.length}</p>}
         </section>
       )}
 

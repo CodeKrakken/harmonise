@@ -1451,6 +1451,23 @@ describe("EventsPage", () => {
     ).toHaveLength(1);
   });
 
+  it("lets a promoter and venue review each other without a band booking", async () => {
+    const user = userEvent.setup();
+    const completedEvent = { ...promoterEvent, startsAt: pastStartAt, status: "completed" as const };
+    confirmVenueBookingFor(completedEvent);
+    const page = render(<EventsPage currentAccount={promoterAccount} />);
+    const form = screen.getByRole("form", { name: "Review account-venue" });
+    for (const label of ["Reliability", "Communication", "Professionalism", "Payment reliability", "Organisation", "Fairness"]) {
+      await user.selectOptions(within(form).getByLabelText(label), "5");
+    }
+    await user.type(within(form).getByLabelText("Written feedback"), "Good event.");
+    await user.click(within(form).getByRole("button", { name: "Submit review for account-venue" }));
+    expect(screen.queryByRole("form", { name: "Review account-venue" })).not.toBeInTheDocument();
+    page.unmount();
+    render(<EventsPage currentAccount={venueAccount} />);
+    expect(screen.getByRole("form", { name: "Review account-promoter" })).toBeInTheDocument();
+  });
+
   it("offers reviews only to confirmed event participants", () => {
     const completedEvent = {
     ...promoterEvent,

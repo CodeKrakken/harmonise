@@ -2,6 +2,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -38,6 +39,41 @@ function fillEvent(startsAt: string) {
 }
 
 describe("EventForm", () => {
+  it("publishes multiple slots with their own financial arrangements", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-07-14T19:00");
+    await user.click(screen.getByRole("button", { name: "Add performance slot" }));
+    const second = screen.getByRole("group", { name: "Performance slot 2" });
+    await user.type(within(second).getByLabelText("Slot title"), "Headline");
+    await user.type(within(second).getByLabelText("Genre"), "Jazz");
+    fireEvent.change(within(second).getByLabelText("Slot start time"), { target: { value: "21:00" } });
+    await user.type(within(second).getByLabelText("Slot duration (minutes)"), "60");
+    await user.selectOptions(within(second).getByLabelText("Financial arrangement"), "door_split");
+    await user.type(within(second).getByLabelText("Band door percentage (%)"), "60");
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      slots: [
+        expect.objectContaining({ title: "Opening act", financialTerms: { type: "fixed_fee", amountPence: 5000 } }),
+        expect.objectContaining({ title: "Headline", genre: "Jazz", financialTerms: { type: "door_split", bandPercentage: 60 } }),
+      ],
+    }));
+  });
+
+  it("removes an added slot without changing the others", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<EventForm promoter={promoter} onSubmit={onSubmit} />);
+    fillEvent("2027-07-14T19:00");
+    await user.click(screen.getByRole("button", { name: "Add performance slot" }));
+    await user.click(within(screen.getByRole("group", { name: "Performance slot 2" }))
+      .getByRole("button", { name: "Remove performance slot 2" }));
+    await user.click(screen.getByRole("button", { name: "Publish event" }));
+    expect(onSubmit.mock.calls[0][0].slots).toHaveLength(1);
+    expect(onSubmit.mock.calls[0][0].slots[0].title).toBe("Opening act");
+  });
+
   it("submits summer times as London instants", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

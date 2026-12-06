@@ -1,0 +1,225 @@
+import { useEffect, useRef, useState } from "react";
+import { createEventBookingStore } from "../../../backend/hasura/eventBookingStore";
+import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
+import { createSharedTicketStore } from "../../../backend/hasura/ticketStore";
+import type { SharedTicketReservation, TicketInventory, TicketingGrant } from "../../../backend/hasura/ticketStore";
+import type { LiveEvent, LocalAccount } from "../../../shared.types";
+
+type Props = { client: HasuraClient; event: LiveEvent; account?: LocalAccount };
+type Identity = { client: HasuraClient; eventId: string; accountId?: string; accountType?: LocalAccount["accountType"] };
+type State = { status: "loading" } | { status: "error"; identity: Identity; message: string } |
+  { status: "loaded"; identity: Identity; inventory: TicketInventory[]; orders: SharedTicketReservation[];
+    grants: TicketingGrant[]; participants: { id: string; name: string }[]; canManage: boolean };
+type PendingReservation = { id: string; typeId: string; quantity: number; name: string; email: string };
+type PendingType = { id: string; name: string; pricePence: number; quantity: number };
+
+function SharedTickets({ client, event, account }: Props) {
+  const accountId = account?.id;
+  const accountType = account?.accountType;
+  const owner = accountType === "promoter" && accountId === event.promoterId;
+  const identity = useRef<Identity>({ client, eventId: event.id, accountId, accountType });
+  if (identity.current.client !== client || identity.current.eventId !== event.id ||
+    identity.current.accountId !== accountId || identity.current.accountType !== accountType) {
+    identity.current = { client, eventId: event.id, accountId, accountType };
+  }
+  const mounted = useRef(true);
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const [pendingReservation, setPendingReservation] = useState<PendingReservation>();
+  const [pendingType, setPendingType] = useState<PendingType>();
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    setBusy(false);
+    setNotice(undefined);
+    setPendingReservation(undefined);
+    setPendingType(undefined);
+  }, [client, event.id, accountId, accountType]);
+  useEffect(() => {
+    let active = true;
+    const requestIdentity = identity.current;
+    setState({ status: "loading" });
+    const store = createSharedTicketStore(client);
+    void Promise.all([
+      store.getInventory(event.id),
+      accountId ? store.getGrants(event.id) : Promise.resolve([]),
+      owner ? createEventBookingStore(client).getConfirmedBookings() : Promise.resolve([]),
+    ]).then(async ([inventory, grants, bookings]) => {
+      const canManage = owner || grants.some((grant) => grant.profileId === accountId && grant.active);
+      const orders = canManage ? await store.getReservations(event.id) : [];
+      const participants = [...new Map([
+        ...grants.filter((grant) => grant.active)
+          .map((grant) => [grant.profileId, { id: grant.profileId, name: grant.profileId }] as const),
+        ...bookings.filter((booking) => booking.eventId === event.id)
+          .map((booking) => [booking.bandId, { id: booking.bandId, name: booking.bandName }] as const),
+        ...(event.venueId ? [[event.venueId, { id: event.venueId, name: event.venueId }] as const] : []),
+      ]).values()];
+      if (active) {
+        setState({ status: "loaded", identity: requestIdentity, inventory, orders, grants, participants, canManage });
+        setBusy(false);
+      }
+    }).catch((cause: unknown) => {
+      if (active) {
+        setState({ status: "error", identity: requestIdentity,
+          message: cause instanceof Error ? cause.message : "Could not load tickets." });
+        setBusy(false);
+      }
+    });
+    return () => { active = false; };
+  }, [client, event.id, event.venueId, accountId, accountType, owner, attempt]);
+
+  async function setAccess(profileId: string, active: boolean) {
+    const operationIdentity = identity.current;
+    const sameIdentity = () => mounted.current && identity.current === operationIdentity;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await createSharedTicketStore(client).setAccess(event.id, profileId, active);
+      if (sameIdentity()) setNotice({ text: "Ticketing access updated.", error: false });
+    } catch (cause: unknown) {
+      if (sameIdentity()) setNotice({
+        text: `${cause instanceof Error ? cause.message : "Could not update ticketing access."} ` +
+          "The change may have succeeded; check access before retrying.", error: true,
+      });
+    } finally {
+      if (sameIdentity()) setAttempt((previous) => previous + 1);
+    }
+  }
+
+  async function createType(request: PendingType) {
+    const operationIdentity = identity.current;
+    const sameIdentity = () => mounted.current && identity.current === operationIdentity;
+    setBusy(true);
+    setNotice(undefined);
+    setPendingType(request);
+    try {
+      await createSharedTicketStore(client).createType(
+        request.id, event.id, request.name, request.pricePence, request.quantity,
+      );
+      if (sameIdentity()) {
+        setPendingType(undefined);
+        setNotice({ text: "Ticket type created.", error: false });
+      }
+    } catch (cause: unknown) {
+      if (sameIdentity()) setNotice({
+        text: `${cause instanceof Error ? cause.message : "Could not create ticket type."} ` +
+          `The change may have succeeded. Save reference ${request.id} and retry this same request ` +
+          "or check ticket types before starting another.", error: true,
+      });
+    } finally {
+      if (sameIdentity()) setAttempt((previous) => previous + 1);
+    }
+  }
+
+  async function reserve(request: PendingReservation) {
+    const operationIdentity = identity.current;
+    const sameIdentity = () => mounted.current && identity.current === operationIdentity;
+    setBusy(true);
+    setNotice(undefined);
+    setPendingReservation(request);
+    try {
+      const receipt = await createSharedTicketStore(client).reserve(
+        request.id, request.typeId, request.quantity, request.name, request.email,
+      );
+      if (sameIdentity()) {
+        setPendingReservation(undefined);
+        setNotice({ text: `Reservation recorded. Reference ${receipt.id}. No payment was collected.`, error: false });
+      }
+    } catch (cause: unknown) {
+      if (sameIdentity()) setNotice({
+        text: `${cause instanceof Error ? cause.message : "Reservation request failed."} ` +
+          `The reservation may have succeeded. Save reference ${request.id} and retry this same request ` +
+          "or contact the organiser before making another reservation.", error: true,
+      });
+    } finally {
+      if (sameIdentity()) setAttempt((previous) => previous + 1);
+    }
+  }
+
+  if (state.status === "loading" || state.identity !== identity.current) {
+    return <p role="status">Loading tickets for {event.title}…</p>;
+  }
+  if (state.status === "error") {
+    return <section aria-label={`Tickets for ${event.title}`}>
+      {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+      <p role="alert">{state.message}</p>
+      <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>Retry ticket loading</button>
+    </section>;
+  }
+  const open = event.status === "open" && Date.parse(event.startsAt) > Date.now();
+  return <section aria-label={`Tickets for ${event.title}`}>
+    <h3>Tickets for {event.title}</h3>
+    <p>Experimental shared reservations. No payment is collected.</p>
+    <p>Maximum four tickets per email per event.</p>
+    {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+    {pendingReservation && <button type="button" disabled={busy}
+      onClick={() => { void reserve(pendingReservation); }}>Retry reservation</button>}
+    {state.inventory.length === 0 && <p>No ticket types yet.</p>}
+    {state.inventory.map((ticket) => <article key={ticket.id}>
+      <h4>{ticket.name}</h4>
+      <p>£{(ticket.pricePence / 100).toFixed(2)} · {ticket.remaining} remaining</p>
+      {open && ticket.remaining > 0 && !pendingReservation ? <form aria-label={`Reserve ${ticket.name}`}
+        onSubmit={(submission) => {
+          submission.preventDefault();
+          const data = new FormData(submission.currentTarget);
+          void reserve({ id: crypto.randomUUID(), typeId: ticket.id, quantity: Number(data.get("quantity")),
+            name: String(data.get("name") ?? ""), email: String(data.get("email") ?? "") });
+        }}>
+        <label>Name<input name="name" autoComplete="name" required disabled={busy} /></label>
+        <label>Email<input name="email" type="email" autoComplete="email" required disabled={busy} /></label>
+        <label>Number of tickets<input name="quantity" type="number" min="1" max={Math.min(4, ticket.remaining)}
+          step="1" defaultValue="1" required disabled={busy} /></label>
+        <button type="submit" disabled={busy}>Reserve tickets</button>
+      </form> : ticket.remaining === 0 && <p>Sold out</p>}
+    </article>)}
+    {owner && <section aria-label="Ticketing access">
+      <h4>Ticketing access</h4>
+      <p>Access includes ticket management and attendee details.</p>
+      {state.participants.length === 0 ? <p>No confirmed participants.</p> :
+        <ul>{state.participants.map((participant) => {
+          const granted = state.grants.some((grant) => grant.profileId === participant.id && grant.active);
+          return <li key={participant.id}>
+            <button type="button" disabled={busy} onClick={() => { void setAccess(participant.id, !granted); }}>
+              {granted ? `Revoke ticketing access from ${participant.name}` :
+                `Grant ticketing access to ${participant.name}`}
+            </button>
+          </li>;
+        })}</ul>}
+    </section>}
+    {state.canManage && <>
+      {pendingType && <>
+        <button type="button" disabled={busy} onClick={() => { void createType(pendingType); }}>
+          Retry ticket type
+        </button>
+        <button type="button" disabled={busy} onClick={() => setPendingType(undefined)}>
+          Stop retrying ticket type
+        </button>
+      </>}
+      {open && !pendingType && <form aria-label="Create ticket type" onSubmit={(submission) => {
+        submission.preventDefault();
+        const data = new FormData(submission.currentTarget);
+        void createType({ id: crypto.randomUUID(), name: String(data.get("name") ?? ""),
+          pricePence: Math.round(Number(data.get("price")) * 100), quantity: Number(data.get("quantity")) });
+      }}>
+        <h4>Create ticket type</h4>
+        <label>Ticket name<input name="name" required disabled={busy} /></label>
+        <label>Price (£)<input name="price" type="number" min="0" max="21474836.47"
+          step="0.01" required disabled={busy} /></label>
+        <label>Quantity available<input name="quantity" type="number" min="1" max="2147483647"
+          step="1" required disabled={busy} /></label>
+        <button type="submit" disabled={busy}>Create ticket type</button>
+      </form>}
+      <h4>Reservations</h4>
+      {state.orders.length === 0 ? <p>No reservations yet.</p> : <ul>{state.orders.map((order) =>
+        <li key={order.id}>{order.attendeeName === null ? "Attendee details removed" :
+          `${order.attendeeName} · ${order.attendeeEmail}`} · {order.quantity} tickets</li>)}</ul>}
+    </>}
+  </section>;
+}
+
+export { SharedTickets };

@@ -140,6 +140,7 @@ describe("createReviewStore", () => {
       promoter,
       venueId: venue.id,
     });
+
     venueStore.respond({
       requestId: venueRequest.id,
       venue,
@@ -150,6 +151,46 @@ describe("createReviewStore", () => {
       "live-music-applications",
       JSON.stringify([acceptedApplication]),
     );
+  });
+
+  it("allows one reciprocal promoter–venue review per completed event without a band booking", () => {
+    localStorage.setItem("live-music-applications", "[]");
+    const store = createReviewStore(localStorage);
+    const review = { eventId: event.id, reviewer: promoter, revieweeId: venue.id, ratings, feedback: "Good" };
+    expect(store.submit(review)).toMatchObject({ eventId: event.id, reviewerId: promoter.id, revieweeId: venue.id });
+    expect(() => store.submit(review)).toThrow("already reviewed");
+    expect(store.submit({ ...review, reviewer: venue, revieweeId: promoter.id }))
+      .toMatchObject({ reviewerId: venue.id, revieweeId: promoter.id });
+    expect(() => store.submit({ ...review, reviewer: band })).toThrow();
+  });
+
+  it("requires an accepted venue and a completed past event for venue-only reviews", () => {
+    localStorage.setItem("live-music-applications", "[]");
+    const store = createReviewStore(localStorage);
+    const review = { eventId: event.id, reviewer: promoter, revieweeId: venue.id, ratings, feedback: "Good" };
+    localStorage.setItem("live-music-events", JSON.stringify([{ ...event, status: "open" }]));
+    expect(() => store.submit(review)).toThrow("completed");
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      ...event, startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    }]));
+    expect(() => store.submit(review)).toThrow("past");
+    localStorage.setItem("live-music-events", JSON.stringify([event]));
+    localStorage.setItem("live-music-venue-bookings", "[]");
+    expect(() => store.submit(review)).toThrow();
+  });
+
+  it("does not allow another promoter–venue review via a booking after an event review", () => {
+    const store = createReviewStore(localStorage);
+    store.submit({ eventId: event.id, reviewer: promoter, revieweeId: venue.id, ratings, feedback: "Good" });
+    expect(() => store.submit(submission(promoter, venue.id))).toThrow("already reviewed");
+  });
+
+  it("recognises an existing booking-based promoter–venue review as the event review", () => {
+    const store = createReviewStore(localStorage);
+    store.submit(submission(promoter, venue.id));
+    expect(() => store.submit({
+      eventId: event.id, reviewer: promoter, revieweeId: venue.id, ratings, feedback: "Good",
+    })).toThrow("already reviewed");
   });
 
   it.each([

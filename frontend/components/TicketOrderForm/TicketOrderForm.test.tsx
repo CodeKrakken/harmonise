@@ -18,6 +18,12 @@ const event: LiveEvent = {
 };
 
 describe("TicketOrderForm", () => {
+  it("explains and limits reservations to four tickets", () => {
+    render(<TicketOrderForm event={{ ...event, capacity: 20 }} reservedQuantity={0} onReserve={vi.fn()} />);
+    expect(screen.getByLabelText("Number of tickets")).toHaveAttribute("max", "4");
+    expect(screen.getByText(/four tickets per email per event/i)).toBeInTheDocument();
+  });
+
   it("submits a guest reservation with the selected quantity", () => {
     const onReserve = vi.fn();
 

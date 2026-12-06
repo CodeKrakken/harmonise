@@ -471,21 +471,21 @@ describe("createAccountProfileStore", () => {
   });
 
   it("saves the matching role-specific profile fields", async () => {
-    const { client, request } = createClient(
-      (query, variables) =>
-        successfulMutation(query, variables, venueProfile.id),
-    );
+    const { client, request } = createClient(() => ({
+      insert_profiles_one: { id: venueProfile.id },
+      insert_venue_profiles_one: { profile_id: venueProfile.id },
+    }));
     const store = createAccountProfileStore(client);
 
     await store.saveProfile(venueProfile);
 
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0][0])
       .toContain("insert_profiles_one");
-    expect(request.mock.calls[1][0])
+    expect(request.mock.calls[0][0])
       .toContain("insert_venue_profiles_one");
-    expect(request.mock.calls[1][1]).toMatchObject({
-      object: {
+    expect(request.mock.calls[0][1]).toMatchObject({
+      details: {
         address: venueProfile.address,
         capacity: 120,
         facilities: ["PA", "Drum kit"],
@@ -494,15 +494,20 @@ describe("createAccountProfileStore", () => {
   });
 
   it("saves band-specific profile fields", async () => {
-    const { client, request } = createClient(successfulMutation);
+    const { client, request } = createClient(() => ({
+      insert_profiles_one: { id: bandProfile.id },
+      insert_band_profiles_one: { profile_id: bandProfile.id },
+    }));
 
     await createAccountProfileStore(client).saveProfile(bandProfile);
 
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(request.mock.calls[1][0])
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][1]).not.toHaveProperty("profile.id");
+    expect(request.mock.calls[0][1]).not.toHaveProperty("details.profile_id");
+    expect(request.mock.calls[0][0])
       .toContain("insert_band_profiles_one");
-    expect(request.mock.calls[1][1]).toMatchObject({
-      object: {
+    expect(request.mock.calls[0][1]).toMatchObject({
+      details: {
         website: bandProfile.website,
         technical_details: bandProfile.technicalDetails,
       },
@@ -510,23 +515,34 @@ describe("createAccountProfileStore", () => {
   });
 
   it("saves promoter-specific profile fields", async () => {
-    const { client, request } = createClient(
-      (query, variables) =>
-        successfulMutation(query, variables, promoterProfile.id),
-    );
+    const { client, request } = createClient(() => ({
+      insert_profiles_one: { id: promoterProfile.id },
+      insert_promoter_profiles_one: { profile_id: promoterProfile.id },
+    }));
 
     await createAccountProfileStore(client)
       .saveProfile(promoterProfile);
 
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(request.mock.calls[1][0])
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][0])
       .toContain("insert_promoter_profiles_one");
-    expect(request.mock.calls[1][1]).toMatchObject({
-      object: {
+    expect(request.mock.calls[0][0]).not.toContain("update_columns: [event_history");
+    expect(request.mock.calls[0][1]).toMatchObject({
+      details: {
         event_history: [],
         typical_event_sizes: "50–150",
       },
     });
+
+  });
+
+  it("reports an incomplete combined profile save response", async () => {
+    const { client } = createClient(() => ({
+      insert_profiles_one: { id: bandProfile.id },
+      insert_band_profiles_one: null,
+    }));
+    await expect(createAccountProfileStore(client).saveProfile(bandProfile))
+      .rejects.toThrow("Hasura did not confirm the profile save.");
   });
 
   it("rejects invalid profiles before sending a mutation", async () => {

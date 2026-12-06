@@ -1,5 +1,28 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { sampleProfiles } from "../../shared.data";
+
+test("visitors choose whether to load an embedded player", async ({ page }) => {
+  const profile = { ...sampleProfiles[0], id: "media-band", name: "Media band",
+    mediaLinks: [{ label: "Live session", url: "https://www.youtube.com/watch?v=abcdefghijk" }] };
+  await page.addInitScript((value) => {
+    localStorage.setItem("live-music-profiles", JSON.stringify([value]));
+  }, profile);
+  let requests = 0;
+  await page.route("https://www.youtube-nocookie.com/**", async (route) => {
+    requests += 1;
+    await route.fulfill({ contentType: "text/html", body: "<title>Test player</title>" });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/profiles/media-band");
+  await expect(page.getByRole("link", { name: "Live session" })).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(requests).toBe(0);
+  await page.getByRole("button", { name: "Load YouTube player for Live session" }).click();
+  await expect(page.locator("iframe[title='YouTube player for Live session']")).toBeVisible();
+  await expect.poll(() => requests).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
 
 test("shared gig preview retries backend errors without local fallback", async ({
   page,
@@ -48,6 +71,327 @@ test("shared gig preview retries backend errors without local fallback", async (
   await page.getByLabel("Filter by genre").fill("Jazz");
   await expect(page.getByText("No available gigs match your filters."))
     .toBeVisible();
+});
+
+test("participants submit a shared review after a completed booking", async ({ page }) => {
+  let submitted = false;
+  const review = {
+    id: "review", booking_id: "booking", event_id: "event", reviewer_id: "band", reviewee_id: "promoter",
+    reliability: 5, communication: 5, professionalism: 5, payment_reliability: 5,
+    organisation: 5, fairness: 5, feedback: "Great event", created_at: "2020-01-02T10:00:00Z",
+  };
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string; variables?: { args?: { requested_booking_id?: string; requested_reviewee_id?: string } };
+    };
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    if (body.query.includes("BookingEvents")) {
+      await route.fulfill({ json: { data: { events: [{
+        id: "event", promoter_id: "promoter", title: "Past night", description: "Live",
+        starts_at: "2000-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
+        capacity: 100, status: "completed", performance_slots: [], accepted_event_venues: [],
+      }] } } });
+    } else if (body.query.includes("BookingApplications")) {
+      await route.fulfill({ json: { data: { gig_applications: [] } } });
+    } else if (body.query.includes("ConfirmedBookings")) {
+      await route.fulfill({ json: { data: { confirmed_bookings: [{
+        id: "booking", application_id: "application", event_id: "event", event_title: "Past night",
+        slot_id: "slot", slot_title: "Opening", promoter_id: "promoter", band_id: "band",
+        band_name: "Test band", starts_at: "2000-01-01T19:00:00Z",
+        financial_terms: { type: "no_guarantee" }, confirmed_at: "2000-01-01T10:00:00Z",
+        event: { accepted_event_venues: [] },
+      }] } } });
+    } else if (body.query.includes("SubmittedReviews")) {
+      await route.fulfill({ json: { data: { reviews: submitted ? [review] : [] } } });
+    } else if (body.query.includes("mutation submit_review")) {
+      expect(body.variables?.args?.requested_booking_id).toBe("booking");
+      expect(body.variables?.args?.requested_reviewee_id).toBe("promoter");
+      submitted = true;
+      await route.fulfill({ json: { data: { submit_review: [{ id: "review" }] } } });
+    } else {
+      await route.fulfill({ status: 500, json: { errors: [{ message: "Unexpected request" }] } });
+    }
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=band&reviews=true");
+  await page.getByRole("button", { name: "Manage reviews" }).click();
+  const form = page.getByRole("form", { name: "Review promoter" });
+  for (const label of ["Reliability", "Communication", "Professionalism", "Payment reliability", "Organisation", "Fairness"]) {
+    await form.getByLabel(label, { exact: true }).selectOption("5");
+  }
+  await form.getByLabel("Written feedback").fill("Great event");
+  await form.getByRole("button", { name: /submit review/i }).click();
+  await expect(page.getByText("Review submitted.")).toBeVisible();
+  await expect(form).toHaveCount(0);
+});
+
+test("guests reserve a shared ticket type without payment", async ({ page }) => {
+  let reserved = false;
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string; variables?: { args?: { requested_reservation_id?: string } };
+    };
+    expect(route.request().headers().authorization).toBeUndefined();
+    if (body.query.includes("BookingEvents")) {
+      await route.fulfill({ json: { data: { events: [{
+        id: "event", promoter_id: "promoter", title: "Future show", description: "Live",
+        starts_at: "2100-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
+        capacity: 100, status: "open", performance_slots: [], accepted_event_venues: [],
+      }] } } });
+    } else if (body.query.includes("TicketInventory")) {
+      await route.fulfill({ json: { data: {
+        ticket_types: [{ id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 }],
+        ticket_availability: [{ ticket_type_id: "type", event_id: "event",
+          reserved_quantity: reserved ? 2 : 0, remaining: reserved ? 48 : 50 }],
+      } } });
+    } else if (body.query.includes("reserve_tickets")) {
+      reserved = true;
+      await route.fulfill({ json: { data: { reserve_tickets: [{
+        id: body.variables?.args?.requested_reservation_id,
+      }] } } });
+    } else {
+      await route.fulfill({ status: 500, json: { errors: [{ message: "Unexpected request" }] } });
+    }
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=guest&tickets=true");
+  await page.getByRole("button", { name: "View tickets" }).click();
+  const form = page.getByRole("form", { name: "Reserve General" });
+  await form.getByLabel("Name", { exact: true }).fill("Alice");
+  await form.getByLabel("Email", { exact: true }).fill("alice@example.test");
+  await form.getByLabel("Number of tickets").fill("2");
+  await form.getByRole("button", { name: "Reserve tickets" }).click();
+  await expect(page.getByText(/reservation recorded.*no payment/i)).toBeVisible();
+  await expect(page.getByText(/48 remaining/)).toBeVisible();
+});
+
+test("experimental publishing writes to the shared backend", async ({ page }) => {
+  let published = false;
+  let eventId = "";
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string;
+      variables?: { args: { requested_event_id: string } };
+    };
+    if (body.query.includes("mutation publish_event")) {
+      published = true;
+      eventId = body.variables?.args.requested_event_id ?? "";
+      await route.fulfill({
+        json: { data: { publish_event: [{
+          id: eventId,
+        }] } },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: { data: { events: published ? [{
+        id: eventId,
+        promoter_id: "promoter",
+        title: "Shared soul night",
+        description: "Independent music",
+        starts_at: "2027-07-14T18:00:00Z",
+        location: "Camden",
+        ticket_price_pence: 1200,
+        capacity: 100,
+        status: "open",
+        performance_slots: [{
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Opening act",
+          genre: "Soul",
+          start_time: "19:30:00",
+          duration_minutes: 45,
+          financial_terms: { type: "fixed_fee", amountPence: 5000 },
+          status: "available",
+        }],
+        accepted_event_venues: [],
+      }] : [] } },
+    });
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=true");
+  await expect(page.getByText("No events published yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill("Shared soul night");
+  await page.getByLabel("Description").fill("Independent music");
+  await page.getByLabel("Date and time").fill("2027-07-14T19:00");
+  await page.getByLabel("Location", { exact: true }).fill("Camden");
+  await page.getByLabel("Ticket price (£)").fill("12");
+  await page.getByLabel("Capacity").fill("100");
+  await page.getByLabel("Slot title").fill("Opening act");
+  await page.getByLabel("Genre", { exact: true }).fill("Soul");
+  await page.getByLabel("Slot start time").fill("19:30");
+  await page.getByLabel("Slot duration (minutes)").fill("45");
+  await page.getByLabel("Fixed fee (£)").fill("50");
+  await page.getByRole("button", { name: "Publish event" }).click();
+  await expect(page.getByText("Event published.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shared soul night" }))
+    .toBeVisible();
+});
+
+test("bands apply for a shared gig through the experimental backend", async ({ page }) => {
+  let applicationId = "";
+  let invited = false;
+  let declined = false;
+  const eventId = "11111111-1111-4111-8111-111111111111";
+  const slotId = "22222222-2222-4222-8222-222222222222";
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string;
+      variables?: { args: { application_id: string } };
+    };
+    if (body.query.includes("mutation apply_to_slot")) {
+      applicationId = body.variables?.args.application_id ?? "";
+      await route.fulfill({ json: { data: {
+        apply_to_slot: [{ id: applicationId }],
+      } } });
+      return;
+    }
+    if (body.query.includes("mutation respond_to_invitation")) {
+      declined = true;
+      await route.fulfill({ json: { data: {
+        respond_to_invitation: [{ id: applicationId }],
+      } } });
+      return;
+    }
+    if (body.query.includes("BookingApplications")) {
+      await route.fulfill({ json: { data: {
+        gig_applications: applicationId ? [{
+          id: applicationId,
+          event_id: eventId,
+          slot_id: slotId,
+          band_id: "band",
+          band_name: "Test band",
+          message: "",
+          status: declined ? "declined" : invited ? "invited" : "pending",
+          created_at: "2027-01-01T10:00:00Z",
+          invited_at: invited ? "2027-01-02T10:00:00Z" : null,
+          responded_at: declined ? "2027-01-03T10:00:00Z" : null,
+          confirmed_bookings: [],
+        }] : [],
+      } } });
+      return;
+    }
+    await route.fulfill({ json: { data: { events: [{
+      id: eventId,
+      promoter_id: "promoter",
+      title: "Shared soul night",
+      description: "Independent music",
+      starts_at: "2027-07-14T18:00:00Z",
+      location: "Camden",
+      ticket_price_pence: 1200,
+      capacity: 100,
+      status: "open",
+      performance_slots: [{
+        id: slotId,
+        title: "Opening act",
+        genre: "Soul",
+        start_time: "19:30:00",
+        duration_minutes: 45,
+        financial_terms: { type: "fixed_fee", amountPence: 5000 },
+        status: "available",
+      }],
+      accepted_event_venues: [],
+    }] } } });
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=band");
+  await page.getByRole("button", { name: "Apply for Opening act" }).click({
+    timeout: 5000,
+  });
+  await expect(page.getByText("Application sent for Opening act.")).toBeVisible();
+  await expect(page.getByText("Application pending")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply for Opening act" }))
+    .toHaveCount(0);
+  invited = true;
+  await page.reload();
+  await page.getByRole("button", { name: "Decline invitation for Opening act" }).click();
+  await expect(page.getByText("Invitation declined.")).toBeVisible();
+  await expect(page.getByText("Application declined")).toBeVisible();
+});
+
+test("promoters request a venue through the experimental backend", async ({ page }) => {
+  let requestId = "";
+  const eventId = "11111111-1111-4111-8111-111111111111";
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string;
+      variables?: { args: { request_id: string } };
+    };
+    if (body.query.includes("mutation request_venue")) {
+      requestId = body.variables?.args.request_id ?? "";
+      await route.fulfill({ json: { data: { request_venue: [{ id: requestId }] } } });
+      return;
+    }
+    if (body.query.includes("VenueRequests")) {
+      await route.fulfill({ json: { data: { venue_booking_requests: requestId ? [{
+        id: requestId,
+        event_id: eventId,
+        event_title: "Shared soul night",
+        venue_id: "venue-lantern-room",
+        promoter_name: "Test promoter",
+        status: "pending",
+        requested_at: "2027-01-01T10:00:00Z",
+        responded_at: null,
+        event: { promoter_id: "promoter" },
+      }] : [] } } });
+      return;
+    }
+    await route.fulfill({ json: { data: { events: [{
+      id: eventId,
+      promoter_id: "promoter",
+      title: "Shared soul night",
+      description: "Independent music",
+      starts_at: "2027-07-14T18:00:00Z",
+      location: "Camden",
+      ticket_price_pence: 1200,
+      capacity: 100,
+      status: "open",
+      performance_slots: [{
+        id: "22222222-2222-4222-8222-222222222222",
+        title: "Opening act",
+        genre: "Soul",
+        start_time: "19:30:00",
+        duration_minutes: 45,
+        financial_terms: { type: "no_guarantee" },
+        status: "available",
+      }],
+      accepted_event_venues: [],
+    }] } } });
+  });
+  await page.goto("/e2e/shared-events-preview.html?writes=true");
+  await expect(page.getByRole("heading", { name: "Shared soul night" })).toBeVisible();
+  await page.getByRole("button", { name: "Manage venue bookings" }).click();
+  await page.getByLabel("Venue for Shared soul night").selectOption("venue-lantern-room", {
+    timeout: 5000,
+  });
+  await page.getByRole("button", { name: "Request venue for Shared soul night" }).click();
+  await expect(page.getByText("Venue request pending with The Lantern Room.")).toBeVisible();
+});
+
+test("shared dashboards read account activity from the backend", async ({ page }) => {
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as { query: string };
+    const data = body.query.includes("BookingEvents") ? { events: [{
+      id: "11111111-1111-4111-8111-111111111111",
+      promoter_id: "promoter", title: "Shared soul night", description: "Live",
+      starts_at: "2027-07-14T18:00:00Z", location: "Camden",
+      ticket_price_pence: 1200, capacity: 100, status: "open",
+      performance_slots: [{
+        id: "22222222-2222-4222-8222-222222222222", title: "Opening act",
+        genre: "Soul", start_time: "19:30:00", duration_minutes: 45,
+        financial_terms: { type: "no_guarantee" }, status: "available",
+      }], accepted_event_venues: [],
+    }] } : body.query.includes("BookingApplications") ? { gig_applications: [{
+      id: "33333333-3333-4333-8333-333333333333",
+      event_id: "11111111-1111-4111-8111-111111111111",
+      slot_id: "22222222-2222-4222-8222-222222222222",
+      band_id: "band", band_name: "Test band", message: "", status: "pending",
+      created_at: "2027-01-01T10:00:00Z", invited_at: null, responded_at: null,
+      confirmed_bookings: [],
+    }] } : { confirmed_bookings: [] };
+    await route.fulfill({ json: { data } });
+  });
+  await page.goto("/e2e/shared-events-preview.html?dashboard=band");
+  await expect(page.getByRole("region", { name: "band shared dashboard" })).toBeVisible();
+  await expect(page.getByText("Shared soul night")).toBeVisible();
+  await expect(page.getByText("Application pending")).toBeVisible();
+  await expect(page.getByText(/reputation.*not yet available/i)).toBeVisible();
 });
 
 test.describe("London event times", () => {
@@ -273,6 +617,18 @@ test("people can browse role-specific profiles", async ({
   ).toBeVisible();
 });
 
+test("profile discovery works with a keyboard on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await page.getByRole("link", { name: /The Night Owls/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The Night Owls" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to profiles" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("link", { name: /North Star Sessions/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("registration provides all account types", async ({
   page,
 }) => {
@@ -337,6 +693,22 @@ test("registration creates a persistent profile that can be opened", async ({
   await expect(
     page.getByRole("button", { name: "Create event" }),
   ).toHaveCount(0);
+});
+
+test("a signed-in band can complete its profile and see it after reloading", async ({ page }) => {
+  await page.goto("/");
+  await registerAccount(page, { username: "Editor Band", email: "editor@example.test", accountType: "band" });
+  await signIn(page, "editor@example.test");
+  await page.getByRole("link", { name: "Edit profile" }).click();
+  await page.getByLabel("Location").fill("Hackney");
+  await page.getByLabel("Description").fill("Independent band");
+  await page.getByLabel("Genre").fill("Soul");
+  await page.getByLabel("Social links").fill("Social | https://example.test/social");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("heading", { name: "Editor Band" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Independent band")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Social" })).toHaveAttribute("href", "https://example.test/social");
 });
 
 test("registration rejects duplicate email and login rejects incorrect credentials", async ({

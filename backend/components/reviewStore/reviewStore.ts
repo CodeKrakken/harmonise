@@ -23,8 +23,13 @@ type ReviewStorage = {
   setItem: (key: string, value: string) => void;
 };
 
-type ReviewSubmission = {
+type ReviewSubmission = ({
   bookingId: string;
+  eventId?: never;
+} | {
+  eventId: string;
+  bookingId?: never;
+}) & {
   reviewer: LocalAccount;
   revieweeId: string;
   ratings: ReviewRatings;
@@ -73,7 +78,7 @@ function isReview(value: unknown): value is Review {
   return (
     isObject(value) &&
     typeof value.id === "string" &&
-    typeof value.bookingId === "string" &&
+    (value.bookingId === undefined || typeof value.bookingId === "string") &&
     typeof value.eventId === "string" &&
     typeof value.eventTitle === "string" &&
     typeof value.reviewerId === "string" &&
@@ -195,22 +200,27 @@ function createReviewStore(
 
   function submit({
     bookingId,
+    eventId,
     reviewer,
     revieweeId,
     ratings,
     feedback,
   }: ReviewSubmission): Review {
-    const booking = applicationStore
+    const booking = bookingId === undefined ? undefined : applicationStore
       .getConfirmedBookings()
       .find((item) => item.id === bookingId);
 
-    if (!booking) {
+    if (bookingId !== undefined && !booking) {
       throw new Error(
         "A confirmed booking is required to review.",
       );
     }
 
-    const event = eventStore.getById(booking.eventId);
+    const selectedEventId = booking?.eventId ?? eventId;
+    if (selectedEventId === undefined) {
+      throw new Error("An event is required to review.");
+    }
+    const event = eventStore.getById(selectedEventId);
 
     if (!event) {
       throw new Error(
@@ -241,37 +251,30 @@ function createReviewStore(
       );
     }
 
-    const bookingForReview: typeof booking = {
-      ...booking,
-      ...(confirmedVenueBooking
-        ? { venueId: confirmedVenueBooking.venueId }
-        : {}),
-    };
-    if (!confirmedVenueBooking) {
+    let allowedReviewees: string[];
+    if (booking) {
+      const eventSlot = event.slots.find((slot) => slot.id === booking.slotId);
+      if (
+        booking.status !== "confirmed" ||
+        booking.eventId !== event.id ||
+        booking.eventTitle !== event.title ||
+        booking.promoterId !== event.promoterId ||
+        booking.startsAt !== event.startsAt ||
+        !eventSlot ||
+        eventSlot.title !== booking.slotTitle
+      ) {
+        throw new Error("This booking does not match the event.");
+      }
+      const bookingForReview = { ...booking };
       delete bookingForReview.venueId;
+      if (confirmedVenueBooking) bookingForReview.venueId = confirmedVenueBooking.venueId;
+      allowedReviewees = getAllowedReviewees(bookingForReview, reviewer);
+    } else {
+      allowedReviewees = confirmedVenueBooking && reviewer.accountType === "promoter" &&
+        reviewer.id === event.promoterId ? [confirmedVenueBooking.venueId] :
+        confirmedVenueBooking && reviewer.accountType === "venue" &&
+        reviewer.id === confirmedVenueBooking.venueId ? [event.promoterId] : [];
     }
-
-    const eventSlot = event.slots.find(
-      (slot) => slot.id === booking.slotId,
-    );
-    if (
-      booking.status !== "confirmed" ||
-      booking.eventId !== event.id ||
-      booking.eventTitle !== event.title ||
-      booking.promoterId !== event.promoterId ||
-      booking.startsAt !== event.startsAt ||
-      !eventSlot ||
-      eventSlot.title !== booking.slotTitle
-    ) {
-      throw new Error(
-        "This booking does not match the event.",
-      );
-    }
-
-    const allowedReviewees = getAllowedReviewees(
-      bookingForReview,
-      reviewer,
-    );
     if (allowedReviewees.length === 0) {
       throw new Error(
         "Only confirmed event participants can review.",
@@ -296,10 +299,14 @@ function createReviewStore(
     }
 
     const reviews = getAll();
+    const isVenuePromoterReview = confirmedVenueBooking &&
+      ((reviewer.id === event.promoterId && revieweeId === confirmedVenueBooking.venueId) ||
+       (reviewer.id === confirmedVenueBooking.venueId && revieweeId === event.promoterId));
     if (
       reviews.some(
         (review) =>
-          review.bookingId === booking.id &&
+          (isVenuePromoterReview ? review.eventId === event.id :
+            booking !== undefined && review.bookingId === booking.id) &&
           review.reviewerId === reviewer.id &&
           review.revieweeId === revieweeId,
       )
@@ -311,7 +318,7 @@ function createReviewStore(
 
     const review: Review = {
       id: globalThis.crypto.randomUUID(),
-      bookingId: booking.id,
+      ...(booking ? { bookingId: booking.id } : {}),
       eventId: event.id,
       eventTitle: event.title,
       reviewerId: reviewer.id,

@@ -9,17 +9,84 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 
 import { App } from "./App";
 import { sampleProfiles } from "../shared.data";
 import { createBasicProfile } from "../backend/components/profileStore/profileStore";
+import { createVenueBookingStore } from "../backend/components/venueBookingStore/venueBookingStore";
+import { createEventStore } from "../backend/components/eventStore/eventStore";
 import type { LocalAccount } from "../shared.types";
 
 describe("App routes", () => {
   beforeEach(() => {
     window.history.pushState({}, "", "/");
     localStorage.clear();
+  });
+
+  it("allows a signed-in owner to complete their profile and persists it", async () => {
+    const user = userEvent.setup();
+    const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    localStorage.setItem("live-music-profiles", JSON.stringify([createBasicProfile(account)]));
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Edit profile" }));
+    await user.type(screen.getByLabelText("Location"), "London");
+    await user.type(screen.getByLabelText("Description"), "Live music");
+    await user.type(screen.getByLabelText("Genre"), "Soul");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("heading", { name: "Band" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")[0])
+      .toMatchObject({ id: "owner", location: "London", isBasic: false });
+  });
+
+  it("does not allow a signed-out user to open the editor", () => {
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    expect(screen.getByText("Sign in to edit your profile.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+  });
+
+  it("preserves newer history when saving an open profile editor", async () => {
+    const user = userEvent.setup();
+    const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
+    const profile = { ...createBasicProfile(account), location: "London", description: "Live", genre: "Soul" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    localStorage.setItem("live-music-profiles", JSON.stringify([profile]));
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    const completedEvents = [{ id: "event", name: "Past", date: "2020-01-01" }];
+    localStorage.setItem("live-music-profiles", JSON.stringify([{ ...profile, completedEvents }]));
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")[0].completedEvents)
+      .toEqual(completedEvents);
+  });
+
+  it("does not save edits after the local session changes", async () => {
+    const user = userEvent.setup();
+    const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
+    const profile = { ...createBasicProfile(account), location: "London", description: "Live", genre: "Soul" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    localStorage.setItem("live-music-profiles", JSON.stringify([profile]));
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    localStorage.removeItem("live-music-current-account");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session changed.");
+    expect(JSON.parse(localStorage.getItem("live-music-profiles") ?? "[]")[0].isBasic).toBe(true);
+  });
+
+  it("reports a missing profile instead of editing a sample", () => {
+    const account: LocalAccount = { id: "owner", username: "Band", email: "band@example.com", accountType: "band" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    window.history.pushState({}, "", "/profile/edit");
+    render(<App />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Your profile could not be found.");
   });
 
   it("shows all three profile types on the home page", () => {
@@ -42,6 +109,14 @@ describe("App routes", () => {
     ).toBeInTheDocument();
     expect(localStorage.getItem("live-music-profiles"))
       .toBeNull();
+  });
+
+  it("labels sample profiles so they are not mistaken for real users", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getAllByText("Sample profile")).toHaveLength(3);
+    await user.click(screen.getByRole("link", { name: /the night owls/i }));
+    expect(screen.getByText("Sample profile — for preview only.")).toBeInTheDocument();
   });
 
   it("removes stored sample profiles but still shows their placeholders", () => {
@@ -142,6 +217,139 @@ describe("App routes", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the advertised availability of a local venue profile", () => {
+    const account: LocalAccount = { id: "venue", username: "Venue", email: "venue@example.com", accountType: "venue" };
+    localStorage.setItem("live-music-profiles", JSON.stringify([createBasicProfile(account)]));
+    createVenueBookingStore(localStorage).saveAvailability(account, true, ["2027-06-01"]);
+    window.history.pushState({}, "", "/profiles/venue");
+    render(<App />);
+    expect(screen.getByText("2027-06-01")).toBeInTheDocument();
+    expect(screen.getByText(/requests still require venue confirmation/i)).toBeInTheDocument();
+  });
+
+  it("warns when local attendee details cannot be checked for retention", () => {
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "missing", eventTitle: "Unknown", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    render(<App />);
+    expect(screen.getByRole("alert")).toHaveTextContent("attendee details");
+    expect(screen.getByRole("alert")).toHaveTextContent("event");
+  });
+
+  it("reports a storage error if expired attendee details cannot be removed", () => {
+    createEventStore(localStorage).save({
+      id: "event", promoterId: "promoter", title: "Past show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", slots: [],
+    });
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "event", eventTitle: "Past show", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    const failure = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage unavailable.");
+    });
+    try {
+      render(<App />);
+      expect(screen.getByRole("alert")).toHaveTextContent("Storage unavailable.");
+      expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0].attendeeName).toBe("Guest");
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it("removes expired attendee details before showing a promoter's reservations", () => {
+    const account: LocalAccount = { id: "promoter", username: "Promoter", email: "p@example.com", accountType: "promoter" };
+    localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+    localStorage.setItem("live-music-current-account", account.id);
+    createEventStore(localStorage).save({
+      id: "event", promoterId: account.id, title: "Past show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", slots: [],
+    });
+
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "event", eventTitle: "Past show", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    window.history.pushState({}, "", "/events");
+    render(<App />);
+    expect(screen.getByRole("region", { name: "Ticket reservations" }))
+      .toHaveTextContent("Attendee details removed");
+    expect(screen.queryByText("guest@example.com")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0].attendeeName).toBeNull();
+  });
+
+  it("refreshes visible reservations when retention cleanup runs on focus", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2027-03-14T18:59:59Z"));
+      const account: LocalAccount = { id: "promoter", username: "Promoter", email: "p@example.com", accountType: "promoter" };
+      localStorage.setItem("live-music-accounts", JSON.stringify([{ ...account, passwordHash: "hash" }]));
+      localStorage.setItem("live-music-current-account", account.id);
+      createEventStore(localStorage).save({
+        id: "event", promoterId: account.id, title: "Past show", description: "Live",
+        startsAt: "2027-02-14T19:00:00Z", location: "London", ticketPricePence: 0,
+        capacity: 100, status: "completed", slots: [],
+      });
+      localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+        id: "order", eventId: "event", eventTitle: "Past show", attendeeName: "Guest",
+        attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+        createdAt: "2027-02-01T10:00:00Z",
+      }]));
+      window.history.pushState({}, "", "/events");
+      render(<App />);
+      expect(screen.getByRole("region", { name: "Ticket reservations" }))
+        .toHaveTextContent("guest@example.com");
+      vi.setSystemTime(new Date("2027-03-14T19:00:00Z"));
+      fireEvent.focus(window);
+      expect(screen.getByRole("region", { name: "Ticket reservations" }))
+        .not.toHaveTextContent("guest@example.com");
+      expect(screen.getByRole("region", { name: "Ticket reservations" }))
+        .toHaveTextContent("Attendee details removed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports inconsistent event history instead of showing an unverified venue association", () => {
+    const account: LocalAccount = { id: "venue", username: "Venue", email: "v@example.com", accountType: "venue" };
+    localStorage.setItem("live-music-profiles", JSON.stringify([createBasicProfile(account)]));
+    createEventStore(localStorage).save({
+      id: "event", promoterId: "promoter", title: "Completed show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", venueId: "different-venue", slots: [],
+    });
+    localStorage.setItem("live-music-venue-bookings", JSON.stringify([{
+      id: "request", eventId: "event", eventTitle: "Completed show", promoterId: "promoter",
+      promoterName: "Promoter", venueId: account.id, status: "accepted",
+      requestedAt: "2000-01-01T10:00:00Z", respondedAt: "2000-01-01T11:00:00Z",
+    }]));
+    window.history.pushState({}, "", "/profiles/venue");
+    render(<App />);
+    expect(screen.getByRole("alert")).toHaveTextContent("inconsistent");
+    expect(screen.queryByText("Completed show")).not.toBeInTheDocument();
+  });
+
+  it("shows actual completed events on a local promoter profile", () => {
+    const account: LocalAccount = { id: "promoter", username: "Promoter", email: "promoter@example.com", accountType: "promoter" };
+    localStorage.setItem("live-music-profiles", JSON.stringify([createBasicProfile(account)]));
+    createEventStore(localStorage).save({
+      id: "event", promoterId: account.id, title: "Completed show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", slots: [],
+    });
+    window.history.pushState({}, "", "/profiles/promoter");
+    render(<App />);
+    expect(screen.getByRole("region", { name: "Completed event history" }))
+      .toHaveTextContent("Completed show");
+    expect(screen.queryByText("Events: 0")).not.toBeInTheDocument();
+  });
+
   it("shows the dashboard sign-in prompt when signed out", () => {
     window.history.pushState({}, "", "/dashboard");
 
@@ -155,6 +363,14 @@ describe("App routes", () => {
     expect(
       screen.queryByRole("link", { name: "Dashboard" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("provides an accessible link back to profile discovery", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: /the night owls/i }));
+    await user.click(screen.getByRole("link", { name: "Back to profiles" }));
+    expect(screen.getByRole("link", { name: /north star sessions/i })).toBeInTheDocument();
   });
 
   it("returns to the profile previews when the details pane is clicked", async () => {

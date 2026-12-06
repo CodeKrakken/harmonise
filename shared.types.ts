@@ -122,13 +122,14 @@ export type TicketOrder = {
   id: string;
   eventId: string;
   eventTitle: string;
-  attendeeName: string;
-  attendeeEmail: string;
   quantity: number;
   unitPricePence: number;
   totalPence: number;
   createdAt: string;
-};
+} & (
+  | { attendeeName: string; attendeeEmail: string }
+  | { attendeeName: null; attendeeEmail: null }
+);
 
 export type VenueAvailability = {
   venueId: string;
@@ -182,7 +183,7 @@ export type ReviewRatings = {
 
 export type Review = {
   id: string;
-  bookingId: string;
+  bookingId?: string;
   eventId: string;
   eventTitle: string;
   reviewerId: string;

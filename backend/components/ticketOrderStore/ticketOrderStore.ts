@@ -22,6 +22,7 @@ type TicketOrderStore = {
   getForEvent: (eventId: string) => TicketOrder[];
   getReservedQuantity: (eventId: string) => number;
   reserve: (reservation: TicketReservation) => TicketOrder;
+  purgeExpiredAttendeeDetails: (events: LiveEvent[]) => { unmatchedOrders: number; removedOrders: number };
 };
 
 function isObject(
@@ -51,10 +52,11 @@ function isTicketOrder(value: unknown): value is TicketOrder {
     value.id.length > 0 &&
     typeof value.eventId === "string" &&
     typeof value.eventTitle === "string" &&
-    typeof value.attendeeName === "string" &&
-    value.attendeeName.trim().length > 0 &&
-    typeof value.attendeeEmail === "string" &&
-    isEmail(value.attendeeEmail) &&
+    ((typeof value.attendeeName === "string" &&
+      value.attendeeName.trim().length > 0 &&
+      typeof value.attendeeEmail === "string" &&
+      isEmail(value.attendeeEmail)) ||
+      (value.attendeeName === null && value.attendeeEmail === null)) &&
     typeof value.quantity === "number" &&
     Number.isInteger(value.quantity) &&
     value.quantity > 0 &&
@@ -118,6 +120,26 @@ function createTicketOrderStore(
     );
   }
 
+  function purgeExpiredAttendeeDetails(events: LiveEvent[]): { unmatchedOrders: number; removedOrders: number } {
+    let unmatchedOrders = 0;
+    let removedOrders = 0;
+    const orders = getAll().map((order): TicketOrder => {
+      if (order.attendeeName === null) return order;
+      const matches = events.filter((event) => event.id === order.eventId);
+      if (matches.length !== 1 || !Number.isFinite(Date.parse(matches[0].startsAt))) {
+        unmatchedOrders += 1;
+        return order;
+      }
+      if (Date.parse(matches[0].startsAt) + 28 * 24 * 60 * 60 * 1000 <= Date.now()) {
+        removedOrders += 1;
+        return { ...order, attendeeName: null, attendeeEmail: null };
+      }
+      return order;
+    });
+    if (removedOrders > 0) storage.setItem(STORAGE_KEY, JSON.stringify(orders));
+    return { unmatchedOrders, removedOrders };
+  }
+
   function reserve({
     event,
     attendeeName,
@@ -168,6 +190,17 @@ function createTicketOrderStore(
       );
     }
 
+    const orders = getAll();
+    const emailQuantity = orders.reduce(
+      (total, order) => order.eventId === event.id &&
+        order.attendeeEmail?.trim().toLowerCase() === normalizedEmail
+        ? total + order.quantity : total,
+      0,
+    );
+    if (quantity > 4 || emailQuantity + quantity > 4) {
+      throw new Error("A maximum of four tickets per email per event is allowed.");
+    }
+
     const remaining = event.capacity -
       getReservedQuantity(event.id);
     if (remaining <= 0) {
@@ -193,7 +226,6 @@ function createTicketOrderStore(
       totalPence: event.ticketPricePence * quantity,
       createdAt: new Date().toISOString(),
     };
-    const orders = getAll();
     storage.setItem(
       STORAGE_KEY,
       JSON.stringify([...orders, order]),
@@ -207,6 +239,7 @@ function createTicketOrderStore(
     getForEvent,
     getReservedQuantity,
     reserve,
+    purgeExpiredAttendeeDetails,
   };
 }
 

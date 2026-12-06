@@ -288,7 +288,6 @@ function fromGraphQLAccount(value: unknown): LocalAccount {
 
 function profileInput(profile: Profile) {
   return {
-    id: profile.id,
     account_type: profile.accountType,
     name: profile.name,
     location: profile.location,
@@ -304,23 +303,19 @@ function profileInput(profile: Profile) {
 
 function profileDetailsInput(profile: Profile) {
   if (profile.accountType === "band") {
-    return {
-      query: `
-        mutation SaveBandProfile($object: band_profiles_insert_input!) {
-          insert_band_profiles_one(
-            object: $object
-            on_conflict: {
-              constraint: band_profiles_pkey
-              update_columns: [
-                website
-                social_links
-                media_links
-                technical_details
-              ]
-            }
-          ) { profile_id }
+    const field = (variable: string) => `
+      insert_band_profiles_one(
+        object: $${variable}
+        on_conflict: {
+          constraint: band_profiles_pkey
+          update_columns: [website, social_links, media_links, technical_details]
         }
-      `,
+      ) { profile_id }
+    `;
+    return {
+      field,
+      inputType: "band_profiles_insert_input",
+      operation: "insert_band_profiles_one",
       object: {
         website: profile.website,
         social_links: profile.socialLinks,
@@ -331,18 +326,19 @@ function profileDetailsInput(profile: Profile) {
   }
 
   if (profile.accountType === "promoter") {
-    return {
-      query: `
-        mutation SavePromoterProfile($object: promoter_profiles_insert_input!) {
-          insert_promoter_profiles_one(
-            object: $object
-            on_conflict: {
-              constraint: promoter_profiles_pkey
-              update_columns: [event_history, typical_event_sizes]
-            }
-          ) { profile_id }
+    const field = (variable: string) => `
+      insert_promoter_profiles_one(
+        object: $${variable}
+        on_conflict: {
+          constraint: promoter_profiles_pkey
+          update_columns: [typical_event_sizes]
         }
-      `,
+      ) { profile_id }
+    `;
+    return {
+      field,
+      inputType: "promoter_profiles_insert_input",
+      operation: "insert_promoter_profiles_one",
       object: {
         event_history: profile.eventHistory,
         typical_event_sizes: profile.typicalEventSizes,
@@ -351,17 +347,17 @@ function profileDetailsInput(profile: Profile) {
   }
 
   return {
-    query: `
-      mutation SaveVenueProfile($object: venue_profiles_insert_input!) {
-        insert_venue_profiles_one(
-          object: $object
-          on_conflict: {
-            constraint: venue_profiles_pkey
-            update_columns: [capacity, address, facilities]
-          }
-        ) { profile_id }
-      }
+    field: (variable: string) => `
+      insert_venue_profiles_one(
+        object: $${variable}
+        on_conflict: {
+          constraint: venue_profiles_pkey
+          update_columns: [capacity, address, facilities]
+        }
+      ) { profile_id }
     `,
+    inputType: "venue_profiles_insert_input",
+    operation: "insert_venue_profiles_one",
     object: {
       capacity: profile.capacity,
       address: profile.address,
@@ -432,14 +428,11 @@ function createAccountProfileStore(
       createBasicProfile(account),
     );
 
-    const operation = account.accountType === "band"
-      ? "insert_band_profiles_one"
-      : account.accountType === "promoter"
-        ? "insert_promoter_profiles_one"
-        : "insert_venue_profiles_one";
-    await requireMutationRow(client, details.query, {
-      object: details.object,
-    }, operation, "profile_id", account.id, "role profile");
+    await requireMutationRow(client, `
+      mutation ProvisionRoleProfile($object: ${details.inputType}!) {
+        ${details.field("object")}
+      }
+    `, { object: details.object }, details.operation, "profile_id", account.id, "role profile");
 
     return account;
   }
@@ -490,10 +483,11 @@ function createAccountProfileStore(
       throw new Error(errors[0]);
     }
 
-    await requireMutationRow(client, `
-      mutation SaveProfile($object: profiles_insert_input!) {
+    const details = profileDetailsInput(profile);
+    const result = await client.request<unknown>(`
+      mutation SaveProfile($profile: profiles_insert_input!, $details: ${details.inputType}!) {
         insert_profiles_one(
-          object: $object
+          object: $profile
           on_conflict: {
             constraint: profiles_pkey
             update_columns: [
@@ -509,20 +503,18 @@ function createAccountProfileStore(
             ]
           }
         ) { id }
+        ${details.field("details")}
       }
     `, {
-      object: profileInput(profile),
-    }, "insert_profiles_one", "id", profile.id, "profile");
-
-    const details = profileDetailsInput(profile);
-    const operation = profile.accountType === "band"
-      ? "insert_band_profiles_one"
-      : profile.accountType === "promoter"
-        ? "insert_promoter_profiles_one"
-        : "insert_venue_profiles_one";
-    await requireMutationRow(client, details.query, {
-      object: details.object,
-    }, operation, "profile_id", profile.id, "role profile");
+      profile: profileInput(profile),
+      details: details.object,
+    });
+    const roleResult = isRecord(result) ? result[details.operation] : undefined;
+    if (!isRecord(result) || !isRecord(result.insert_profiles_one) ||
+      result.insert_profiles_one.id !== profile.id || !isRecord(roleResult) ||
+      roleResult.profile_id !== profile.id) {
+      throw new Error("Hasura did not confirm the profile save.");
+    }
   }
 
   return {

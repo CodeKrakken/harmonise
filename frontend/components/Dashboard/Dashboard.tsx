@@ -2,6 +2,7 @@ import { createApplicationStore } from "../../../backend/components/applicationS
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
 import { createProfileStore } from "../../../backend/components/profileStore/profileStore";
 import { createReviewStore } from "../../../backend/components/reviewStore/reviewStore";
+import { createTicketOrderStore } from "../../../backend/components/ticketOrderStore/ticketOrderStore";
 import { createVenueBookingStore } from "../../../backend/components/venueBookingStore/venueBookingStore";
 import { filterAvailableEvents } from "../../../shared.functions";
 import { sampleProfiles } from "../../../shared.data";
@@ -17,6 +18,7 @@ const applicationStore = createApplicationStore(storage);
 const eventStore = createEventStore(storage);
 const profileStore = createProfileStore(storage);
 const reviewStore = createReviewStore(storage);
+const ticketOrderStore = createTicketOrderStore(storage);
 const venueBookingStore = createVenueBookingStore(storage);
 
 type DashboardProps = {
@@ -158,13 +160,15 @@ function Dashboard({
     );
     const upcoming = bookings.filter(
       (booking) =>
-        Date.parse(booking.startsAt) > Date.now(),
+        Date.parse(booking.startsAt) > Date.now() &&
+        events.some((event) => event.id === booking.eventId && event.status === "open"),
     );
     const past = bookings.filter((booking) =>
       events.some(
         (event) =>
           event.id === booking.eventId &&
-          event.status === "completed",
+          event.status === "completed" &&
+          Date.parse(event.startsAt) <= Date.now(),
       ),
     );
 
@@ -311,6 +315,7 @@ function Dashboard({
                       request.status === "pending" ||
                       request.status === "accepted",
                     );
+                const reserved = ticketOrderStore.getReservedQuantity(event.id);
 
                 return (
                   <li key={event.id}>
@@ -327,9 +332,10 @@ function Dashboard({
                         : venueRequest?.status === "pending"
                           ? "Venue request pending"
                           : event.venueId
-                            ? "Venue booked"
+                            ? "Venue listed; booking not confirmed"
                             : "No venue request"}
                     </span>
+                    <span>{reserved} {reserved === 1 ? "ticket" : "tickets"} reserved · no payments collected</span>
                   </li>
                 );
               })}
@@ -376,7 +382,7 @@ function Dashboard({
     });
     const upcoming = acceptedEvents.filter(
       (event) =>
-        event.status !== "cancelled" &&
+        event.status === "open" &&
         Date.parse(event.startsAt) > Date.now(),
     );
     const past = acceptedEvents.filter(

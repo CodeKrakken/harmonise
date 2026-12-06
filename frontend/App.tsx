@@ -10,18 +10,26 @@ import {
 import { View } from "react-native-web";
 
 import { createAccountStore } from "../backend/components/accountStore/accountStore";
+import { createApplicationStore } from "../backend/components/applicationStore/applicationStore";
+import { createEventStore } from "../backend/components/eventStore/eventStore";
 import {
   createBasicProfile,
   createProfileStore,
 } from "../backend/components/profileStore/profileStore";
+import { getCompletedProfileEvents } from "../backend/components/profileStore/profileHistory";
 import { createReviewStore } from "../backend/components/reviewStore/reviewStore";
+import { createVenueBookingStore } from "../backend/components/venueBookingStore/venueBookingStore";
 import { sampleProfiles } from "../shared.data";
-import type { LocalAccount, Profile } from "../shared.types";
+import { formatLondonEventTime } from "../shared.functions";
+import type { CompletedEvent, LocalAccount, Profile } from "../shared.types";
 import { Dashboard } from "./components/Dashboard/Dashboard";
 import { AuthForm } from "./components/AuthForm/AuthForm";
 import type { AuthSubmission } from "./components/AuthForm/AuthForm";
 import { EventsPage } from "./components/EventsPage/EventsPage";
 import { ProfileView } from "./components/ProfileView/ProfileView";
+import { ProfileEditor } from "./components/ProfileEditor/ProfileEditor";
+import { VenueAvailabilityDetails } from "./components/SharedVenueAvailability/SharedVenueAvailability";
+import { useLocalReservationRetention } from "./components/useLocalReservationRetention";
 import { RemoteApp } from "./RemoteApp";
 import "./styles.css";
 
@@ -34,6 +42,9 @@ const profileStore = createProfileStore(
 const reviewStore = createReviewStore(
   window.localStorage,
 );
+const venueBookingStore = createVenueBookingStore(window.localStorage);
+const eventStore = createEventStore(window.localStorage);
+const applicationStore = createApplicationStore(window.localStorage);
 
 function getProfiles(): Profile[] {
   const profiles = profileStore.getAll();
@@ -78,11 +89,8 @@ function HomePage() {
 
   return (
     <section>
-      <p className="eyebrow"></p>
-      <h1></h1>
-      <p className="lead"></p>
-
-      <h2></h2>
+      <h1>Discover profiles</h1>
+      <p className="lead">Bands, promoters and venues.</p>
       <div className="profile-list">
         {profiles.map((profile) => (
           <Link
@@ -95,6 +103,7 @@ function HomePage() {
             </span>
             <strong>{profile.name}</strong>
             <span>{profile.location}</span>
+            {sampleProfiles.some((sample) => sample.id === profile.id) && <span>Sample profile</span>}
           </Link>
         ))}
       </div>
@@ -182,6 +191,18 @@ function ProfilePage() {
   }
 
   const reviews = reviewStore.getForProfile(profile.id);
+  const isSample = sampleProfiles.some((sample) => sample.id === profile.id);
+  let history: CompletedEvent[] = [];
+  let historyError = "";
+  if (!isSample) {
+    try {
+      history = getCompletedProfileEvents(
+        profile.id, eventStore.getAll(), applicationStore.getConfirmedBookings(), venueBookingStore.getAll(),
+      );
+    } catch (error) {
+      historyError = error instanceof Error ? error.message : "Could not load completed event history.";
+    }
+  }
 
   return (
     <section
@@ -198,20 +219,56 @@ function ProfilePage() {
         navigate("/");
       }}
     >
+      <Link to="/">Back to profiles</Link>
+      {isSample && <p>Sample profile — for preview only.</p>}
       <ProfileView
         profile={{
           ...profile,
           reputation: reviewStore.getReputationFor(profile.id),
         }}
         reviews={reviews}
+        showEventHistory={isSample}
       />
+      {!isSample && <section aria-label="Completed event history">
+        <h3>Completed events</h3>
+        {historyError ? <p role="alert">{historyError}</p> : history.length === 0 ? <p>No completed events yet.</p> :
+          <ul>{history.map((event) => <li key={event.id}>
+            {event.name} · {formatLondonEventTime(event.date)}
+          </li>)}</ul>}
+      </section>}
+      {profile.accountType === "venue" && profileStore.getById(profile.id) && <section aria-label="Venue availability">
+        <h2>Venue availability</h2>
+        <VenueAvailabilityDetails availability={venueBookingStore.getAvailability(profile.id)} />
+      </section>}
     </section>
   );
+}
+
+function ProfileEditPage({ account }: { account?: LocalAccount }) {
+  const navigate = useNavigate();
+  if (!account) return <p>Sign in to edit your profile.</p>;
+  const profile = profileStore.getById(account.id);
+  if (!profile) return <p role="alert">Your profile could not be found.</p>;
+  return <ProfileEditor key={account.id} profile={profile} onSave={async (updated) => {
+    if (accountStore.getCurrentAccount()?.id !== account.id || updated.id !== account.id) {
+      throw new Error("Your session changed. Sign in again before saving.");
+    }
+    const latest = profileStore.getById(account.id);
+    if (!latest || latest.accountType !== updated.accountType) {
+      throw new Error("Your profile changed or is no longer available. Reload before saving.");
+    }
+    const preserved = { ...updated, reputation: latest.reputation, completedEvents: latest.completedEvents };
+    profileStore.save(preserved.accountType === "promoter" && latest.accountType === "promoter"
+      ? { ...preserved, eventHistory: latest.eventHistory }
+      : preserved);
+    navigate(`/profiles/${account.id}`);
+  }} />;
 }
 
 function DemoApp() {
   const [currentAccount, setCurrentAccount] =
     useState(() => accountStore.getCurrentAccount());
+  const retention = useLocalReservationRetention(true);
 
   function signOut() {
     accountStore.clearCurrentAccount();
@@ -236,6 +293,7 @@ function DemoApp() {
             {currentAccount ? (
               <>
                 <Link to="/dashboard">Dashboard</Link>
+                <Link to="/profile/edit">Edit profile</Link>
                 <span>
                   {currentAccount.username}
                 </span>
@@ -256,7 +314,8 @@ function DemoApp() {
         </header>
 
         <main>
-          <Routes>
+          {retention.error && <p role="alert">{retention.error}</p>}
+          {retention.checked ? <Routes>
             <Route path="/" element={<HomePage />} />
             <Route
               path="/dashboard"
@@ -269,6 +328,7 @@ function DemoApp() {
               element={
                 <EventsPage
                   currentAccount={currentAccount}
+                  retentionRevision={retention.revision}
                 />
               }
             />
@@ -295,10 +355,14 @@ function DemoApp() {
               element={<ProfilePage />}
             />
             <Route
+              path="/profile/edit"
+              element={<ProfileEditPage account={currentAccount} />}
+            />
+            <Route
               path="*"
               element={<h1>Page not found</h1>}
             />
-          </Routes>
+          </Routes> : <p role="status">Checking local reservations…</p>}
         </main>
       </View>
     </BrowserRouter>

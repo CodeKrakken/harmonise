@@ -127,6 +127,8 @@ function setupBackend(options: {
   requestFailure?: number;
   mutationFailure?: boolean;
   requestError?: unknown;
+  history?: unknown[];
+  venueAvailability?: unknown;
 } = {}) {
   const requests: Array<{
     query: string;
@@ -173,6 +175,32 @@ function setupBackend(options: {
       return jsonResponse({
         data: { events: options.events ?? [] },
       });
+    }
+    if (body.query.includes("query BookingApplications")) {
+      return jsonResponse({ data: { gig_applications: [] } });
+    }
+    if (body.query.includes("query VenueRequests")) {
+      return jsonResponse({ data: { venue_booking_requests: [] } });
+    }
+    if (body.query.includes("query ReviewReputation")) {
+      return jsonResponse({ data: { review_reputation: [] } });
+    }
+    if (body.query.includes("query ProfileReviews")) {
+      return jsonResponse({ data: { reviews: [] } });
+    }
+    if (body.query.includes("query CompletedEventHistory")) {
+      return jsonResponse({ data: { completed_event_history: options.history ?? [] } });
+    }
+    if (body.query.includes("query VenueAvailability")) {
+      return jsonResponse({ data: { venue_availability_by_pk: options.venueAvailability ?? null } });
+    }
+
+    if (body.query.includes("mutation SaveProfile") && !options.mutationFailure) {
+      const operation = body.query.match(/insert_(?:band|venue|promoter)_profiles_one/)?.[0];
+      return jsonResponse({ data: {
+        insert_profiles_one: { id: clerk.auth.userId },
+        [operation ?? "unknown"]: { profile_id: clerk.auth.userId },
+      } });
     }
 
     const operation = body.query.match(/insert_[a-z_]+_one/)?.[0];
@@ -230,6 +258,11 @@ describe("RemoteApp", () => {
       "https://hasura.example.test/v1/graphql",
     );
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "");
+    vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "");
+    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "");
+    vi.stubEnv("VITE_SHARED_TICKETS_PREVIEW", "");
+    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "");
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "");
     clerk.auth.isLoaded = true;
     clerk.auth.isSignedIn = false;
     clerk.auth.userId = null;
@@ -246,6 +279,7 @@ describe("RemoteApp", () => {
 
   afterEach(() => {
     localStorage.removeItem("live-music-events");
+    localStorage.removeItem("live-music-ticket-orders");
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -262,6 +296,130 @@ describe("RemoteApp", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("alert"))
       .toHaveTextContent("VITE_CLERK_PUBLISHABLE_KEY");
+  });
+
+  it("checks retention for browser-local reservations in remote-auth mode", () => {
+    setupBackend();
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      id: "event", promoterId: "promoter", title: "Past show", description: "Live",
+      startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
+      capacity: 100, status: "completed", slots: [],
+    }]));
+    localStorage.setItem("live-music-ticket-orders", JSON.stringify([{
+      id: "order", eventId: "event", eventTitle: "Past show", attendeeName: "Guest",
+      attendeeEmail: "guest@example.com", quantity: 1, unitPricePence: 0, totalPence: 0,
+      createdAt: "2000-01-01T10:00:00Z",
+    }]));
+    renderRemote();
+    expect(JSON.parse(localStorage.getItem("live-music-ticket-orders") ?? "[]")[0])
+      .toMatchObject({ attendeeName: null, attendeeEmail: null, quantity: 1 });
+  });
+
+  it("only exposes experimental profile editing when enabled and signed in", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    setupBackend();
+    renderRemote("/profile/edit");
+    expect(screen.getByText("Sign in to edit your profile.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+  });
+
+  it("does not enable the shared editor without its flag", () => {
+    setupBackend();
+    renderRemote("/profile/edit");
+    expect(screen.getByText("Shared profile editing is not enabled.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+  });
+
+  it("shows advertised venue availability on actual shared profiles", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    const venue = { ...sampleProfiles[2], id: "shared-venue" };
+    setupBackend({ profiles: [venue], venueAvailability: {
+      venue_id: venue.id, calendar_enabled: true, available_dates: ["2027-06-01"],
+    } });
+    renderRemote(`/profiles/${venue.id}`);
+    expect(await screen.findByText("2027-06-01")).toBeInTheDocument();
+  });
+
+  it("saves the signed-in profile using an authenticated combined mutation", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { requests } = setupBackend({
+      profiles: [profile],
+      account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    renderRemote("/profile/edit");
+    const location = await screen.findByLabelText("Location");
+    await user.clear(location);
+    await user.type(location, "Camden");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(requests.some((item) => item.query.includes("mutation SaveProfile"))).toBe(true));
+    const request = requests.find((item) => item.query.includes("mutation SaveProfile"));
+    expect(request?.headers.get("authorization")).toBe("Bearer hasura-session-token");
+    expect(request?.variables).toMatchObject({ profile: { location: "Camden" } });
+  });
+
+  it("does not edit a missing shared profile and can retry the read", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    const profiles: Profile[] = [];
+    setSignedIn(profile.id, null);
+    setupBackend({ profiles, account: {
+      id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band",
+    } });
+    renderRemote("/profile/edit");
+    expect(await screen.findByText("Your profile could not be found.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit profile" })).not.toBeInTheDocument();
+    profiles.push(profile);
+    await user.click(screen.getByRole("button", { name: "Reload saved profile" }));
+    expect(await screen.findByLabelText("Location")).toBeInTheDocument();
+  });
+
+  it("keeps edits after an uncertain remote save and requires reloading before retrying", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    setupBackend({
+      profiles: [profile], mutationFailure: true,
+      account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+
+    renderRemote("/profile/edit");
+    const location = await screen.findByLabelText("Location");
+    await user.clear(location);
+    await user.type(location, "Camden");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByText(/save outcome is uncertain/i)).toBeInTheDocument();
+    expect(location).toHaveValue("Camden");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Reload saved profile" }));
+    expect(await screen.findByDisplayValue(profile.location)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeEnabled();
+  });
+
+  it("does not send an edit if the identity changes while its token is being obtained", async () => {
+    vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "true");
+    const user = userEvent.setup();
+    const profile = { ...sampleProfiles[0], id: "clerk-band" };
+    setSignedIn(profile.id, null);
+    const { requests } = setupBackend({
+      profiles: [profile],
+      account: { id: profile.id, name: profile.name, email: profile.contactEmail, account_type: "band" },
+    });
+    const page = renderRemote("/profile/edit");
+    await screen.findByLabelText("Location");
+    let resolveToken: (token: string | null) => void = () => {};
+    clerk.auth.getToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve; }));
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    clerk.auth.userId = "clerk-other";
+    page.rerender(<RemoteApp />);
+    clerk.auth.userId = profile.id;
+    page.rerender(<RemoteApp />);
+    await act(async () => { resolveToken("old-token"); });
+    expect(requests.some((item) => item.query.includes("mutation SaveProfile"))).toBe(false);
   });
 
   it("uses shared reads instead of browser events in preview mode", async () => {
@@ -306,10 +464,44 @@ describe("RemoteApp", () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
     setupBackend();
     renderRemote("/dashboard");
-    expect(screen.getByText(/shared booking dashboards are not available/i))
+    expect(screen.getByText(/sign in to view your shared dashboard/i))
       .toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /dashboard/i }))
       .not.toBeInTheDocument();
+  });
+
+  it("loads the signed-in shared dashboard without using local bookings", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    setSignedIn("clerk-promoter", null);
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-promoter", name: "Promoter", email: "promoter@example.com",
+        account_type: "promoter",
+      },
+    });
+
+    renderRemote("/dashboard");
+    expect(await screen.findByRole("region", { name: "promoter shared dashboard" }))
+      .toBeInTheDocument();
+    expect(screen.getByText("No shared events yet.")).toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents"))).toBe(true);
+    expect(requests.find((item) => item.query.includes("BookingEvents"))?.headers.get("authorization"))
+      .toBe("Bearer hasura-session-token");
+  });
+
+  it("does not fetch dashboard data if a signed-in user lacks a Hasura token", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    setSignedIn("clerk-promoter", null);
+    clerk.auth.getToken.mockResolvedValue(null);
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-promoter", name: "Promoter", email: "promoter@example.com",
+        account_type: "promoter",
+      },
+    });
+    renderRemote("/dashboard");
+    expect(await screen.findByText("Sign in to access the backend.")).toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("BookingEvents"))).toBe(false);
   });
 
   it("does not fall back to anonymous reads for a signed-in preview", async () => {
@@ -377,6 +569,82 @@ describe("RemoteApp", () => {
     });
   });
 
+  it("only enables experimental shared writes with both preview flags", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "true");
+    setSignedIn("clerk-promoter", null);
+    setupBackend({
+      account: {
+        id: "clerk-promoter",
+        name: "Promoter",
+        email: "promoter@example.com",
+        account_type: "promoter",
+      },
+    });
+    const page = renderRemote("/events");
+    expect(await screen.findByRole("button", { name: "Create event" }))
+      .toBeInTheDocument();
+
+    clerk.auth.userId = "clerk-other";
+    page.rerender(<RemoteApp />);
+    expect(screen.queryByRole("button", { name: "Create event" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("only exposes review management when its separate preview flag is enabled", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "true");
+    setSignedIn("clerk-promoter", null);
+    setupBackend({ account: {
+      id: "clerk-promoter", name: "Promoter", email: "promoter@example.com",
+      account_type: "promoter",
+    } });
+    const page = renderRemote("/events");
+    await screen.findByRole("button", { name: "Create event" });
+    expect(screen.queryByRole("button", { name: "Manage reviews" })).not.toBeInTheDocument();
+    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
+    page.rerender(<RemoteApp />);
+    expect(screen.getByRole("button", { name: "Manage reviews" })).toBeInTheDocument();
+  });
+
+  it("uses shared reputation instead of profile-stored scores in the review preview", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
+    const profile = { ...sampleProfiles[0], reputation: { average: 5, reviewCount: 9 } };
+    const { requests } = setupBackend({ profiles: [profile] });
+    renderRemote(`/profiles/${profile.id}`);
+    expect(await screen.findByText("Not yet reviewed")).toBeInTheDocument();
+    expect(screen.queryByText("5.0 from 9 reviews")).not.toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("ReviewReputation"))).toBe(true);
+  });
+
+  it("only exposes shared ticketing with its separate preview flag", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "true");
+    setupBackend();
+    const page = renderRemote("/events");
+    await screen.findByText("No events published yet.");
+    expect(screen.queryByRole("button", { name: "View tickets" })).not.toBeInTheDocument();
+    vi.stubEnv("VITE_SHARED_TICKETS_PREVIEW", "true");
+    page.rerender(<RemoteApp />);
+    expect(screen.getByRole("button", { name: "View tickets" })).toBeInTheDocument();
+  });
+
+  it("shows shared event history only with its preview flag", async () => {
+    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
+    const profile = sampleProfiles[0];
+    const { requests } = setupBackend({ profiles: [profile], history: [{
+      profile_id: profile.id, event_id: "event", title: "Past show", starts_at: "2020-01-01T10:00:00Z",
+    }] });
+    const page = renderRemote(`/profiles/${profile.id}`);
+    await screen.findByRole("heading", { name: profile.name });
+    expect(screen.queryByText(/Past show/)).not.toBeInTheDocument();
+    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
+    page.rerender(<RemoteApp />);
+    expect(await screen.findByText(/Past show/)).toBeInTheDocument();
+    expect(requests.some((item) => item.query.includes("CompletedEventHistory"))).toBe(true);
+  });
+
   it("shows configuration guidance when the Hasura endpoint is missing", () => {
     vi.stubEnv("VITE_HASURA_GRAPHQL_ENDPOINT", "");
 
@@ -414,6 +682,16 @@ describe("RemoteApp", () => {
       name: /The Lantern Room/,
     })).toBeVisible();
     expect(requests[0].headers.get("authorization")).toBeNull();
+  });
+
+  it("labels sample previews and distinguishes them from real profiles", async () => {
+    const profile = { ...sampleProfiles[0], id: "real-band", name: "Real Band" };
+    setupBackend({ profiles: [profile] });
+    renderRemote();
+    expect(await screen.findByText("Real Band")).toBeInTheDocument();
+    const realLink = screen.getByRole("link", { name: /Real Band/ });
+    expect(realLink).not.toHaveTextContent("Sample profile");
+    expect(screen.getAllByText("Sample profile")).toHaveLength(2);
   });
 
   it("loads a remote profile and returns to previews when its details are clicked", async () => {
@@ -462,6 +740,15 @@ describe("RemoteApp", () => {
     expect(screen.getByRole("heading", {
       name: "The Night Owls",
     })).toBeVisible();
+  });
+
+  it("offers a keyboard-accessible link back from remote profiles", async () => {
+    setupBackend();
+    const user = userEvent.setup();
+    renderRemote();
+    await user.click(await screen.findByRole("link", { name: /the night owls/i }));
+    await user.click(await screen.findByRole("link", { name: "Back to profiles" }));
+    expect(await screen.findByRole("link", { name: /north star sessions/i })).toBeInTheDocument();
   });
 
   it("opens bundled profile details as read-only fallbacks", async () => {

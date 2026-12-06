@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createApplicationStore } from "../../../backend/components/applicationStore/applicationStore";
 import { createEventStore } from "../../../backend/components/eventStore/eventStore";
@@ -24,6 +24,7 @@ import type {
 } from "../../../shared.types";
 import { EventForm } from "../EventForm/EventForm";
 import { TicketOrderForm } from "../TicketOrderForm/TicketOrderForm";
+import { reviewFields } from "../reviewFields";
 
 const eventStore = createEventStore(
   window.localStorage,
@@ -44,23 +45,8 @@ const venueBookingStore = createVenueBookingStore(
   window.localStorage,
 );
 
-const reviewFields: {
-  key: keyof ReviewRatings;
-  label: string;
-}[] = [
-  { key: "reliability", label: "Reliability" },
-  { key: "communication", label: "Communication" },
-  { key: "professionalism", label: "Professionalism" },
-  {
-    key: "paymentReliability",
-    label: "Payment reliability",
-  },
-  { key: "organisation", label: "Organisation" },
-  { key: "fairness", label: "Fairness" },
-];
-
 type ReviewTarget = {
-  booking: ConfirmedBooking;
+  booking?: ConfirmedBooking;
   event: LiveEvent;
   revieweeId: string;
   revieweeName: string;
@@ -69,11 +55,13 @@ type ReviewTarget = {
 type EventsPageProps = {
   currentAccount?: LocalAccount;
   profiles?: Profile[];
+  retentionRevision?: number;
 };
 
 function EventsPage({
   currentAccount,
   profiles = [],
+  retentionRevision = 0,
 }: EventsPageProps) {
   const [events, setEvents] = useState(
     () => eventStore.getAll(),
@@ -93,6 +81,9 @@ function EventsPage({
   const [ticketOrders, setTicketOrders] = useState(
     () => ticketOrderStore.getAll(),
   );
+  useEffect(() => {
+    setTicketOrders(ticketOrderStore.getAll());
+  }, [retentionRevision]);
   const [savedAvailability, setSavedAvailability] =
     useState<VenueAvailability>();
   const [newAvailabilityDate, setNewAvailabilityDate] =
@@ -204,12 +195,12 @@ function EventsPage({
             : false,
   );
   const reviewTargets: ReviewTarget[] = currentAccount
-    ? visibleBookings.flatMap((booking) => {
+    ? [...visibleBookings.flatMap((booking) => {
         const event = events.find(
           (item) => item.id === booking.eventId,
         );
 
-        if (!event || event.status !== "completed") {
+        if (!event || event.status !== "completed" || Date.parse(event.startsAt) > Date.now()) {
           return [];
         }
 
@@ -219,17 +210,7 @@ function EventsPage({
                 booking.promoterId,
                 ...(booking.venueId ? [booking.venueId] : []),
               ]
-            : currentAccount.accountType === "promoter"
-              ? [
-                  booking.bandId,
-                  ...(booking.venueId
-                    ? [booking.venueId]
-                    : []),
-                ]
-              : [
-                  booking.promoterId,
-                  booking.bandId,
-                ];
+            : [booking.bandId];
 
         return revieweeIds
           .filter(
@@ -251,7 +232,19 @@ function EventsPage({
                 : profilesById.get(revieweeId)?.name ??
                   revieweeId,
           }));
-      })
+      }), ...events.flatMap((event) => {
+        if (event.status !== "completed" || Date.parse(event.startsAt) > Date.now()) return [];
+        const request = venueRequests.find((item) =>
+          item.eventId === event.id && item.status === "accepted" &&
+          item.promoterId === event.promoterId && item.venueId === event.venueId);
+        if (!request) return [];
+        const revieweeId = currentAccount.accountType === "promoter" && currentAccount.id === event.promoterId
+          ? request.venueId : currentAccount.accountType === "venue" && currentAccount.id === request.venueId
+            ? event.promoterId : undefined;
+        if (!revieweeId || reviews.some((review) => review.eventId === event.id &&
+          review.reviewerId === currentAccount.id && review.revieweeId === revieweeId)) return [];
+        return [{ event, revieweeId, revieweeName: profilesById.get(revieweeId)?.name ?? revieweeId }];
+      })]
     : [];
 
   function publishEvent(
@@ -436,7 +429,7 @@ function EventsPage({
   ) {
     try {
       reviewStore.submit({
-        bookingId: target.booking.id,
+        ...(target.booking ? { bookingId: target.booking.id } : { eventId: target.event.id }),
         reviewer,
         revieweeId: target.revieweeId,
         ratings,
@@ -694,9 +687,11 @@ function EventsPage({
                       <ul>
                         {eventOrders.map((order) => (
                           <li key={order.id}>
-                            <strong>{order.attendeeName}</strong>
-                            {" · "}
-                            {order.attendeeEmail}
+                            {order.attendeeName === null ? "Attendee details removed" : <>
+                              <strong>{order.attendeeName}</strong>
+                              {" · "}
+                              {order.attendeeEmail}
+                            </>}
                             {" · "}
                             {order.quantity} ticket
                             {order.quantity === 1 ? "" : "s"}
@@ -1386,7 +1381,7 @@ function EventsPage({
             reviewTargets.map((target) => (
               <form
                 className="review-form"
-                key={`${target.booking.id}:${target.revieweeId}`}
+                key={`${target.booking?.id ?? target.event.id}:${target.revieweeId}`}
                 aria-label={`Review ${target.revieweeName}`}
                 onSubmit={(submitEvent) => {
                   submitEvent.preventDefault();

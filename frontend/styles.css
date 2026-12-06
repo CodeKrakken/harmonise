@@ -177,6 +177,7 @@ h2 {
 
 .auth-form input,
 .auth-form select,
+.auth-form textarea,
 .event-form input,
 .event-form select,
 .event-form textarea,
@@ -191,7 +192,8 @@ h2 {
   background: #181411;
 }
 
-.event-form textarea {
+.event-form textarea,
+.auth-form textarea {
   min-height: 6rem;
   resize: vertical;
 }
@@ -343,6 +345,29 @@ textarea:focus-visible {
 
 .profile-card {
   max-width: 42rem;
+}
+
+.profile-card img {
+  max-width: 100%;
+  max-height: 20rem;
+  object-fit: contain;
+}
+
+.media-links {
+  padding-left: 0;
+  list-style: none;
+}
+
+.media-links li {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.media-player {
+  width: 100%;
+  min-height: 220px;
+  border: 0;
 }
 
 .profile-details-pane .profile-card {
