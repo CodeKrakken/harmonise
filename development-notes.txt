@@ -18833,3 +18833,24 @@ Implemented Task 2: remote event discovery, publishing, editing, and filtering n
 - **Not live-verified:** The migration and metadata have not been applied to a Hasura instance.
 
 Key changes: `Hasura migration`, `event page`, and `README`.
+
+TASK 3
+
+
+I’ll trace the remaining uncovered lines and branches from the current coverage report, then add focused tests only and rerun coverage.
+
+Search for ^
+
+Coverage is now 100% for statements, lines and functions. The final uncovered branch is an unreachable null arm in the event form’s nested conditional; I’ll simplify that conditional so its rendered states remain exhaustive and reachable, then verify 100% branch coverage.
+
+Edited
+ SharedEventsPage.tsx+6-6
+Test coverage is now 100% across all reported metrics:
+
+Statements: 100% (2,892/2,892)
+Branches: 100% (3,217/3,217)
+Functions: 100% (871/871)
+Lines: 100% (2,726/2,726)
+I added tests for financial-term prefills and event-form cancellation, and simplified the event-form conditional to remove an unreachable branch. Changes are in EventForm.test.tsx, SharedEventsPage.test.tsx, and SharedEventsPage.tsx.
+
+Validation passed: coverage suite (890 passed, 3 skipped), Playwright (26 passed), production build, and git diff --check. The build emitted existing dependency-directive and bundle-size warnings, but succeeded. Live Hasura/Neon verification remains outstanding; Task 4 has not been started.
