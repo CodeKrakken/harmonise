@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { createEventBookingStore } from "../../../backend/hasura/eventBookingStore";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
-import { formatFinancialTerms, formatLondonEventTime } from "../../../shared.functions";
+import {
+  formatFinancialTerms,
+  formatLondonEventTime,
+  londonDate,
+} from "../../../shared.functions";
 import type {
   LiveEvent,
   LocalAccount,
@@ -29,6 +33,7 @@ type LoadState =
     client: HasuraClient;
     requests: VenueBookingRequest[];
     availability?: VenueAvailability;
+    venueAvailabilities: VenueAvailability[];
   };
 
 function SharedVenueBookings({
@@ -74,8 +79,19 @@ function SharedVenueBookings({
     const availability = accountType === "venue"
       ? store.getVenueAvailability(accountId)
       : Promise.resolve(undefined);
-    void Promise.all([store.getVenueRequests(), availability])
-      .then(([requests, result]) => {
+    const venueIds = accountType === "promoter"
+      ? profiles.filter((profile) => profile.accountType === "venue")
+        .map((profile) => profile.id)
+      : [];
+    const venueAvailabilities = venueIds.length === 0
+      ? Promise.resolve([])
+      : store.getVenueAvailabilities(venueIds);
+    void Promise.all([
+      store.getVenueRequests(),
+      availability,
+      venueAvailabilities,
+    ])
+      .then(([requests, result, advertised]) => {
         if (active) {
           setState({
             status: "loaded",
@@ -86,6 +102,7 @@ function SharedVenueBookings({
                 ? request.venueId === accountId
                 : request.promoterId === accountId),
             availability: result,
+            venueAvailabilities: advertised,
           });
         }
       })
@@ -102,7 +119,7 @@ function SharedVenueBookings({
         }
       });
     return () => { active = false; };
-  }, [accountId, accountType, client, attempt]);
+  }, [accountId, accountType, client, profiles, attempt]);
 
   async function change(
     operation: () => Promise<void>,
@@ -161,12 +178,29 @@ function SharedVenueBookings({
         state.client === client && accountType === "promoter" && (
           <section aria-label="Book a venue">
             <h2>Book a venue</h2>
-            <p>Venue availability is checked when requesting.</p>
+            <p>Only venues available on the event date can be requested.</p>
             {events.filter((event) => event.promoterId === accountId).map((event) => {
-              const activeRequest = state.requests.find((item) =>
-                item.eventId === event.id &&
+              const eventRequests = state.requests.filter((item) =>
+                item.eventId === event.id);
+              const activeRequest = eventRequests.find((item) =>
                 (item.status === "pending" || item.status === "accepted"));
-              const venues = profiles.filter((profile) => profile.accountType === "venue");
+              const latestRequest = eventRequests[eventRequests.length - 1];
+              const registeredVenues = profiles.filter((profile) =>
+                profile.accountType === "venue");
+              const availabilityByVenue = new Map(
+                state.venueAvailabilities.map((item) => [item.venueId, item]),
+              );
+              const eventDate = londonDate(event.startsAt);
+              const venues = registeredVenues.filter((profile) => {
+                const venueAvailability = availabilityByVenue.get(profile.id);
+                const advertisedDateAvailable =
+                  !venueAvailability?.calendarEnabled ||
+                  venueAvailability.availableDates.includes(eventDate);
+                const alreadyBooked = events.some((bookedEvent) =>
+                  bookedEvent.venueId === profile.id &&
+                  londonDate(bookedEvent.startsAt) === eventDate);
+                return advertisedDateAvailable && !alreadyBooked;
+              });
               return (
                 <article key={event.id}>
                   <h3>{event.title}</h3>
@@ -174,12 +208,19 @@ function SharedVenueBookings({
                     <p>
                       Venue {activeRequest.status === "pending" ? "request pending" : "booking confirmed"}
                       {" with "}
-                      {venues.find((profile) => profile.id === activeRequest.venueId)?.name ??
+                      {registeredVenues.find((profile) => profile.id === activeRequest.venueId)?.name ??
                         activeRequest.venueId}.
                     </p>
                   )}
+                  {!activeRequest && latestRequest?.status === "rejected" && (
+                    <p>Previous venue request rejected.</p>
+                  )}
                   {!activeRequest && !event.venueId && event.status === "open" && (
-                    venues.length === 0 ? <p>No registered venues available.</p> : (
+                    registeredVenues.length === 0
+                      ? <p>No registered venues available.</p>
+                      : venues.length === 0
+                        ? <p>No venues are available for this event date.</p>
+                        : (
                       <form onSubmit={(submit) => {
                         submit.preventDefault();
                         const venueId = String(new FormData(submit.currentTarget).get("venueId"));

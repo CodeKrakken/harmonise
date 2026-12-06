@@ -15,7 +15,7 @@ if (!root) {
 const mode = new URLSearchParams(location.search).get("writes");
 const dashboard = new URLSearchParams(location.search).get("dashboard") === "band";
 const writesEnabled = mode === "true" || mode === "band" ||
-  mode === "promoter" || mode === "guest";
+  mode === "promoter" || mode === "venue" || mode === "guest";
 const authenticated = (writesEnabled && mode !== "guest") || dashboard;
 const client = createHasuraClient({
   endpoint: "/__shared-test-graphql",
@@ -34,6 +34,7 @@ createRoot(root).render(
   ) : <SharedEventsPage
     client={client}
     writesEnabled={writesEnabled}
+    venueBookingsEnabled={mode === "promoter" || mode === "venue"}
     reviewsEnabled={new URLSearchParams(location.search).get("reviews") === "true"}
     ticketsEnabled={new URLSearchParams(location.search).get("tickets") === "true"}
     profiles={sampleProfiles}
@@ -42,6 +43,11 @@ createRoot(root).render(
       username: "Test band",
       email: "band@example.test",
       accountType: "band",
+    } : mode === "venue" ? {
+      id: sampleProfiles[2].id,
+      username: sampleProfiles[2].name,
+      email: "venue@example.test",
+      accountType: "venue",
     } : writesEnabled && mode !== "guest" ? {
       id: "promoter",
       username: "Test promoter",

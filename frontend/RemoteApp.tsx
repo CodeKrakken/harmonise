@@ -585,6 +585,12 @@ function RemoteApplication({
                       (currentAccount.accountType === "band" ||
                         currentAccount.accountType === "promoter"))
                   }
+                  venueBookingsEnabled={
+                    Boolean(isSignedIn && !accountLoading &&
+                      !accountError && currentAccount?.id === userId &&
+                      (currentAccount.accountType === "promoter" ||
+                        currentAccount.accountType === "venue"))
+                  }
                   writesEnabled={
                     sharedPreview &&
                     import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"
@@ -632,7 +638,7 @@ function RemoteApplication({
             element={<ProfilePage client={client} reviewClient={bookingClient}
               reviewsEnabled={sharedPreview && import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"}
               historyEnabled={sharedPreview && import.meta.env.VITE_SHARED_HISTORY_PREVIEW === "true"}
-              availabilityEnabled={sharedPreview}
+              availabilityEnabled={true}
               reviewsReady={Boolean(isLoaded && (!isSignedIn || userId))}
               profiles={profiles} />}
           />

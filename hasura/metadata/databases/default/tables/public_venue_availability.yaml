@@ -1,0 +1,18 @@
+table:
+  name: venue_availability
+  schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - venue_id
+        - calendar_enabled
+        - available_dates
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - venue_id
+        - calendar_enabled
+        - available_dates
+      filter: {}

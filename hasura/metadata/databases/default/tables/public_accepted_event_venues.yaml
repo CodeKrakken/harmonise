@@ -1,0 +1,16 @@
+table:
+  name: accepted_event_venues
+  schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - event_id
+        - venue_id
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - event_id
+        - venue_id
+      filter: {}

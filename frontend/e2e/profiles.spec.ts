@@ -2,6 +2,163 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { sampleProfiles } from "../../shared.data";
 
+type VenueWorkflowState = {
+  availability: {
+    calendarEnabled: boolean;
+    availableDates: string[];
+  } | null;
+  requests: {
+    id: string;
+    eventId: string;
+    eventTitle: string;
+    status: "pending" | "accepted" | "rejected";
+    requestedAt: string;
+    respondedAt: string | null;
+  }[];
+};
+
+async function routeVenueWorkflow(
+  page: Page,
+  accountType: "promoter" | "venue",
+  state: VenueWorkflowState,
+) {
+  const expectedToken = `Bearer ${accountType}-token`;
+  const events = [{
+    id: "11111111-1111-4111-8111-111111111111",
+    promoter_id: "promoter",
+    title: "Shared venue night",
+    description: "Independent live music",
+    starts_at: "2100-07-14T18:00:00Z",
+    location: "Camden",
+    ticket_price_pence: 1200,
+    capacity: 100,
+    status: "open",
+    performance_slots: [],
+  }, {
+    id: "22222222-2222-4222-8222-222222222222",
+    promoter_id: "promoter",
+    title: "Second shared venue night",
+    description: "Independent live music",
+    starts_at: "2100-07-15T18:00:00Z",
+    location: "Camden",
+    ticket_price_pence: 1200,
+    capacity: 100,
+    status: "open",
+    performance_slots: [],
+  }];
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string;
+      variables?: {
+        venueId?: string;
+        args?: Record<string, unknown>;
+      };
+    };
+    const token = route.request().headers().authorization;
+    if (body.query.includes("BookingEvents")) {
+      await route.fulfill({ json: { data: { events: events.map((event) => ({
+        ...event,
+        accepted_event_venues: state.requests.some((request) =>
+          request.eventId === event.id && request.status === "accepted")
+          ? [{ venue_id: sampleProfiles[2].id }]
+          : [],
+      })) } } });
+      return;
+    }
+    if (body.query.includes("BookingApplications")) {
+      await route.fulfill({ json: { data: { gig_applications: [] } } });
+      return;
+    }
+    if (body.query.includes("VenueRequests")) {
+      await route.fulfill({ json: { data: { venue_booking_requests: state.requests.map((request) => ({
+        id: request.id,
+        event_id: request.eventId,
+        event_title: request.eventTitle,
+        venue_id: sampleProfiles[2].id,
+        promoter_name: "Test promoter",
+        status: request.status,
+        requested_at: request.requestedAt,
+        responded_at: request.respondedAt,
+        event: { promoter_id: "promoter" },
+      })) } } });
+      return;
+    }
+    if (body.query.includes("VenueAvailability")) {
+      await route.fulfill({ json: { data: { venue_availability_by_pk: state.availability
+        ? {
+          venue_id: sampleProfiles[2].id,
+          calendar_enabled: state.availability.calendarEnabled,
+          available_dates: state.availability.availableDates,
+        }
+        : null } } });
+      return;
+    }
+    if (body.query.includes("VenueAvailabilities")) {
+      await route.fulfill({ json: { data: { venue_availability: state.availability
+        ? [{
+          venue_id: sampleProfiles[2].id,
+          calendar_enabled: state.availability.calendarEnabled,
+          available_dates: state.availability.availableDates,
+        }]
+        : [] } } });
+      return;
+    }
+
+    const args = body.variables?.args ?? {};
+    if (body.query.includes("mutation save_venue_availability")) {
+      expect(token).toBe(expectedToken);
+      state.availability = {
+        calendarEnabled: Boolean(args.requested_calendar_enabled),
+        availableDates: args.requested_dates as string[],
+      };
+      await route.fulfill({
+        json: { data: { save_venue_availability: [{
+          venue_id: sampleProfiles[2].id,
+        }] } },
+      });
+      return;
+    }
+    if (body.query.includes("mutation request_venue")) {
+      expect(token).toBe(expectedToken);
+      expect(args.requested_venue_id).toBe(sampleProfiles[2].id);
+      const event = events.find((item) => item.id === args.requested_event_id);
+      if (!event) throw new Error("Requested event was not found.");
+      const request = {
+        id: String(args.request_id),
+        eventId: event.id,
+        eventTitle: event.title,
+        status: "pending",
+        requestedAt: `2100-01-${String(state.requests.length + 2).padStart(2, "0")}T10:00:00Z`,
+        respondedAt: null,
+      } as const;
+      state.requests.push({ ...request, status: "pending" });
+      await route.fulfill({
+        json: { data: { request_venue: [{ id: request.id }] } },
+      });
+      return;
+    }
+    if (body.query.includes("mutation respond_to_venue_request")) {
+      expect(token).toBe(expectedToken);
+      const request = state.requests.find((item) => item.id === args.requested_request_id);
+      if (!request || (args.decision !== "accept" && args.decision !== "reject")) {
+        throw new Error("Venue request transition was invalid.");
+      }
+      request.status = args.decision === "accept" ? "accepted" : "rejected";
+      request.respondedAt = "2100-01-03T10:00:00Z";
+      await route.fulfill({
+        json: { data: { respond_to_venue_request: [{
+          id: request.id,
+        }] } },
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 500,
+      json: { errors: [{ message: "Unexpected venue workflow request" }] },
+    });
+  });
+}
+
 async function routeApplicationWorkflow(
   page: Page,
   application: {
@@ -542,6 +699,10 @@ test("promoters request a venue through the experimental backend", async ({ page
       }] : [] } } });
       return;
     }
+    if (body.query.includes("VenueAvailabilities")) {
+      await route.fulfill({ json: { data: { venue_availability: [] } } });
+      return;
+    }
     await route.fulfill({ json: { data: { events: [{
       id: eventId,
       promoter_id: "promoter",
@@ -564,7 +725,7 @@ test("promoters request a venue through the experimental backend", async ({ page
       accepted_event_venues: [],
     }] } } });
   });
-  await page.goto("/e2e/shared-events-preview.html?writes=true");
+  await page.goto("/e2e/shared-events-preview.html?writes=promoter");
   await expect(page.getByRole("heading", { name: "Shared soul night" })).toBeVisible();
   await page.getByRole("button", { name: "Manage venue bookings" }).click();
   await page.getByLabel("Venue for Shared soul night").selectOption("venue-lantern-room", {
@@ -1609,8 +1770,8 @@ test("venues choose calendar-based or open-date booking requests", async ({
   }).click();
   await expect(page.getByRole("status"))
     .toHaveText("Venue booking confirmed.");
-  await signOut(page);
 
+  await signOut(page);
   await signIn(page, "venue-requests-promoter@example.com");
   await page.getByRole("link", { name: "Events" }).click();
   await createEvent(page, {
@@ -1651,6 +1812,79 @@ test("venues choose calendar-based or open-date booking requests", async ({
   }).click();
   await expect(page.getByRole("status"))
     .toHaveText("Venue request rejected.");
+});
+
+test("separate promoter and venue accounts book an advertised venue through Hasura", async ({
+  page,
+  browser,
+}) => {
+  const state: VenueWorkflowState = { availability: null, requests: [] };
+  const venueContext = await browser.newContext();
+  const venuePage = await venueContext.newPage();
+  await routeVenueWorkflow(page, "promoter", state);
+  await routeVenueWorkflow(venuePage, "venue", state);
+
+  await venuePage.goto("/e2e/shared-events-preview.html?writes=venue");
+  await venuePage.getByRole("button", { name: "Manage venue bookings" }).click();
+  const availabilityCalendar = venuePage.getByLabel("Use an availability calendar");
+  await availabilityCalendar.click();
+  await expect(venuePage.getByText("Venue availability updated.", { exact: true }))
+    .toBeVisible();
+  await expect(availabilityCalendar).toBeChecked();
+  await venuePage.getByLabel("Available date").fill("2100-07-14");
+  await venuePage.getByRole("button", { name: "Add available date" }).click();
+  await expect(venuePage.getByText("Venue availability updated.", { exact: true }))
+    .toHaveText("Venue availability updated.");
+  await venuePage.getByLabel("Available date").fill("2100-07-15");
+  await venuePage.getByRole("button", { name: "Add available date" }).click();
+  await expect(venuePage.getByText("2100-07-15")).toBeVisible();
+
+  await page.goto("/e2e/shared-events-preview.html?writes=promoter");
+  await page.getByRole("button", { name: "Manage venue bookings" }).click();
+  await page.getByLabel("Venue for Shared venue night")
+    .selectOption(sampleProfiles[2].id);
+  await page.getByRole("button", {
+    name: "Request venue for Shared venue night",
+  }).click();
+  await expect(page.getByText("Venue request sent for Shared venue night.", { exact: true }))
+    .toHaveText("Venue request sent for Shared venue night.");
+  await expect(page.getByText(/Venue request pending/)).toBeVisible();
+
+  await venuePage.reload();
+  await venuePage.getByRole("button", { name: "Manage venue bookings" }).click();
+  await venuePage.getByRole("button", {
+    name: "Accept venue request for Shared venue night",
+  }).click();
+  await expect(venuePage.getByText("Venue booking confirmed.", { exact: true }))
+    .toHaveText("Venue booking confirmed.");
+  await expect(venuePage.getByText("Accepted")).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Manage venue bookings" }).click();
+  await expect(page.getByText(/Venue booking confirmed with The Lantern Room/))
+    .toBeVisible();
+
+  await page.getByLabel("Venue for Second shared venue night")
+    .selectOption(sampleProfiles[2].id);
+  await page.getByRole("button", {
+    name: "Request venue for Second shared venue night",
+  }).click();
+  await expect(page.getByText("Venue request sent for Second shared venue night.", { exact: true }))
+    .toBeVisible();
+  await venuePage.reload();
+  await venuePage.getByRole("button", { name: "Manage venue bookings" }).click();
+  await venuePage.getByRole("button", {
+    name: "Reject venue request for Second shared venue night",
+  }).click();
+  await expect(venuePage.getByText("Venue request rejected.", { exact: true }))
+    .toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Manage venue bookings" }).click();
+  await expect(page.getByText("Previous venue request rejected.")).toBeVisible();
+  await expect(page.getByLabel("Venue for Second shared venue night"))
+    .toBeVisible();
+  await venueContext.close();
 });
 
 test("each account type has a distinct dashboard", async ({

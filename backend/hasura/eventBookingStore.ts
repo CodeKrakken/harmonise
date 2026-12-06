@@ -297,6 +297,19 @@ function calendarDate(value: unknown): string {
   return result;
 }
 
+function venueAvailabilityFromRow(value: unknown): VenueAvailability {
+  const row = record(value);
+  if (typeof row.calendar_enabled !== "boolean") {
+    throw new Error(INVALID_DATA);
+  }
+
+  return {
+    venueId: identifier(row.venue_id),
+    calendarEnabled: row.calendar_enabled,
+    availableDates: list(row.available_dates).map(calendarDate),
+  };
+}
+
 function createEventBookingStore(client: HasuraClient) {
   async function getEvents(): Promise<LiveEvent[]> {
     const response = record(await client.request<unknown>(`
@@ -304,6 +317,7 @@ function createEventBookingStore(client: HasuraClient) {
         events(order_by: {starts_at: asc}) {
           id promoter_id title description starts_at location
           ticket_price_pence capacity status
+          accepted_event_venues { venue_id }
           performance_slots(order_by: {start_time: asc}) {
             id title genre start_time duration_minutes financial_terms status
           }
@@ -338,7 +352,7 @@ function createEventBookingStore(client: HasuraClient) {
   async function getVenueRequests(): Promise<VenueBookingRequest[]> {
     const response = record(await client.request<unknown>(`
       query VenueRequests {
-        venue_booking_requests {
+        venue_booking_requests(order_by: {requested_at: asc}) {
           id event_id event_title venue_id promoter_name status
           requested_at responded_at
           event { promoter_id }
@@ -367,19 +381,44 @@ function createEventBookingStore(client: HasuraClient) {
       };
     }
 
-    const row = record(response.venue_availability_by_pk);
-    if (
-      row.venue_id !== requestedVenueId ||
-      typeof row.calendar_enabled !== "boolean"
-    ) {
+    const availability = venueAvailabilityFromRow(
+      response.venue_availability_by_pk,
+    );
+    if (availability.venueId !== requestedVenueId) {
       throw new Error(INVALID_DATA);
     }
 
-    return {
-      venueId: requestedVenueId,
-      calendarEnabled: row.calendar_enabled,
-      availableDates: list(row.available_dates).map(calendarDate),
-    };
+    return availability;
+  }
+
+  async function getVenueAvailabilities(
+    requestedVenueIds: string[],
+  ): Promise<VenueAvailability[]> {
+    if (requestedVenueIds.length === 0) {
+      return [];
+    }
+
+    const response = record(await client.request<unknown>(`
+      query VenueAvailabilities($venueIds: [String!]!) {
+        venue_availability(where: {venue_id: {_in: $venueIds}}) {
+          venue_id calendar_enabled available_dates
+        }
+      }
+    `, { venueIds: requestedVenueIds }));
+    const requestedIds = new Set(requestedVenueIds);
+    const seenIds = new Set<string>();
+
+    return list(response.venue_availability).map((value) => {
+      const availability = venueAvailabilityFromRow(value);
+      if (
+        !requestedIds.has(availability.venueId) ||
+        seenIds.has(availability.venueId)
+      ) {
+        throw new Error(INVALID_DATA);
+      }
+      seenIds.add(availability.venueId);
+      return availability;
+    });
   }
 
   async function mutate(
@@ -551,6 +590,7 @@ function createEventBookingStore(client: HasuraClient) {
     getConfirmedBookings,
     getVenueRequests,
     getVenueAvailability,
+    getVenueAvailabilities,
     publish,
     edit,
     complete,

@@ -506,6 +506,8 @@ describe("SharedEventsPage", () => {
     const user = userEvent.setup();
     const client = clientFor(async (query) => query.includes("BookingEvents")
       ? { events: [eventRow] }
+      : query.includes("VenueAvailabilities")
+        ? { venue_availability: [] }
       : query.includes("VenueAvailability")
         ? { venue_availability_by_pk: null }
         : { venue_booking_requests: [] });
@@ -540,6 +542,7 @@ describe("SharedEventsPage", () => {
     const user = userEvent.setup();
     const request = vi.fn(async (query: string, variables?: Record<string, unknown>) => {
       if (query.includes("BookingEvents")) return { events: [eventRow] };
+      if (query.includes("VenueAvailabilities")) return { venue_availability: [] };
       if (query.includes("VenueRequests")) return { venue_booking_requests: [] };
       const args = variables?.args as Record<string, string>;
       return { request_venue: [{ id: args.request_id }] };
@@ -561,6 +564,8 @@ describe("SharedEventsPage", () => {
     let resolve: (value: unknown) => void = () => {};
     const client = clientFor((query) => query.includes("BookingEvents")
       ? new Promise((finish) => { resolve = finish; })
+      : query.includes("VenueAvailabilities")
+        ? Promise.resolve({ venue_availability: [] })
       : Promise.resolve({ venue_booking_requests: [] }));
     render(
       <SharedEventsPage client={client} currentAccount={promoter}

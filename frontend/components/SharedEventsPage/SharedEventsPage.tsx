@@ -25,6 +25,7 @@ type SharedEventsPageProps = {
   profiles?: Profile[];
   currentAccount?: LocalAccount;
   writesEnabled?: boolean;
+  venueBookingsEnabled?: boolean;
   applicationsEnabled?: boolean;
   eventWritesEnabled?: boolean;
   reviewsEnabled?: boolean;
@@ -51,6 +52,7 @@ function SharedEventsPage({
   profiles = [],
   currentAccount,
   writesEnabled = false,
+  venueBookingsEnabled = writesEnabled,
   applicationsEnabled = writesEnabled,
   eventWritesEnabled = writesEnabled,
   reviewsEnabled = false,
@@ -296,7 +298,9 @@ function SharedEventsPage({
       {writesEnabled ? (
         <p>
           Applications, invitations and confirmed bookings are stored in Hasura.
-          {" "}Venue booking requests are experimental and require backend verification.
+          {" "}{venueBookingsEnabled
+            ? "Venue availability and booking requests are stored in Hasura."
+            : "Venue booking requests are not available here yet."}
           {!reviewsEnabled && " Reviews are not available here yet."}
           {!ticketsEnabled && " Ticket reservations are not available here yet."}
         </p>
@@ -308,8 +312,11 @@ function SharedEventsPage({
           {applicationsEnabled
             ? " Applications, invitations and confirmed bookings are stored in Hasura."
             : " Sign in as a band or promoter to manage applications and bookings."}
-          {" "}Venue booking requests, reviews and ticket reservations
-          are not available here yet.
+          {" "}{venueBookingsEnabled
+            ? "Venue availability and booking requests are stored in Hasura."
+            : "Venue booking requests are not available here yet."}
+          {!reviewsEnabled && " Reviews are not available here yet."}
+          {!ticketsEnabled && " Ticket reservations are not available here yet."}
         </p>
       )}
       {writesEnabled && reviewsEnabled && currentAccount && (
@@ -385,7 +392,7 @@ function SharedEventsPage({
           </button>
         </>
       )}
-      {writesEnabled && currentAccount &&
+      {venueBookingsEnabled && currentAccount &&
         (currentAccount.accountType === "promoter" || currentAccount.accountType === "venue") && (
           <>
             <button type="button" onClick={() => setManagingVenue(true)}>

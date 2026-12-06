@@ -37,7 +37,7 @@ verifying playback with the providers.
 | Requirement | Current state |
 | --- | --- |
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
-| Events, applications and band bookings | Remote event, application, invitation and confirmed-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
+| Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
 | Reviews and reputation | Local reviews use completed relationships; shared reviews and calculated reputation are gated drafts. |
 | Ticketing | Local unpaid reservations support ticket types and per-email limits. Gated shared drafts add delegated access. No payment processing is integrated. |
 | Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |

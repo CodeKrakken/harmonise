@@ -183,6 +183,9 @@ function setupBackend(options: {
     if (body.query.includes("query VenueRequests")) {
       return jsonResponse({ data: { venue_booking_requests: [] } });
     }
+    if (body.query.includes("query VenueAvailabilities")) {
+      return jsonResponse({ data: { venue_availability: [] } });
+    }
     if (body.query.includes("query ReviewReputation")) {
       return jsonResponse({ data: { review_reputation: [] } });
     }
@@ -362,7 +365,6 @@ describe("RemoteApp", () => {
   });
 
   it("shows advertised venue availability on actual shared profiles", async () => {
-    vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
     const venue = { ...sampleProfiles[2], id: "shared-venue" };
     setupBackend({ profiles: [venue], venueAvailability: {
       venue_id: venue.id, calendar_enabled: true, available_dates: ["2027-06-01"],
@@ -840,6 +842,53 @@ describe("RemoteApp", () => {
     expect(requests.some((item) =>
         item.query.includes("BookingApplications") &&
         item.headers.get("authorization") === "Bearer hasura-session-token",
+    )).toBe(true);
+  });
+
+  it("enables shared venue bookings for an authenticated promoter without preview flags", async () => {
+    const user = userEvent.setup();
+    setSignedIn("clerk-promoter", null);
+    const { requests } = setupBackend({
+    account: {
+      id: "clerk-promoter",
+      email: "promoter@example.test",
+      name: "Promoter",
+      account_type: "promoter",
+    },
+    });
+
+    renderRemote("/events");
+
+    await screen.findByRole("button", { name: "Create event" });
+    await user.click(await screen.findByRole("button", { name: "Manage venue bookings" }));
+    await screen.findByRole("region", { name: "Book a venue" });
+    expect(requests.some((item) =>
+    item.query.includes("VenueRequests") &&
+    item.headers.get("authorization") === "Bearer hasura-session-token",
+    )).toBe(true);
+  });
+
+  it("enables shared venue bookings for an authenticated venue without preview flags", async () => {
+    setSignedIn("clerk-venue", null);
+    const { requests } = setupBackend({
+    account: {
+      id: "clerk-venue",
+      email: "venue@example.test",
+      name: "Venue",
+      account_type: "venue",
+    },
+    });
+    const user = userEvent.setup();
+
+    renderRemote("/events");
+
+    await user.click(await screen.findByRole("button", { name: "Manage venue bookings" }));
+    expect(await screen.findByRole("checkbox", {
+    name: "Use an availability calendar",
+    })).toBeInTheDocument();
+    expect(requests.some((item) =>
+    item.query.includes("VenueAvailability") &&
+    item.headers.get("authorization") === "Bearer hasura-session-token",
     )).toBe(true);
   });
 

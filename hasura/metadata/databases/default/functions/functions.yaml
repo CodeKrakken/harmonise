@@ -5,3 +5,6 @@
 - "!include public_invite_application.yaml"
 - "!include public_respond_to_invitation.yaml"
 - "!include public_decline_applications.yaml"
+- "!include public_save_venue_availability.yaml"
+- "!include public_request_venue.yaml"
+- "!include public_respond_to_venue_request.yaml"

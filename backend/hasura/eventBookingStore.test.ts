@@ -117,8 +117,20 @@ describe("createEventBookingStore", () => {
     const result = await createEventBookingStore(client).getEvents();
 
     expect(result).toEqual([event]);
-    expect(request.mock.calls[0][0]).not.toContain("accepted_event_venues");
+    expect(request.mock.calls[0][0]).toContain("accepted_event_venues");
     expect(request.mock.calls[0][0]).not.toContain("venue_booking_requests");
+  });
+
+  it("maps accepted venue relationships onto their events", async () => {
+    const { client } = createClient({
+      events: [{
+        ...eventRow,
+        accepted_event_venues: [{ venue_id: "venue" }],
+      }],
+    });
+
+    await expect(createEventBookingStore(client).getEvents())
+      .resolves.toEqual([{ ...event, venueId: "venue" }]);
   });
 
   it("reads an event without a venue or performance slots", async () => {
@@ -280,6 +292,50 @@ describe("createEventBookingStore", () => {
         calendarEnabled: false,
         availableDates: [],
       });
+  });
+
+  it("reads availability calendars for the supplied venue profiles", async () => {
+    const { client, request } = createClient({
+      venue_availability: [{
+        venue_id: "venue",
+        calendar_enabled: true,
+        available_dates: ["2027-07-15"],
+      }],
+    });
+
+    await expect(createEventBookingStore(client)
+      .getVenueAvailabilities(["venue", "other-venue"]))
+      .resolves.toEqual([{
+        venueId: "venue",
+        calendarEnabled: true,
+        availableDates: ["2027-07-15"],
+      }]);
+    expect(request.mock.calls[0][0]).toContain("venue_availability");
+    expect(request.mock.calls[0][1]).toEqual({
+      venueIds: ["venue", "other-venue"],
+    });
+  });
+
+  it("does not query availability when no venue profiles exist", async () => {
+    const { client, request } = createClient({});
+    await expect(createEventBookingStore(client).getVenueAvailabilities([]))
+      .resolves.toEqual([]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { venue_availability: null },
+    { venue_availability: [{ venue_id: "unrequested", calendar_enabled: false, available_dates: [] }] },
+    { venue_availability: [
+      { venue_id: "venue", calendar_enabled: false, available_dates: [] },
+      { venue_id: "venue", calendar_enabled: false, available_dates: [] },
+    ] },
+    { venue_availability: [{ venue_id: "venue", calendar_enabled: "false", available_dates: [] }] },
+    { venue_availability: [{ venue_id: "venue", calendar_enabled: true, available_dates: ["2027-02-30"] }] },
+  ])("rejects malformed or unexpected venue availability data", async (response) => {
+    await expect(createEventBookingStore(createClient(response).client)
+      .getVenueAvailabilities(["venue"]))
+      .rejects.toThrow("Hasura returned invalid booking data.");
   });
 
   it.each([
