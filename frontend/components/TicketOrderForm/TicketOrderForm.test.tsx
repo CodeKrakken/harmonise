@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { LiveEvent } from "../../../shared.types";
@@ -74,6 +75,28 @@ describe("TicketOrderForm", () => {
     expect(screen.queryByRole("form", {
       name: "Reserve tickets for North Star Sessions",
     })).not.toBeInTheDocument();
+  });
+
+  it("does not offer reservations after an event starts", () => {
+    render(<TicketOrderForm event={{ ...event, startsAt: "2000-01-01T00:00:00Z" }}
+      reservedQuantity={0} onReserve={vi.fn()} />);
+    expect(screen.getByText("Reservations closed")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Reserve tickets for North Star Sessions" })).not.toBeInTheDocument();
+  });
+
+  it("allows choosing general admission when a selected type disappears", async () => {
+    const user = userEvent.setup();
+    const onReserve = vi.fn();
+    const type = { id: "early", eventId: event.id, name: "Early", pricePence: 700, quantity: 1 };
+    const page = render(<TicketOrderForm event={event} reservedQuantity={0} ticketTypes={[type]} onReserve={onReserve} />);
+    await user.selectOptions(screen.getByLabelText("Ticket type"), "early");
+    page.rerender(<TicketOrderForm event={event} reservedQuantity={0} ticketTypes={[]} onReserve={onReserve} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("selected ticket type is unavailable");
+    expect(screen.getByRole("button", { name: "Reserve tickets" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "Reserve tickets for North Star Sessions" }));
+    expect(onReserve).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText("Ticket type"), "");
+    expect(screen.getByRole("button", { name: "Reserve tickets" })).toBeEnabled();
   });
 
   it("uses empty guest details if a field is omitted from form data", () => {

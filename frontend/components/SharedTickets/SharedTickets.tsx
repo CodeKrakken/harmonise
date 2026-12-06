@@ -13,8 +13,9 @@ type State = { status: "loading" } | { status: "error"; identity: Identity; mess
 type PendingReservation = { id: string; typeId: string; quantity: number; name: string; email: string };
 type PendingType = { id: string; name: string; pricePence: number; quantity: number };
 
-function reservationRecoveryKey(eventId: string, account?: LocalAccount) {
-  return `live-music-reservation-reference:${JSON.stringify([eventId, account?.id ?? null, account?.accountType ?? null])}`;
+function reservationRecoveryKey(eventId: string, account?: LocalAccount, scope?: string) {
+  const identity = [eventId, account?.id ?? null, account?.accountType ?? null];
+  return `live-music-reservation-reference:${JSON.stringify(scope === undefined ? identity : [scope, ...identity])}`;
 }
 
 function SharedTickets({ client, event, account }: Props) {
@@ -36,7 +37,9 @@ function SharedTickets({ client, event, account }: Props) {
   const [recoveryReference, setRecoveryReference] = useState<string>();
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
-  const recoveryKey = reservationRecoveryKey(event.id, account);
+  const [recoveryKey, setRecoveryKey] = useState<string>();
+  const [legacyReference, setLegacyReference] = useState<string>();
+  const [recoveryIdentity, setRecoveryIdentity] = useState<Identity>();
 
   useEffect(() => {
     mounted.current = true;
@@ -49,19 +52,38 @@ function SharedTickets({ client, event, account }: Props) {
     setPendingType(undefined);
   }, [client, event.id, accountId, accountType]);
   useEffect(() => {
+    let active = true;
+    const requestIdentity = identity.current;
+    setRecoveryIdentity(undefined);
+    setRecoveryKey(undefined);
+    setLegacyReference(undefined);
     setRecoveryReference(undefined);
     setRecoveryError("");
-    try {
-      const reference = sessionStorage.getItem(recoveryKey);
-      if (reference !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reference)) {
+    void (async () => {
+      if (!client.reservationRecoveryScope) throw new Error("Could not identify the ticketing backend.");
+      const scope = await client.reservationRecoveryScope();
+      const key = reservationRecoveryKey(event.id, account, scope);
+      const legacy = sessionStorage.getItem(reservationRecoveryKey(event.id, account));
+      const reference = sessionStorage.getItem(key);
+      if (!active) return;
+      setRecoveryKey(key);
+      if (legacy !== null) {
+        setLegacyReference(legacy);
+        setRecoveryError("The backend cannot be determined for an older saved reference. Contact the organiser before clearing it.");
+      } else if (reference !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reference)) {
         setRecoveryError("The saved reservation reference is invalid. Contact the organiser before clearing it.");
       } else {
         setRecoveryReference(reference ?? undefined);
       }
-    } catch (cause: unknown) {
-      setRecoveryError(`Could not read the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
-    }
-  }, [recoveryKey, recoveryAttempt]);
+      setRecoveryIdentity(requestIdentity);
+    })().catch((cause: unknown) => {
+      if (active) {
+        setRecoveryError(`Could not read the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
+        setRecoveryIdentity(requestIdentity);
+      }
+    });
+    return () => { active = false; };
+  }, [client, event.id, accountId, accountType, recoveryAttempt]);
   useEffect(() => {
     let active = true;
     const requestIdentity = identity.current;
@@ -138,12 +160,12 @@ function SharedTickets({ client, event, account }: Props) {
     }
   }
 
-  async function reserve(request: PendingReservation) {
+  async function reserve(request: PendingReservation, key: string) {
     const operationIdentity = identity.current;
     const sameIdentity = () => mounted.current && identity.current === operationIdentity;
     setNotice(undefined);
     try {
-      sessionStorage.setItem(recoveryKey, request.id);
+      sessionStorage.setItem(key, request.id);
     } catch (cause: unknown) {
       setNotice({ text: `Could not save the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."} The reservation was not sent.`, error: true });
       return;
@@ -158,7 +180,7 @@ function SharedTickets({ client, event, account }: Props) {
       if (sameIdentity()) {
         setPendingReservation(undefined);
         try {
-          sessionStorage.removeItem(recoveryKey);
+          sessionStorage.removeItem(key);
           setRecoveryReference(undefined);
           setNotice({ text: `Reservation recorded. Reference ${receipt.id}. No payment was collected.`, error: false });
         } catch (cause: unknown) {
@@ -176,13 +198,17 @@ function SharedTickets({ client, event, account }: Props) {
     }
   }
 
-  function forgetReference() {
+  function forgetReference(key: string) {
     try {
-      sessionStorage.removeItem(recoveryKey);
+      sessionStorage.removeItem(legacyReference !== undefined
+        ? reservationRecoveryKey(event.id, account) : key);
       setRecoveryReference(undefined);
       setRecoveryError("");
+      setLegacyReference(undefined);
       setPendingReservation(undefined);
       setNotice({ text: "Recovery reference cleared. Check with the organiser before making another reservation.", error: false });
+      setRecoveryIdentity(undefined);
+      setRecoveryAttempt((previous) => previous + 1);
     } catch (cause: unknown) {
       setRecoveryError(`Could not clear the reservation recovery reference: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
     }
@@ -199,27 +225,30 @@ function SharedTickets({ client, event, account }: Props) {
     </section>;
   }
   const open = event.status === "open" && Date.parse(event.startsAt) > Date.now();
+  const recoveryReady = recoveryIdentity === identity.current;
   return <section aria-label={`Tickets for ${event.title}`}>
     <h3>Tickets for {event.title}</h3>
     <p>Experimental shared reservations. No payment is collected.</p>
     <p>Maximum four tickets per email per event.</p>
     {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
-    {recoveryError && <p role="alert">{recoveryError}</p>}
-    {recoveryError && <button type="button" onClick={() => setRecoveryAttempt((previous) => previous + 1)}>
+    {!recoveryReady && <p role="status">Checking reservation recovery…</p>}
+    {recoveryReady && recoveryError && <p role="alert">{recoveryError}</p>}
+    {recoveryReady && legacyReference && <p>Older reference: <span>{legacyReference}</span></p>}
+    {recoveryReady && recoveryError && <button type="button" onClick={() => setRecoveryAttempt((previous) => previous + 1)}>
       Retry recovery storage
     </button>}
-    {pendingReservation && <>
+    {recoveryReady && recoveryKey && !recoveryError && pendingReservation && <>
       <button type="button" disabled={busy}
-        onClick={() => { void reserve(pendingReservation); }}>Retry reservation</button>
+        onClick={() => { void reserve(pendingReservation, recoveryKey); }}>Retry reservation</button>
       <button type="button" disabled={busy}
         onClick={() => setPendingReservation(undefined)}>Edit recovery details</button>
     </>}
-    {recoveryReference && !pendingReservation && <form aria-label="Recover reservation" onSubmit={(submission) => {
+    {recoveryReady && recoveryKey && !recoveryError && recoveryReference && !pendingReservation && <form aria-label="Recover reservation" onSubmit={(submission) => {
       submission.preventDefault();
       const data = new FormData(submission.currentTarget);
       void reserve({ id: recoveryReference, typeId: String(data.get("type") ?? ""),
         quantity: Number(data.get("quantity")), name: String(data.get("name") ?? ""),
-        email: String(data.get("email") ?? "") });
+        email: String(data.get("email") ?? "") }, recoveryKey);
     }}>
       <p>Reservation outcome may be uncertain. Reference: <span>{recoveryReference}</span></p>
       <p>Re-enter the original ticket type, quantity, name and email. Contact the organiser if unsure.</p>
@@ -233,20 +262,20 @@ function SharedTickets({ client, event, account }: Props) {
         step="1" defaultValue="1" required disabled={busy} /></label>
       <button type="submit" disabled={busy}>Retry reservation</button>
     </form>}
-    {(recoveryReference || recoveryError) && <>
+    {recoveryReady && recoveryKey && (recoveryReference || recoveryError) && <>
       <p>Clearing a reference does not cancel a reservation and making another may create a duplicate.</p>
-      <button type="button" disabled={busy} onClick={forgetReference}>Clear recovery reference</button>
+      <button type="button" disabled={busy} onClick={() => forgetReference(recoveryKey)}>Clear recovery reference</button>
     </>}
     {state.inventory.length === 0 && <p>No ticket types yet.</p>}
     {state.inventory.map((ticket) => <article key={ticket.id}>
       <h4>{ticket.name}</h4>
       <p>£{(ticket.pricePence / 100).toFixed(2)} · {ticket.remaining} remaining</p>
-      {open && ticket.remaining > 0 && !pendingReservation && !recoveryReference && !recoveryError ? <form aria-label={`Reserve ${ticket.name}`}
+      {open && ticket.remaining > 0 && recoveryReady && recoveryKey && !pendingReservation && !recoveryReference && !recoveryError ? <form aria-label={`Reserve ${ticket.name}`}
         onSubmit={(submission) => {
           submission.preventDefault();
           const data = new FormData(submission.currentTarget);
           void reserve({ id: crypto.randomUUID(), typeId: ticket.id, quantity: Number(data.get("quantity")),
-            name: String(data.get("name") ?? ""), email: String(data.get("email") ?? "") });
+            name: String(data.get("name") ?? ""), email: String(data.get("email") ?? "") }, recoveryKey);
         }}>
         <label>Name<input name="name" autoComplete="name" required disabled={busy} /></label>
         <label>Email<input name="email" type="email" autoComplete="email" required disabled={busy} /></label>

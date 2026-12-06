@@ -34,6 +34,27 @@ describe("ProfileEditor", () => {
     }));
   });
 
+  it("loads existing band links for editing and preserves them when saving", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn(async () => {});
+    const profile: BandProfile = {
+      ...band,
+      socialLinks: [
+        { label: "Website", url: "https://example.test/social" },
+        { label: "Updates", url: "https://example.test/updates" },
+      ],
+      mediaLinks: [{ label: "Live", url: "https://example.test/live" }],
+    };
+    render(<ProfileEditor profile={profile} onSave={save} />);
+    expect(screen.getByLabelText("Social links"))
+      .toHaveValue("Website | https://example.test/social\nUpdates | https://example.test/updates");
+    expect(screen.getByLabelText("Music and video links")).toHaveValue("Live | https://example.test/live");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      socialLinks: profile.socialLinks, mediaLinks: profile.mediaLinks,
+    }));
+  });
+
   it("edits venue and promoter details without changing account type", async () => {
     const user = userEvent.setup();
     const save = vi.fn(async () => {});

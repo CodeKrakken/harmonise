@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { createHasuraClient } from "./hasuraClient";
@@ -15,6 +16,37 @@ function response(
 }
 
 describe("createHasuraClient", () => {
+  it("fingerprints the complete backend URL without exposing its credentials or query", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    try {
+      const make = (endpoint: string) => createHasuraClient({
+        endpoint, getAccessToken: async () => null,
+      });
+      const url = "https://user:password@example.test/graphql?tenant=secret";
+      const scope = await make(url).reservationRecoveryScope();
+      expect(scope).toMatch(/^[a-f0-9]{64}$/);
+      expect(scope).toBe(await make(`${url}#ignored`).reservationRecoveryScope());
+      expect(scope).not.toBe(await make("https://user:password@example.test/graphql?tenant=other").reservationRecoveryScope());
+      expect(scope).not.toBe(await make("https://other.example.test/graphql?tenant=secret").reservationRecoveryScope());
+      expect(scope).not.toMatch(/password|secret|example/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports an unavailable fingerprint without exposing the backend URL", async () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      const client = createHasuraClient({
+        endpoint: "https://example.test/graphql?token=secret",
+        getAccessToken: async () => null,
+      });
+      await expect(client.reservationRecoveryScope()).rejects.toThrow("Could not identify the ticketing backend.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends authenticated GraphQL requests and returns data", async () => {
     const fetcher = vi.fn(
       async (

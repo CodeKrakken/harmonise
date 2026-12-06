@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import type { LiveEvent, LocalAccount } from "../../../shared.types";
-import { SharedTickets } from "./SharedTickets";
+import { reservationRecoveryKey, SharedTickets } from "./SharedTickets";
 
 const event: LiveEvent = {
   id: "event", promoterId: "promoter", title: "Future show", description: "Live",
@@ -16,7 +16,8 @@ const type = { id: "type", event_id: "event", name: "General", price_pence: 1200
 const availability = { ticket_type_id: "type", event_id: "event", reserved_quantity: 2, remaining: 48 };
 
 function clientFor(handler: (query: string, variables?: Record<string, unknown>) => Promise<unknown>): HasuraClient {
-  return { request: async <T,>(query: string, variables?: Record<string, unknown>) =>
+  return { reservationRecoveryScope: async () => "test-backend",
+    request: async <T,>(query: string, variables?: Record<string, unknown>) =>
     await handler(query, variables) as T };
 }
 function data(query: string) {
@@ -386,6 +387,105 @@ describe("SharedTickets", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("keeps an uncertain reference with its backend when the client changes", async () => {
+    const user = userEvent.setup();
+    const original = Object.assign(clientFor(async (query) => {
+      if (query.includes("reserve_tickets")) throw new Error("Response lost.");
+      return data(query);
+    }), { reservationRecoveryScope: async () => "backend-one" });
+    const other = Object.assign(clientFor(async (query) => data(query)),
+      { reservationRecoveryScope: async () => "backend-two" });
+    const page = mount(original);
+    const form = await fillReservation(user);
+    await user.click(within(form).getByRole("button", { name: "Reserve tickets" }));
+    await screen.findByRole("alert");
+    const reference = Object.values(sessionStorage)[0];
+    page.rerender(<SharedTickets event={event} client={other} />);
+    expect(await screen.findByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Recover reservation" })).not.toBeInTheDocument();
+    page.rerender(<SharedTickets event={event} client={original} />);
+    expect(await screen.findByRole("form", { name: "Recover reservation" })).toHaveTextContent(String(reference));
+  });
+
+  it("blocks automatic recovery of an older unscoped reference until explicitly cleared", async () => {
+    const user = userEvent.setup();
+    const reference = "11111111-2222-4333-8444-555555555555";
+    const legacy = `live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`;
+    sessionStorage.setItem(legacy, reference);
+    mount(Object.assign(clientFor(async (query) => data(query)),
+      { reservationRecoveryScope: async () => "backend-one" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend cannot be determined");
+    expect(screen.getByText(reference)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Recover reservation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear recovery reference" }));
+    expect(await screen.findByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    expect(sessionStorage.getItem(legacy)).toBeNull();
+  });
+
+  it("preserves a scoped reference when an older unscoped reference is cleared", async () => {
+    const user = userEvent.setup();
+    const scopedReference = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    sessionStorage.setItem(reservationRecoveryKey(event.id), "11111111-2222-4333-8444-555555555555");
+    sessionStorage.setItem(reservationRecoveryKey(event.id, undefined, "test-backend"), scopedReference);
+    mount(clientFor(async (query) => data(query)));
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend cannot be determined");
+    await user.click(screen.getByRole("button", { name: "Clear recovery reference" }));
+    expect(await screen.findByRole("form", { name: "Recover reservation" })).toHaveTextContent(scopedReference);
+    expect(sessionStorage.getItem(reservationRecoveryKey(event.id, undefined, "test-backend"))).toBe(scopedReference);
+  });
+
+  it("ignores an old backend scope that resolves after switching clients", async () => {
+    let finish: (scope: string) => void = () => {};
+    const first = Object.assign(clientFor(async (query) => data(query)), {
+      reservationRecoveryScope: () => new Promise<string>((resolve) => { finish = resolve; }),
+    });
+    const second = Object.assign(clientFor(async (query) => data(query)), {
+      reservationRecoveryScope: async () => "second",
+    });
+    sessionStorage.setItem(reservationRecoveryKey(event.id, undefined, "first"),
+      "11111111-2222-4333-8444-555555555555");
+    const page = mount(first);
+    expect(await screen.findByText(/Checking reservation recovery/)).toBeInTheDocument();
+    page.rerender(<SharedTickets event={event} client={second} />);
+    expect(await screen.findByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    await act(async () => finish("first"));
+    expect(screen.queryByRole("form", { name: "Recover reservation" })).not.toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+  });
+
+  it("blocks reservations if backend scoping fails and permits a retry", async () => {
+    const user = userEvent.setup();
+    const scope = vi.fn().mockRejectedValueOnce(new Error("Cannot identify backend."))
+      .mockResolvedValue("backend-one");
+    mount(Object.assign(clientFor(async (query) => data(query)), { reservationRecoveryScope: scope }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot identify backend.");
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry recovery storage" }));
+    expect(await screen.findByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+  });
+
+  it("fails closed when the client cannot identify its backend", async () => {
+    const client = clientFor(async (query) => data(query));
+    delete client.reservationRecoveryScope;
+    mount(client);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not identify the ticketing backend.");
+    expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
+  });
+
+  it("ignores an old backend scope failure after switching clients", async () => {
+    let rejectScope: (error: Error) => void = () => {};
+    const first = Object.assign(clientFor(async (query) => data(query)), {
+      reservationRecoveryScope: () => new Promise<string>((_, reject) => { rejectScope = reject; }),
+    });
+    const page = mount(first);
+    await screen.findByText(/Checking reservation recovery/);
+    page.rerender(<SharedTickets event={event} client={clientFor(async (query) => data(query))} />);
+    expect(await screen.findByRole("form", { name: "Reserve General" })).toBeInTheDocument();
+    await act(async () => rejectScope(new Error("Previous backend failed.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it.each([new Error("Storage unavailable."), "offline"])("does not submit when its recovery reference cannot be stored (%s)", async (failure) => {
     const user = userEvent.setup();
     const queries: string[] = [];
@@ -423,7 +523,7 @@ describe("SharedTickets", () => {
 
   it("warns about an invalid stored reference and lets the visitor clear it", async () => {
     const user = userEvent.setup();
-    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`, "invalid");
+    sessionStorage.setItem(reservationRecoveryKey(event.id, undefined, "test-backend"), "invalid");
     mount(clientFor(async (query) => data(query)));
     expect(await screen.findByRole("alert")).toHaveTextContent("saved reservation reference is invalid");
     expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
@@ -463,7 +563,7 @@ describe("SharedTickets", () => {
 
   it.each([new Error("Storage unavailable."), "offline"])("reports a failed attempt to clear a recovery reference (%s)", async (failure) => {
     const user = userEvent.setup();
-    const key = `live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`;
+    const key = reservationRecoveryKey(event.id, undefined, "test-backend");
     sessionStorage.setItem(key, "invalid");
     mount(clientFor(async (query) => data(query)));
     await screen.findByText(/saved reservation reference is invalid/i);
@@ -485,7 +585,7 @@ describe("SharedTickets", () => {
   ])("reports backend rejection when recovered %s is missing from form data", async (label, key) => {
     const user = userEvent.setup();
     const reference = "11111111-2222-4333-8444-555555555555";
-    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([event.id, null, null])}`, reference);
+    sessionStorage.setItem(reservationRecoveryKey(event.id, undefined, "test-backend"), reference);
     let submitted: Record<string, unknown> | undefined;
     const client = clientFor(async (query, variables) => {
       if (query.includes("reserve_tickets")) {

@@ -16,6 +16,7 @@ import {
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import { sampleProfiles } from "../../../shared.data";
 import type { LocalAccount } from "../../../shared.types";
+import { reservationRecoveryKey } from "../SharedTickets/SharedTickets";
 import { SharedEventsPage } from "./SharedEventsPage";
 
 const promoter: LocalAccount = {
@@ -60,6 +61,7 @@ function clientFor(
   ) => Promise<unknown>,
 ): HasuraClient {
   return {
+    reservationRecoveryScope: async () => "test-backend",
     request: async <Data,>(
       query: string,
       variables?: Record<string, unknown>,
@@ -152,7 +154,7 @@ describe("SharedEventsPage", () => {
   it("lets a guest recover a reservation for a completed event without listing unrelated past events", async () => {
     const user = userEvent.setup();
     const reference = "11111111-2222-4333-8444-555555555555";
-    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([eventRow.id, null, null])}`, reference);
+    sessionStorage.setItem(reservationRecoveryKey(eventRow.id, undefined, "test-backend"), reference);
     const client = clientFor(async (query) => {
       if (query.includes("BookingEvents")) return { events: [
         { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
@@ -170,7 +172,7 @@ describe("SharedEventsPage", () => {
   it.each([new Error("Storage unavailable."), "offline"])("reports and retries a failed guest recovery check (%s)", async (failure) => {
     const user = userEvent.setup();
     const reference = "11111111-2222-4333-8444-555555555555";
-    sessionStorage.setItem(`live-music-reservation-reference:${JSON.stringify([eventRow.id, null, null])}`, reference);
+    sessionStorage.setItem(reservationRecoveryKey(eventRow.id, undefined, "test-backend"), reference);
     const client = clientFor(async (query) => {
       if (query.includes("BookingEvents")) return { events: [
         { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
@@ -189,6 +191,72 @@ describe("SharedEventsPage", () => {
     } finally {
       storage.mockRestore();
     }
+  });
+
+  it("does not list a completed event recovered from a different backend", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(reservationRecoveryKey(eventRow.id, undefined, "other-backend"),
+      "11111111-2222-4333-8444-555555555555");
+    sessionStorage.setItem(reservationRecoveryKey("mine", undefined, "test-backend"),
+      "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    const client = clientFor(async (query) => {
+      if (query.includes("BookingEvents")) return { events: [
+        { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+        { ...eventRow, id: "mine", title: "My past event", starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+      ] };
+      if (query.includes("TicketInventory")) return { ticket_types: [], ticket_availability: [] };
+      throw new Error("Unexpected request.");
+    });
+    render(<SharedEventsPage client={client} writesEnabled ticketsEnabled />);
+    await user.click(await screen.findByRole("button", { name: "View tickets" }));
+    expect(await screen.findByRole("region", { name: "Tickets for My past event" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Tickets for Shared soul night" })).not.toBeInTheDocument();
+  });
+
+  it("shows a completed event with an older unscoped reference for manual resolution", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(reservationRecoveryKey(eventRow.id), "11111111-2222-4333-8444-555555555555");
+    const client = clientFor(async (query) => {
+      if (query.includes("BookingEvents")) return { events: [
+        { ...eventRow, starts_at: "2000-01-01T10:00:00Z", status: "completed" },
+      ] };
+      if (query.includes("TicketInventory")) return { ticket_types: [], ticket_availability: [] };
+      throw new Error("Unexpected request.");
+    });
+    render(<SharedEventsPage client={client} writesEnabled ticketsEnabled />);
+    await user.click(await screen.findByRole("button", { name: "View tickets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend cannot be determined");
+    expect(screen.queryByRole("form", { name: "Recover reservation" })).not.toBeInTheDocument();
+  });
+
+  it("reports when a guest recovery scan cannot identify its backend", async () => {
+    const user = userEvent.setup();
+    const client = clientFor(async (query) => {
+      if (query.includes("BookingEvents")) return { events: [{ ...eventRow, status: "completed" }] };
+      throw new Error("Unexpected request.");
+    });
+    delete client.reservationRecoveryScope;
+    render(<SharedEventsPage client={client} writesEnabled ticketsEnabled />);
+    await user.click(await screen.findByRole("button", { name: "View tickets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not identify the ticketing backend.");
+  });
+
+  it("ignores a failed guest recovery scan from a previous client", async () => {
+    const user = userEvent.setup();
+    let rejectScope: (error: Error) => void = () => {};
+    const request = async (query: string) => {
+      if (query.includes("BookingEvents")) return { events: [{ ...eventRow, status: "completed" }] };
+      throw new Error("Unexpected request.");
+    };
+    const first = Object.assign(clientFor(request), {
+      reservationRecoveryScope: () => new Promise<string>((_, reject) => { rejectScope = reject; }),
+    });
+    const second = clientFor(request);
+    const page = render(<SharedEventsPage client={first} writesEnabled ticketsEnabled />);
+    await user.click(await screen.findByRole("button", { name: "View tickets" }));
+    page.rerender(<SharedEventsPage client={second} writesEnabled ticketsEnabled />);
+    await act(async () => rejectScope(new Error("Previous backend failed.")));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("loads shared gigs and filters them using London dates", async () => {

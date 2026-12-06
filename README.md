@@ -39,7 +39,7 @@ verifying playback with the providers.
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
 | Events and bookings | Local workflows are available. Shared reads and writes are separately gated drafts; neither their database contracts nor permissions are live-verified. |
 | Reviews and reputation | Local reviews use completed relationships; shared reviews and calculated reputation are gated drafts. |
-| Ticketing | Local unpaid reservations use one event price. Gated shared drafts add ticket types, delegated access and per-email limits. No payment processing is integrated. |
+| Ticketing | Local unpaid reservations support ticket types and per-email limits. Gated shared drafts add delegated access. No payment processing is integrated. |
 | Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |
 | Platform | React Native Web with Vite; native iOS and Android builds are not configured. |
 
@@ -48,6 +48,14 @@ shared features must not be presented as production-ready.
 Do not use real passwords or sensitive attendee data in the local demo:
 its browser storage and local account checks do not provide production
 authentication or access control.
+
+Local promoters can add ticket types with prices and quantity limits.
+The event's original price remains available as General admission; older
+reservations remain valid. All types share event capacity and the
+four-tickets-per-email event limit. Type quantities are maximums, not
+dedicated allocations; there is no editing or deletion of types yet.
+Local storage is per browser and cannot enforce limits atomically across
+tabs or devices. No payment is collected.
 
 ### Remaining launch work
 
@@ -60,8 +68,6 @@ authentication or access control.
 - Band media supports opt-in YouTube, SoundCloud, Spotify and Vimeo
   players for recognised public link formats. Other links remain
   external links; provider privacy and embedding restrictions still apply.
-- Local ticketing uses a single event price, not multiple ticket types;
-  multiple types are available only in the experimental shared draft.
 - Native iOS and Android apps are not configured. Real payment processing
   remains deliberately out of scope.
 
@@ -76,11 +82,13 @@ outstanding controls and review have been completed.
   information is collected. Browser-local demo reservations remain on the
   device; shared draft reservations would be stored in PostgreSQL. Shared
   reservation recovery stores only the reference in session storage, keyed
-  by event and account; it does not store the attendee name or email there.
-  Recovery references are not scoped to the backend endpoint: switching
-  backends on the same origin can associate a reference with the wrong
-  backend. Do not switch backends while references may be pending; contact
-  the organiser before retrying if the backend has changed.
+  by event, account and a SHA-256 fingerprint of the configured backend URL.
+  It does not store the attendee name, email or raw backend URL there. The
+  fingerprint is not encryption: do not put secrets in frontend URLs.
+  Backend URL changes keep references separate; a different server behind
+  the same URL or a redirected endpoint cannot be distinguished. Older
+  unscoped references are not retried automatically: contact the organiser
+  before explicitly clearing one.
 - The draft permits the event promoter and explicitly granted participants
   to access attendee details. The intended restrictions, revocation and
   protection against unrelated users still require isolated verification.

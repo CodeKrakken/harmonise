@@ -49,6 +49,22 @@ describe("SharedReviews", () => {
     expect(await screen.findByRole("form", { name: "Review promoter" })).toBeInTheDocument();
   });
 
+  it("uses the participant's profile name for an event-only review", async () => {
+    const client = clientFor(async (query) => query.includes("ConfirmedBookings")
+      ? { confirmed_bookings: [] } : response(query));
+    const venueProfile = { ...sampleProfiles[2], id: venue.id, name: "The Lantern" };
+    const promoterProfile = { ...sampleProfiles[1], id: promoter.id, name: "North Star" };
+    const page = render(<SharedReviews account={promoter} client={client} events={[event]}
+      profiles={[promoterProfile, venueProfile]} />);
+    expect(await screen.findByRole("form", { name: "Review The Lantern" })).toBeInTheDocument();
+    page.rerender(<SharedReviews account={venue} client={client} events={[event]}
+      profiles={[venueProfile, promoterProfile]} />);
+    expect(await screen.findByRole("form", { name: "Review North Star" })).toBeInTheDocument();
+    page.rerender(<SharedReviews account={venue} client={client} events={[event]}
+      profiles={[venueProfile]} />);
+    expect(screen.getByRole("form", { name: "Review promoter" })).toBeInTheDocument();
+  });
+
   it("submits a venue-only review and refreshes the event review list", async () => {
     const user = userEvent.setup();
     let submitted = false;

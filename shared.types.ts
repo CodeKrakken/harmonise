@@ -122,6 +122,8 @@ export type TicketOrder = {
   id: string;
   eventId: string;
   eventTitle: string;
+  ticketTypeId?: string;
+  ticketTypeName?: string;
   quantity: number;
   unitPricePence: number;
   totalPence: number;
@@ -130,6 +132,14 @@ export type TicketOrder = {
   | { attendeeName: string; attendeeEmail: string }
   | { attendeeName: null; attendeeEmail: null }
 );
+
+export type TicketType = {
+  id: string;
+  eventId: string;
+  name: string;
+  pricePence: number;
+  quantity: number;
+};
 
 export type VenueAvailability = {
   venueId: string;

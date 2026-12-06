@@ -200,6 +200,8 @@ test("guests recover an uncertain shared reservation after a reload", async ({ p
   await form.getByRole("button", { name: "Reserve tickets" }).click();
   await expect(page.getByRole("alert")).toContainText("may have succeeded");
   expect(await page.evaluate(() => Object.values(sessionStorage))).toEqual([requests[0].requested_reservation_id]);
+  const stored = await page.evaluate(() => JSON.stringify(sessionStorage));
+  expect(stored).not.toMatch(/Alice|alice@example\.test|__shared-test-graphql/);
   await page.reload();
   await page.getByRole("button", { name: "View tickets" }).click();
   const recovery = page.getByRole("form", { name: "Recover reservation" });
@@ -1591,4 +1593,38 @@ test("guests can reserve tickets and promoters can review reservations", async (
     .toContainText("guest@example.com");
   await expect(reservations)
     .toContainText("2 tickets");
+});
+
+test("promoters create local ticket types that guests can reserve after a reload", async ({ page }) => {
+  await page.goto("/");
+  await registerAccount(page, {
+    username: "Ticket Type Promoter",
+    email: "types-promoter@example.com",
+    accountType: "promoter",
+  });
+  await signIn(page, "types-promoter@example.com");
+  await createEvent(page, {
+    title: "Early Bird Night",
+    arrangement: "fixed_fee",
+    fixedFee: "50",
+    capacity: "3",
+  });
+  const creation = page.getByRole("form", { name: "Create ticket type for Early Bird Night" });
+  await creation.getByLabel("Ticket name").fill("Early bird");
+  await creation.getByLabel("Price (£)").fill("7");
+  await creation.getByLabel("Quantity available").fill("2");
+  await creation.getByRole("button", { name: "Create ticket type" }).click();
+  await expect(page.getByRole("status")).toContainText("Ticket type created");
+  await signOut(page);
+  await page.reload();
+  const checkout = page.getByRole("form", { name: "Reserve tickets for Early Bird Night" });
+  await checkout.getByLabel("Ticket type").selectOption({ label: "Early bird" });
+  await checkout.getByLabel("Name").fill("Guest");
+  await checkout.getByLabel("Email").fill("guest@example.test");
+  await checkout.getByLabel("Number of tickets").fill("2");
+  await checkout.getByRole("button", { name: "Reserve tickets" }).click();
+  await expect(page.getByRole("status")).toContainText("Reservation total: £14.00");
+  await expect(page.getByText("Sold out")).toBeVisible();
+  await checkout.getByLabel("Ticket type").selectOption({ label: "General admission" });
+  await expect(page.getByText(/1 remaining/)).toBeVisible();
 });

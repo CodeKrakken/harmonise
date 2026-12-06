@@ -20,6 +20,7 @@ import type {
   LiveEvent,
   Profile,
   ReviewRatings,
+  TicketType,
   VenueAvailability,
 } from "../../../shared.types";
 import { EventForm } from "../EventForm/EventForm";
@@ -44,6 +45,17 @@ const ticketOrderStore = createTicketOrderStore(
 const venueBookingStore = createVenueBookingStore(
   window.localStorage,
 );
+
+type TicketTypeState = { status: "loaded"; types: TicketType[] } |
+  { status: "error"; message: string };
+
+function loadTicketTypes(): TicketTypeState {
+  try {
+    return { status: "loaded", types: ticketOrderStore.getAllTypes() };
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Could not load ticket types." };
+  }
+}
 
 type ReviewTarget = {
   booking?: ConfirmedBooking;
@@ -81,6 +93,7 @@ function EventsPage({
   const [ticketOrders, setTicketOrders] = useState(
     () => ticketOrderStore.getAll(),
   );
+  const [ticketTypes, setTicketTypes] = useState(loadTicketTypes);
   useEffect(() => {
     setTicketOrders(ticketOrderStore.getAll());
   }, [retentionRevision]);
@@ -111,6 +124,10 @@ function EventsPage({
   const availableEvents = filterAvailableEvents(
     eventsWithBookings,
     filters,
+  );
+  const ticketOnlyEvents = eventsWithBookings.filter((event) =>
+    event.status === "open" && Date.parse(event.startsAt) > Date.now() &&
+    !event.slots.some((slot) => slot.status === "available"),
   );
 
   const allProfilesById = new Map(
@@ -281,6 +298,7 @@ function EventsPage({
       attendeeName: string;
       attendeeEmail: string;
       quantity: number;
+      ticketTypeId?: string;
     },
   ) {
     try {
@@ -302,6 +320,36 @@ function EventsPage({
           : "Ticket reservation failed.",
       );
     }
+  }
+
+  function createTicketType(submission: React.FormEvent<HTMLFormElement>, event: LiveEvent, promoter: LocalAccount) {
+    submission.preventDefault();
+    const form = submission.currentTarget;
+    const data = new FormData(form);
+    try {
+      ticketOrderStore.createType({
+        event, promoter, name: String(data.get("name") ?? ""),
+        pricePence: Math.round(Number(data.get("price")) * 100),
+        quantity: Number(data.get("quantity")),
+      });
+      setTicketTypes(loadTicketTypes());
+      form.reset();
+      setNotice("Ticket type created.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Ticket type could not be created.");
+    }
+  }
+
+  function renderTickets(event: LiveEvent) {
+    if (ticketTypes.status !== "loaded") return null;
+    const orders = ticketOrders.filter((order) => order.eventId === event.id);
+    return <TicketOrderForm
+      event={event}
+      ticketTypes={ticketTypes.types.filter((type) => type.eventId === event.id)}
+      orders={orders}
+      reservedQuantity={orders.reduce((total, order) => total + order.quantity, 0)}
+      onReserve={(details) => reserveTickets(event, details)}
+    />;
   }
 
   function updateVenueAvailability(
@@ -604,6 +652,10 @@ function EventsPage({
       )}
 
       {notice && <p role="status">{notice}</p>}
+      {ticketTypes.status === "error" && <>
+        <p role="alert">{ticketTypes.message}</p>
+        <button type="button" onClick={() => setTicketTypes(loadTicketTypes())}>Retry ticket types</button>
+      </>}
 
       {creating &&
         currentAccount?.accountType === "promoter" && (
@@ -663,6 +715,9 @@ function EventsPage({
           {promoterEvents.length === 0 ? (
             <p>Publish an event to start selling tickets.</p>
           ) : (
+            <>
+            <p>General admission remains available. Ticket-type quantities are maximums, not reserved allocations;
+              all types share the event capacity.</p>
             <ul>
               {promoterEvents.map((event) => {
                 const eventOrders = ticketOrders.filter(
@@ -676,6 +731,25 @@ function EventsPage({
                 return (
                   <li key={event.id}>
                     <strong>{event.title}</strong>
+                    {ticketTypes.status === "loaded" && <ul aria-label={`Ticket types for ${event.title}`}>
+                      <li>General admission · £{(event.ticketPricePence / 100).toFixed(2)} ·{" "}
+                        {Math.max(0, event.capacity - reservedQuantity)} remaining</li>
+                      {ticketTypes.types.filter((type) => type.eventId === event.id).map((type) => {
+                        const typeReserved = eventOrders.filter((order) => order.ticketTypeId === type.id)
+                          .reduce((total, order) => total + order.quantity, 0);
+                        return <li key={type.id}>{type.name} · £{(type.pricePence / 100).toFixed(2)} ·{" "}
+                          {Math.max(0, Math.min(type.quantity - typeReserved, event.capacity - reservedQuantity))} remaining</li>;
+                      })}
+                    </ul>}
+                    {ticketTypes.status === "loaded" && event.status === "open" &&
+                      Date.parse(event.startsAt) > Date.now() && <form
+                        aria-label={`Create ticket type for ${event.title}`}
+                        onSubmit={(submission) => createTicketType(submission, event, currentAccount)}>
+                        <label>Ticket name<input name="name" required /></label>
+                        <label>Price (£)<input name="price" type="number" min="0" max="21474836.47" step="0.01" required /></label>
+                        <label>Quantity available<input name="quantity" type="number" min="1" max="2147483647" step="1" required /></label>
+                        <button type="submit">Create ticket type</button>
+                      </form>}
                     <p>
                       Tickets reserved: {reservedQuantity}.{" "}
                       Orders: {eventOrders.length}. No payments
@@ -693,6 +767,7 @@ function EventsPage({
                               {order.attendeeEmail}
                             </>}
                             {" · "}
+                            {order.ticketTypeName && <>{order.ticketTypeName}{" · "}</>}
                             {order.quantity} ticket
                             {order.quantity === 1 ? "" : "s"}
                             {" · £"}
@@ -705,6 +780,7 @@ function EventsPage({
                 );
               })}
             </ul>
+            </>
           )}
         </section>
       )}
@@ -1066,7 +1142,9 @@ function EventsPage({
                   </p>
                   <p>
                     £{(event.ticketPricePence / 100)
-                      .toFixed(2)} tickets · {event.capacity} capacity
+                      .toFixed(2)} {ticketTypes.status === "loaded" &&
+                        ticketTypes.types.some((type) => type.eventId === event.id)
+                        ? "general admission" : "tickets"} · {event.capacity} capacity
                   </p>
                   <ul>
                     {event.slots.map((slot) => {
@@ -1119,27 +1197,23 @@ function EventsPage({
                       );
                     })}
                   </ul>
-                  <TicketOrderForm
-                    event={event}
-                    reservedQuantity={ticketOrders
-                      .filter(
-                        (order) => order.eventId === event.id,
-                      )
-                      .reduce(
-                        (total, order) =>
-                          total + order.quantity,
-                        0,
-                      )}
-                    onReserve={(details) =>
-                      reserveTickets(event, details)
-                    }
-                  />
+                  {renderTickets(event)}
                 </article>
               );
             })}
           </div>
         )}
       </section>
+
+      {ticketOnlyEvents.length > 0 && <section aria-label="Tickets for events without open slots">
+        <h2>Tickets for events without open slots</h2>
+        <p>These events have no available performance slots. Gig filters do not apply here.</p>
+        {ticketOnlyEvents.map((event) => <article key={event.id} className="event-card">
+          <h3>{event.title}</h3>
+          <p>{formatLondonEventTime(event.startsAt)} · {event.location}</p>
+          {renderTickets(event)}
+        </article>)}
+      </section>}
 
       {currentAccount?.accountType === "promoter" && (
         <section aria-label="Applications to your events">

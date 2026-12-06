@@ -6,7 +6,7 @@ import {
   vi,
 } from "vitest";
 
-import type { LiveEvent } from "../../../shared.types";
+import type { LiveEvent, LocalAccount } from "../../../shared.types";
 import { createTicketOrderStore } from "./ticketOrderStore";
 
 const event: LiveEvent = {
@@ -21,6 +21,9 @@ const event: LiveEvent = {
   status: "open",
   slots: [],
 };
+const promoter: LocalAccount = {
+  id: "promoter-1", username: "Promoter", email: "promoter@example.test", accountType: "promoter",
+};
 
 function reservation(quantity: number) {
   return {
@@ -34,6 +37,81 @@ function reservation(quantity: number) {
 describe("TicketOrderStore", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it("adds ticket types while retaining the existing general admission and legacy orders", () => {
+    const store = createTicketOrderStore(localStorage);
+    const show = { ...event, capacity: 5 };
+    const legacy = store.reserve({ ...reservation(1), event: show });
+    const type = store.createType({ event: show, promoter, name: "  Early bird  ", pricePence: 700, quantity: 2 });
+    expect(store.getTypesForEvent(show.id)).toEqual([type]);
+    expect(type).toMatchObject({ eventId: show.id, name: "Early bird", pricePence: 700, quantity: 2 });
+    const order = store.reserve({ ...reservation(2), event: show, ticketTypeId: type.id });
+    expect(order).toMatchObject({ ticketTypeId: type.id, ticketTypeName: "Early bird",
+      quantity: 2, unitPricePence: 700, totalPence: 1400 });
+    expect(store.getForEvent(show.id)).toEqual([legacy, order]);
+    expect(() => store.reserve({ ...reservation(1), event: show, ticketTypeId: type.id,
+      attendeeEmail: "other@example.test" }))
+      .toThrow("This ticket type is sold out.");
+    expect(store.reserve({ ...reservation(1), event: show }).unitPricePence).toBe(1200);
+    expect(createTicketOrderStore(localStorage).getTypesForEvent(show.id)).toEqual([type]);
+  });
+
+  it("shares capacity and the per-email limit across ticket types", () => {
+    const store = createTicketOrderStore(localStorage);
+    const show = { ...event, capacity: 5 };
+    const type = store.createType({ event: show, promoter, name: "Early", pricePence: 700, quantity: 5 });
+    store.reserve({ ...reservation(3), event: show, ticketTypeId: type.id });
+    expect(() => store.reserve({ ...reservation(2), event: show })).toThrow("four");
+    store.reserve({ ...reservation(2), event: show, attendeeEmail: "other@example.test" });
+    expect(() => store.reserve({ ...reservation(1), event: show, ticketTypeId: type.id,
+      attendeeEmail: "third@example.test" })).toThrow("sold out");
+  });
+
+  it("only lets the event promoter add valid types and rejects wrong-event reservations", () => {
+    const store = createTicketOrderStore(localStorage);
+    const request = { event, promoter, name: "Early", pricePence: 700, quantity: 1 };
+    expect(() => store.createType({ ...request, promoter: { ...promoter, id: "other" } })).toThrow("promoter");
+    expect(() => store.createType({ ...request, promoter: { ...promoter, accountType: "band" } })).toThrow("promoter");
+    expect(() => store.createType({ ...request, name: " " })).toThrow("ticket name");
+    expect(() => store.createType({ ...request, pricePence: -1 })).toThrow("price");
+    expect(() => store.createType({ ...request, pricePence: 0.5 })).toThrow("price");
+    expect(() => store.createType({ ...request, quantity: 0 })).toThrow("quantity");
+    expect(() => store.createType({ ...request, quantity: 1.5 })).toThrow("quantity");
+    expect(() => store.createType({ ...request, event: { ...event, status: "completed" } }))
+      .toThrow("upcoming open event");
+    const type = store.createType(request);
+    expect(() => store.reserve({ ...reservation(1), event: { ...event, id: "other" }, ticketTypeId: type.id }))
+      .toThrow("Ticket type not found");
+  });
+
+  it("reports corrupt ticket type storage rather than treating it as empty", () => {
+    const store = createTicketOrderStore(localStorage);
+    for (const value of ["{bad", "[{}]", "null"]) {
+      localStorage.setItem("live-music-ticket-types", value);
+      expect(() => store.getTypesForEvent(event.id)).toThrow("Stored ticket types are invalid.");
+      expect(() => store.createType({ event, promoter, name: "Early", pricePence: 700, quantity: 1 }))
+        .toThrow("Stored ticket types are invalid.");
+      expect(() => store.reserve(reservation(1))).toThrow("Stored ticket types are invalid.");
+    }
+  });
+
+  it("applies the selected type's quantity before the shared event capacity", () => {
+    const store = createTicketOrderStore(localStorage);
+    const show = { ...event, capacity: 10 };
+    const type = store.createType({ event: show, promoter, name: "Early", pricePence: 0, quantity: 3 });
+    store.reserve({ ...reservation(2), event: show, ticketTypeId: type.id });
+    expect(() => store.reserve({ ...reservation(2), event: show, ticketTypeId: type.id,
+      attendeeEmail: "other@example.test" })).toThrow("Only 1 ticket remains.");
+  });
+
+  it("preserves ticket type and totals when attendee details expire", () => {
+    const store = createTicketOrderStore(localStorage);
+    const type = store.createType({ event, promoter, name: "Early", pricePence: 700, quantity: 2 });
+    const order = store.reserve({ ...reservation(1), ticketTypeId: type.id });
+    const past = { ...event, startsAt: "2000-01-01T00:00:00Z" };
+    expect(store.purgeExpiredAttendeeDetails([past])).toEqual({ unmatchedOrders: 0, removedOrders: 1 });
+    expect(store.getAll()).toEqual([{ ...order, attendeeName: null, attendeeEmail: null }]);
   });
 
   it("persists a normalized reservation and tracks capacity", () => {

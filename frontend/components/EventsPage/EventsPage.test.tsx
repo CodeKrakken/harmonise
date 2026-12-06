@@ -355,6 +355,124 @@ describe("EventsPage", () => {
     ).toBe(3);
   });
 
+  it("lets a promoter add a ticket type and a guest reserve it alongside general admission", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    const page = render(<EventsPage currentAccount={promoterAccount} />);
+    const creation = screen.getByRole("form", { name: "Create ticket type for North Star Sessions" });
+    await user.type(within(creation).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(creation).getByLabelText("Price (£)"), "7");
+    await user.type(within(creation).getByLabelText("Quantity available"), "2");
+    await user.click(within(creation).getByRole("button", { name: "Create ticket type" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ticket type created.");
+    expect(screen.getByRole("region", { name: "Ticket reservations" }))
+      .toHaveTextContent("Early bird · £7.00 · 2 remaining");
+    page.rerender(<EventsPage />);
+    const checkout = screen.getByRole("form", { name: "Reserve tickets for North Star Sessions" });
+    const select = within(checkout).getByLabelText("Ticket type");
+    expect(within(select).getByRole("option", { name: /General admission/ })).toBeInTheDocument();
+    await user.selectOptions(select, within(select).getByRole("option", { name: /Early bird/ }));
+    expect(screen.getByText(/£7\.00 each · 2 remaining/)).toBeInTheDocument();
+    await user.type(within(checkout).getByLabelText("Name"), "Guest");
+    await user.type(within(checkout).getByLabelText("Email"), "guest@example.test");
+    await user.clear(within(checkout).getByLabelText("Number of tickets"));
+    await user.type(within(checkout).getByLabelText("Number of tickets"), "2");
+    await user.click(within(checkout).getByRole("button", { name: "Reserve tickets" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Reservation total: £14.00");
+    expect(createTicketOrderStore(localStorage).getAll()[0]).toMatchObject({
+      ticketTypeName: "Early bird", quantity: 2, totalPence: 1400,
+    });
+    expect(screen.getByText("Sold out")).toBeInTheDocument();
+    await user.selectOptions(select, "");
+    expect(screen.getByText(/£12\.00 each · 98 remaining/)).toBeInTheDocument();
+    page.rerender(<EventsPage currentAccount={promoterAccount} />);
+    const reservations = screen.getByRole("region", { name: "Ticket reservations" });
+    expect(reservations).toHaveTextContent("Early bird · £7.00 · 0 remaining");
+    expect(reservations).toHaveTextContent("Early bird · 2 tickets · £14.00");
+  });
+
+  it.each([new Error("Storage unavailable."), "offline"])("reports a failed ticket type write (%s)", async (failure) => {
+    const user = userEvent.setup();
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    render(<EventsPage currentAccount={promoterAccount} />);
+    const creation = screen.getByRole("form", { name: "Create ticket type for North Star Sessions" });
+    await user.type(within(creation).getByLabelText("Ticket name"), "Early");
+    await user.type(within(creation).getByLabelText("Price (£)"), "7");
+    await user.type(within(creation).getByLabelText("Quantity available"), "2");
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw failure; });
+    try {
+      await user.click(within(creation).getByRole("button", { name: "Create ticket type" }));
+      expect(screen.getByRole("status")).toHaveTextContent(
+        failure instanceof Error ? "Storage unavailable." : "Ticket type could not be created.",
+      );
+      expect(within(creation).getByLabelText("Ticket name")).toHaveValue("Early");
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it("rejects a ticket type when its name is missing from submitted form data", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    render(<EventsPage currentAccount={promoterAccount} />);
+    const form = screen.getByRole("form", { name: "Create ticket type for North Star Sessions" });
+    const name = within(form).getByLabelText("Ticket name");
+    await user.type(within(form).getByLabelText("Price (£)"), "7");
+    await user.type(within(form).getByLabelText("Quantity available"), "2");
+    name.setAttribute("disabled", "");
+    fireEvent.submit(form);
+    expect(screen.getByRole("status")).toHaveTextContent("Enter a ticket name");
+    expect(createTicketOrderStore(localStorage).getTypesForEvent(promoterEvent.id)).toEqual([]);
+    name.removeAttribute("disabled");
+    await user.type(name, "Early");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ticket type created.");
+  });
+
+  it("reports unreadable ticket types and blocks reservations until storage is repaired", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    localStorage.setItem("live-music-ticket-types", "{bad");
+    render(<EventsPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Stored ticket types are invalid.");
+    expect(screen.queryByRole("form", { name: "Reserve tickets for North Star Sessions" })).not.toBeInTheDocument();
+    localStorage.removeItem("live-music-ticket-types");
+    await user.click(screen.getByRole("button", { name: "Retry ticket types" }));
+    expect(screen.getByRole("form", { name: "Reserve tickets for North Star Sessions" })).toBeInTheDocument();
+  });
+
+  it("reports a non-error storage failure while loading ticket types", () => {
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    const original = Storage.prototype.getItem;
+    const storage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+      if (key === "live-music-ticket-types") throw "storage unavailable";
+      return original.call(this, key);
+    });
+    try {
+      render(<EventsPage />);
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not load ticket types.");
+      expect(screen.queryByRole("form", { name: "Reserve tickets for North Star Sessions" })).not.toBeInTheDocument();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it("offers tickets when an upcoming event has no available performance slots", async () => {
+    const user = userEvent.setup();
+    const show = { ...promoterEvent, slots: promoterEvent.slots.map((slot) => ({ ...slot, status: "filled" as const })) };
+    const store = createTicketOrderStore(localStorage);
+    store.createType({ event: show, promoter: promoterAccount, name: "Early", pricePence: 700, quantity: 2 });
+    localStorage.setItem("live-music-events", JSON.stringify([show]));
+    render(<EventsPage />);
+    const checkout = screen.getByRole("form", { name: "Reserve tickets for North Star Sessions" });
+    await user.selectOptions(within(checkout).getByLabelText("Ticket type"),
+      within(checkout).getByRole("option", { name: "Early" }));
+    await user.type(within(checkout).getByLabelText("Name"), "Guest");
+    await user.type(within(checkout).getByLabelText("Email"), "guest@example.test");
+    await user.click(within(checkout).getByRole("button", { name: "Reserve tickets" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Reservation total: £7.00");
+  });
+
   it("shows event ticket reservations to its promoter", () => {
     const ticketStore = createTicketOrderStore(localStorage);
     ticketStore.reserve({

@@ -81,17 +81,25 @@ function SharedEventsPage({
   const applicationsAccountId = bandId ?? (reviewing ? promoterId : undefined);
 
   useEffect(() => {
+    let active = true;
     setRecoveryEvents([]);
     setRecoveryScanError("");
     if (!viewingTickets || state.status !== "loaded" || currentAccount) return;
-    try {
-      setRecoveryEvents(state.events.filter((event) =>
-        event.status !== "draft" && sessionStorage.getItem(reservationRecoveryKey(event.id)) !== null,
-      ).map((event) => event.id));
-    } catch (cause: unknown) {
-      setRecoveryScanError(`Could not check reservation recovery references: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
-    }
-  }, [viewingTickets, state, currentAccount, recoveryScanAttempt]);
+    void (async () => {
+      if (!client.reservationRecoveryScope) throw new Error("Could not identify the ticketing backend.");
+      const scope = await client.reservationRecoveryScope();
+      const events = state.events.filter((event) =>
+        event.status !== "draft" && (
+          sessionStorage.getItem(reservationRecoveryKey(event.id, undefined, scope)) !== null ||
+          sessionStorage.getItem(reservationRecoveryKey(event.id)) !== null
+        ),
+      ).map((event) => event.id);
+      if (active) setRecoveryEvents(events);
+    })().catch((cause: unknown) => {
+      if (active) setRecoveryScanError(`Could not check reservation recovery references: ${cause instanceof Error ? cause.message : "Storage unavailable."}`);
+    });
+    return () => { active = false; };
+  }, [viewingTickets, state, currentAccount, client, recoveryScanAttempt]);
 
   useEffect(() => {
     let active = true;

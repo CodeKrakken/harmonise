@@ -1,9 +1,12 @@
 import type {
   LiveEvent,
+  LocalAccount,
   TicketOrder,
+  TicketType,
 } from "../../../shared.types";
 
 const STORAGE_KEY = "live-music-ticket-orders";
+const TYPE_STORAGE_KEY = "live-music-ticket-types";
 
 type TicketOrderStorage = {
   getItem: (key: string) => string | null;
@@ -15,12 +18,24 @@ type TicketReservation = {
   attendeeName: string;
   attendeeEmail: string;
   quantity: number;
+  ticketTypeId?: string;
+};
+
+type NewTicketType = {
+  event: LiveEvent;
+  promoter: LocalAccount;
+  name: string;
+  pricePence: number;
+  quantity: number;
 };
 
 type TicketOrderStore = {
   getAll: () => TicketOrder[];
   getForEvent: (eventId: string) => TicketOrder[];
   getReservedQuantity: (eventId: string) => number;
+  getAllTypes: () => TicketType[];
+  getTypesForEvent: (eventId: string) => TicketType[];
+  createType: (type: NewTicketType) => TicketType;
   reserve: (reservation: TicketReservation) => TicketOrder;
   purgeExpiredAttendeeDetails: (events: LiveEvent[]) => { unmatchedOrders: number; removedOrders: number };
 };
@@ -52,6 +67,9 @@ function isTicketOrder(value: unknown): value is TicketOrder {
     value.id.length > 0 &&
     typeof value.eventId === "string" &&
     typeof value.eventTitle === "string" &&
+    ((value.ticketTypeId === undefined && value.ticketTypeName === undefined) ||
+      (typeof value.ticketTypeId === "string" && value.ticketTypeId.length > 0 &&
+        typeof value.ticketTypeName === "string" && value.ticketTypeName.trim().length > 0)) &&
     ((typeof value.attendeeName === "string" &&
       value.attendeeName.trim().length > 0 &&
       typeof value.attendeeEmail === "string" &&
@@ -68,6 +86,29 @@ function isTicketOrder(value: unknown): value is TicketOrder {
     value.totalPence === value.quantity * value.unitPricePence &&
     isTimestamp(value.createdAt)
   );
+}
+
+function readTypes(storage: TicketOrderStorage): TicketType[] {
+  const stored = storage.getItem(TYPE_STORAGE_KEY);
+  if (stored === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored);
+  } catch (error) {
+    throw new Error("Stored ticket types are invalid.", { cause: error });
+  }
+  if (!Array.isArray(parsed) || !parsed.every((value: unknown) =>
+    isObject(value) && typeof value.id === "string" && value.id.length > 0 &&
+    typeof value.eventId === "string" && value.eventId.length > 0 &&
+    typeof value.name === "string" && value.name.trim().length > 0 &&
+    typeof value.pricePence === "number" && Number.isSafeInteger(value.pricePence) &&
+    value.pricePence >= 0 && value.pricePence <= 2_147_483_647 &&
+    typeof value.quantity === "number" && Number.isSafeInteger(value.quantity) &&
+    value.quantity > 0 && value.quantity <= 2_147_483_647
+  ) || new Set(parsed.map((value) => value.id)).size !== parsed.length) {
+    throw new Error("Stored ticket types are invalid.");
+  }
+  return parsed;
 }
 
 function readOrders(
@@ -120,6 +161,29 @@ function createTicketOrderStore(
     );
   }
 
+  function getTypesForEvent(eventId: string): TicketType[] {
+    return readTypes(storage).filter((type) => type.eventId === eventId);
+  }
+
+  function createType({ event, promoter, name, pricePence, quantity }: NewTicketType): TicketType {
+    if (promoter.accountType !== "promoter" || promoter.id !== event.promoterId) {
+      throw new Error("Only the event promoter can create ticket types.");
+    }
+    if (event.status !== "open" || !Number.isFinite(Date.parse(event.startsAt)) ||
+      Date.parse(event.startsAt) <= Date.now()) {
+      throw new Error("Ticket types can only be created for an upcoming open event.");
+    }
+    if (!name.trim() || !Number.isSafeInteger(pricePence) || pricePence < 0 ||
+      pricePence > 2_147_483_647 || !Number.isSafeInteger(quantity) ||
+      quantity <= 0 || quantity > 2_147_483_647) {
+      throw new Error("Enter a ticket name, non-negative price and positive quantity.");
+    }
+    const types = readTypes(storage);
+    const type: TicketType = { id: crypto.randomUUID(), eventId: event.id, name: name.trim(), pricePence, quantity };
+    storage.setItem(TYPE_STORAGE_KEY, JSON.stringify([...types, type]));
+    return type;
+  }
+
   function purgeExpiredAttendeeDetails(events: LiveEvent[]): { unmatchedOrders: number; removedOrders: number } {
     let unmatchedOrders = 0;
     let removedOrders = 0;
@@ -145,6 +209,7 @@ function createTicketOrderStore(
     attendeeName,
     attendeeEmail,
     quantity,
+    ticketTypeId,
   }: TicketReservation): TicketOrder {
     if (event.status !== "open") {
       throw new Error(
@@ -191,6 +256,10 @@ function createTicketOrderStore(
     }
 
     const orders = getAll();
+    const types = readTypes(storage);
+    const type = ticketTypeId === undefined ? undefined :
+      types.find((candidate) => candidate.eventId === event.id && candidate.id === ticketTypeId);
+    if (ticketTypeId !== undefined && !type) throw new Error("Ticket type not found for this event.");
     const emailQuantity = orders.reduce(
       (total, order) => order.eventId === event.id &&
         order.attendeeEmail?.trim().toLowerCase() === normalizedEmail
@@ -201,10 +270,15 @@ function createTicketOrderStore(
       throw new Error("A maximum of four tickets per email per event is allowed.");
     }
 
-    const remaining = event.capacity -
-      getReservedQuantity(event.id);
+    const eventRemaining = event.capacity - orders
+      .filter((order) => order.eventId === event.id)
+      .reduce((total, order) => total + order.quantity, 0);
+    const typeRemaining = type ? type.quantity - orders
+      .filter((order) => order.eventId === event.id && order.ticketTypeId === type.id)
+      .reduce((total, order) => total + order.quantity, 0) : eventRemaining;
+    const remaining = Math.min(eventRemaining, typeRemaining);
     if (remaining <= 0) {
-      throw new Error("This event is sold out.");
+      throw new Error(type && typeRemaining <= 0 ? "This ticket type is sold out." : "This event is sold out.");
     }
 
     if (quantity > remaining) {
@@ -219,11 +293,12 @@ function createTicketOrderStore(
       id: crypto.randomUUID(),
       eventId: event.id,
       eventTitle: event.title,
+      ...(type ? { ticketTypeId: type.id, ticketTypeName: type.name } : {}),
       attendeeName: normalizedName,
       attendeeEmail: normalizedEmail,
       quantity,
-      unitPricePence: event.ticketPricePence,
-      totalPence: event.ticketPricePence * quantity,
+      unitPricePence: type ? type.pricePence : event.ticketPricePence,
+      totalPence: (type ? type.pricePence : event.ticketPricePence) * quantity,
       createdAt: new Date().toISOString(),
     };
     storage.setItem(
@@ -238,6 +313,9 @@ function createTicketOrderStore(
     getAll,
     getForEvent,
     getReservedQuantity,
+    getAllTypes: () => readTypes(storage),
+    getTypesForEvent,
+    createType,
     reserve,
     purgeExpiredAttendeeDetails,
   };

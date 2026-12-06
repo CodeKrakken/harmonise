@@ -6,6 +6,7 @@ type HasuraClientOptions = {
 };
 
 type HasuraClient = {
+  reservationRecoveryScope?: () => Promise<string>;
   request: <Data>(
     query: string,
     variables?: Record<string, unknown>,
@@ -23,7 +24,7 @@ function createHasuraClient({
   getAccessToken,
   allowAnonymous = false,
   fetcher = globalThis.fetch,
-}: HasuraClientOptions): HasuraClient {
+}: HasuraClientOptions): HasuraClient & { reservationRecoveryScope: () => Promise<string> } {
   const url = endpoint.trim();
 
   if (!url) {
@@ -93,7 +94,18 @@ function createHasuraClient({
     return payload.data as Data;
   }
 
-  return { request };
+  async function reservationRecoveryScope(): Promise<string> {
+    try {
+      const backend = new URL(url, globalThis.location.href);
+      backend.hash = "";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(backend.href));
+      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    } catch {
+      throw new Error("Could not identify the ticketing backend.");
+    }
+  }
+
+  return { request, reservationRecoveryScope };
 }
 
 export { createHasuraClient };
