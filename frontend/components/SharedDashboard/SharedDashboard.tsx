@@ -247,7 +247,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
         </>
       )}
       {reviewsEnabled
-        ? <SharedReputation client={client} profileId={accountId} showReviews={false} />
+        ? <SharedReputation client={client} profileId={accountId} />
         : <p>Reputation is not yet available in the shared dashboard.</p>}
     </section>
   );

@@ -10,13 +10,14 @@ const slot = "33333333-3333-4333-8333-333333333333";
 const application = "44444444-4444-4444-8444-444444444444";
 const request = "55555555-5555-4555-8555-555555555555";
 
-describe("draft completed event history", () => {
+describe("active completed event history", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
       "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
-      "hasura/drafts/003_events_and_bookings/up.sql",
-      "hasura/drafts/006_event_history/up.sql",
+      "hasura/migrations/default/1796590000000_applications_and_bookings/up.sql",
+      "hasura/migrations/default/1796600000000_venue_availability_and_bookings/up.sql",
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/up.sql",
     ]) await db.exec(await readFile(path, "utf8"));
     await db.exec(`
       INSERT INTO public.user_accounts (id, email, name, account_type)
@@ -71,17 +72,20 @@ describe("draft completed event history", () => {
     expect(participants.rows).toEqual([{ profile_id: "band" }, { profile_id: "promoter" }]);
   });
 
-  it("only publishes the minimal history projection and can roll it back", async () => {
-    const metadata: unknown = JSON.parse(await readFile("hasura/drafts/006_event_history/metadata.json", "utf8"));
-    expect(metadata).toEqual({ tables: [{
-      table: { schema: "public", name: "completed_event_history" },
-      select_permissions: [
-        { role: "anonymous", permission: { columns: ["profile_id", "event_id", "title", "starts_at"], filter: {} } },
-        { role: "user", permission: { columns: ["profile_id", "event_id", "title", "starts_at"], filter: {} } },
-      ],
-    }] });
-    await db.exec(await readFile("hasura/drafts/006_event_history/down.sql", "utf8"));
-    const result = await db.query("SELECT to_regclass('public.completed_event_history')::text AS history");
-    expect(result.rows).toEqual([{ history: null }]);
+  it("can roll back the history view without removing the event schema", async () => {
+    const down = await readFile(
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/down.sql",
+      "utf8",
+    );
+    await db.exec(down);
+    const result = await db.query(`
+      SELECT to_regclass('public.completed_event_history')::text AS history,
+        to_regclass('public.review_reputation')::text AS reputation,
+        to_regclass('public.reviews')::text AS reviews,
+        to_regclass('public.confirmed_bookings')::text AS bookings
+    `);
+    expect(result.rows).toEqual([{
+      history: null, reputation: null, reviews: null, bookings: "confirmed_bookings",
+    }]);
   });
 });

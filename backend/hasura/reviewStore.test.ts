@@ -23,7 +23,7 @@ describe("shared review store", () => {
     const { client, request } = clientFor({ reviews: [row] });
     await expect(createSharedReviewStore(client).getForProfile("promoter"))
       .resolves.toEqual([{
-        id: "review", bookingId: "booking", eventId: "event", reviewerId: "band",
+        id: "review", eventId: "event", reviewerId: "band",
         revieweeId: "promoter", feedback: "Great show.",
         createdAt: "2020-01-01T10:00:00Z",
         ratings: {
@@ -35,6 +35,16 @@ describe("shared review store", () => {
     const unrelated = clientFor({ reviews: [{ ...row, reviewee_id: "venue" }] });
     await expect(createSharedReviewStore(unrelated.client).getForProfile("promoter"))
       .rejects.toThrow("invalid review data");
+  });
+
+  it("reads public review history without requiring private booking identifiers", async () => {
+    const publicReview: Record<string, unknown> = { ...row };
+    delete publicReview.booking_id;
+    const { client, request } = clientFor({ reviews: [publicReview] });
+
+    await expect(createSharedReviewStore(client).getForProfile("promoter"))
+      .resolves.toMatchObject([{ id: "review", eventId: "event" }]);
+    expect(request.mock.calls[0][0]).not.toContain("booking_id");
   });
 
   it("reads submitted reviews for the current participant", async () => {

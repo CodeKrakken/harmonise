@@ -10,3 +10,6 @@
 - "!include public_venue_availability.yaml"
 - "!include public_venue_booking_requests.yaml"
 - "!include public_accepted_event_venues.yaml"
+- "!include public_reviews.yaml"
+- "!include public_review_reputation.yaml"
+- "!include public_completed_event_history.yaml"

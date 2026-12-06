@@ -156,7 +156,6 @@ function SharedReviews({ account, client, events, profiles }: Props) {
 
   return <section aria-label="Reviews to submit">
     <h2>Reviews</h2>
-    <p>Experimental shared reviews are not yet verified against Hasura.</p>
     {message && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
     {missing.map((booking) => <p role="alert" key={booking.id}>
       {booking.eventTitle}: Event details unavailable; review eligibility cannot be shown.

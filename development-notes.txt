@@ -18904,3 +18904,71 @@ Files changed.
 Tests run and results.
 Any outstanding problems.
 Stop after reporting. Wait for approval before proceeding to Task 5.
+
+Task 4 complete
+Database, relationships and permissions: Added the venue availability and booking-request migration, plus Hasura metadata for availability, booking requests, and the accepted-event-venues view. Session-aware functions enforce role, ownership, availability, and booking-state rules. Request records are readable by the relevant participants; direct writes are not exposed. Accepted venues are related to events, while events remain valid without an in-app venue booking.
+
+Functionality migrated: Authenticated promoters can find venues available on an event’s London date and request bookings. Venues can manage availability and accept or reject requests. Promoters see the resulting status, including a rejected-request notice while retaining the option to try again.
+
+Files changed:
+Backend and tests: eventBookingStore.ts, eventBookingStore.test.ts, venueBookingMetadata.test.ts, venueBookingSchema.test.ts.
+Frontend and tests: RemoteApp.tsx, RemoteApp.test.tsx, SharedEventsPage.tsx, SharedEventsPage.test.tsx, SharedVenueBookings.tsx, SharedVenueBookings.test.tsx, profiles.spec.ts, shared-events-preview.tsx.
+Hasura migration and metadata: up.sql, down.sql, functions.yaml, public_request_venue.yaml, public_respond_to_venue_request.yaml, public_save_venue_availability.yaml, public_events.yaml, tables.yaml, public_accepted_event_venues.yaml, public_venue_availability.yaml, public_venue_booking_requests.yaml. Also updated the README.md.
+
+Validation: Full coverage suite passed: 912 tests passed, 3 skipped; statements, branches, functions, and lines all at 100%. Full Playwright suite passed: 27/27. Production build passed. git diff --check passed.
+
+Remaining limitation: The migration and permissions were validated through automated schema and metadata tests, but could not be applied to or verified against a live Hasura/Neon instance. The build emitted dependency/bundle warnings, but completed successfully.
+
+Task 4 is complete. I’ll stop here and wait for approval before proceeding.
+
+TASK 5
+
+
+I’ll inspect the current review/reputation path, its Hasura schema, the relevant development notes, and the worktree before changing anything. Then I’ll add focused failing tests first and keep changes scoped to Task 5.
+
+The repo already contains draft Hasura migrations and remote review components, but they are not yet active. I’m comparing those drafts with the active Task 1–4 schema and the existing local workflow so the migration preserves current rules rather than duplicating or changing them.
+
+Search for FAIL|Test Files|shows shared|without a review|without a history|Unable to fin...
+
+Edited
+ reviewMetadata.test.ts+4-1
+Search for VITE_SHARED_REVIEWS_PREVIEW|VITE_SHARED_HISTORY_PREVIEW|experimental shared r...
+
+Edited
+ RemoteApp.test.tsx+0-6
+up.sql
+The active schema, metadata, UI, and multi-account review journey are now in place. The tests now cover the review rules against the active migration, including the venue’s missing confirmed-booking read permission that blocked venue-to-band reviews; I’m running the full required validation next.
+
+Full Playwright and production build pass. The coverage run caught one stale Task 3 metadata assertion that forbade venue reads of confirmed bookings; Task 5 requires venues to see their confirmed participants to review bands, so I’ve updated that assertion to match the verified participant-scoped permission. I’m rerunning coverage and checking the final diff.
+
+The public profile query now omits private booking identifiers, while authenticated participants retain them for duplicate-review checks. Focused store, metadata, profile, and dashboard tests pass; I’m rerunning the complete suites against this final version.
+
+Task 5 complete
+1. Database changes
+The active migration in 1796610000000_reviews_and_event_history adds the reviews table and the derived review_reputation and completed_event_history views. Reviews are associated with their reviewer, reviewee, event and—where applicable—confirmed booking. Constraints and submission functions enforce eligibility, prevent duplicates and self-reviews, validate ratings, and protect submitted reviews from direct edits.
+
+Hasura metadata exposes read-only review, reputation, and completed-history data; review submissions go through authenticated functions. Public review reads omit private booking IDs, while participant reads retain them. Reputation fields cannot be directly edited. Confirmed-booking permissions also allow accepted venues to read their participants’ bookings, enabling venue reviews.
+
+2. Functionality
+Activated the shared review workflow in remote events, and made derived reputation and review/event history available on public profiles and dashboards. Reputation is calculated from the six review categories and rounded to one decimal. Local demo persistence remains unchanged; no legacy localStorage data was migrated.
+
+3. Files changed
+Application, tests, and documentation:
+README.md, applicationBookingMetadata.test.ts, eventHistorySchema.test.ts, reviewMetadata.test.ts, reviewSchema.test.ts, reviewStore.ts, reviewStore.test.ts, RemoteApp.tsx, RemoteApp.test.tsx, SharedDashboard.tsx, SharedDashboard.test.tsx, SharedEventsPage.tsx, SharedEventsPage.test.tsx, SharedReviews.tsx, profiles.spec.ts, and shared-events-preview.tsx.
+
+Hasura metadata:
+functions.yaml, public_confirmed_bookings.yaml, tables.yaml, public_submit_review.yaml, public_submit_venue_review.yaml, public_completed_event_history.yaml, public_review_reputation.yaml, and public_reviews.yaml.
+
+Migration: up.sql and down.sql.
+
+4. Tests and build
+npm run test:coverage — 914 passed, 3 skipped; 100% statements, branches, functions, and lines.
+npm run e2e — 27 passed.
+npm run build — passed.
+git diff --check — passed.
+The build emitted existing dependency directive and large-chunk warnings.
+
+5. Remaining problems
+The migration has not been applied to or verified against a live Hasura/Neon instance. Playwright mocks GraphQL, and schema tests use PGlite; therefore live Hasura permission enforcement remains unverified.
+
+Task 5 is complete. I’ll stop here and wait for approval before proceeding.

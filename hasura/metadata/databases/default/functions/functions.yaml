@@ -8,3 +8,5 @@
 - "!include public_save_venue_availability.yaml"
 - "!include public_request_venue.yaml"
 - "!include public_respond_to_venue_request.yaml"
+- "!include public_submit_review.yaml"
+- "!include public_submit_venue_review.yaml"

@@ -39,13 +39,14 @@ async function submit(
   ]);
 }
 
-describe("draft review database rules", () => {
+describe("active review database rules", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
       "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
-      "hasura/drafts/003_events_and_bookings/up.sql",
-      "hasura/drafts/004_reviews/up.sql",
+      "hasura/migrations/default/1796590000000_applications_and_bookings/up.sql",
+      "hasura/migrations/default/1796600000000_venue_availability_and_bookings/up.sql",
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/up.sql",
     ]) {
       await db.exec(await readFile(path, "utf8"));
     }
@@ -247,9 +248,15 @@ describe("draft review database rules", () => {
     await expect(db.query("DELETE FROM public.reviews")).rejects.toThrow();
   });
 
-  it("can roll back the draft without removing the booking schema", async () => {
-    const down = await readFile("hasura/drafts/004_reviews/down.sql", "utf8");
-    const up = await readFile("hasura/drafts/004_reviews/up.sql", "utf8");
+  it("can roll back reviews without removing the booking schema", async () => {
+    const down = await readFile(
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/down.sql",
+      "utf8",
+    );
+    const up = await readFile(
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/up.sql",
+      "utf8",
+    );
     await db.exec(down);
     try {
     const result = await db.query<{ reviews: string | null; bookings: string | null }>(`

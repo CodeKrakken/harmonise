@@ -32,7 +32,7 @@ describe("active application and booking Hasura metadata", () => {
     expect(booking).toContain("X-Hasura-User-Id");
     expect(booking).toContain("band_id:");
     expect(booking).toContain("promoter_id:");
-    expect(booking).not.toContain("accepted_event_venues");
+    expect(booking).toContain("accepted_event_venues:");
     expect(booking).not.toMatch(/^\s+(insert|update|delete)_permissions:/m);
   });
 

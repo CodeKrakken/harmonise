@@ -89,7 +89,7 @@ describe("SharedEventsPage", () => {
     sessionStorage.clear();
   });
 
-  it("only opens shared reviews when both experimental write and review gates are enabled", async () => {
+  it("opens shared reviews independently of experimental event writes", async () => {
     const user = userEvent.setup();
     const request = vi.fn(async (query: string) => {
       if (query.includes("BookingEvents")) return { events: [eventRow] };
@@ -104,9 +104,7 @@ describe("SharedEventsPage", () => {
     expect(screen.queryByRole("button", { name: "Manage reviews" })).not.toBeInTheDocument();
     page.rerender(<SharedEventsPage client={client} currentAccount={promoter}
       reviewsEnabled writesEnabled={false} />);
-    expect(screen.queryByRole("button", { name: "Manage reviews" })).not.toBeInTheDocument();
-    page.rerender(<SharedEventsPage client={client} currentAccount={promoter}
-      reviewsEnabled writesEnabled />);
+    expect(screen.getByRole("button", { name: "Manage reviews" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Manage reviews" }));
     expect(await screen.findByText("No eligible reviews to submit.")).toBeInTheDocument();
     expect(request.mock.calls.some(([query]) => query.includes("SubmittedReviews"))).toBe(true);

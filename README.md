@@ -38,7 +38,7 @@ verifying playback with the providers.
 | --- | --- |
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
 | Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
-| Reviews and reputation | Local reviews use completed relationships; shared reviews and calculated reputation are gated drafts. |
+| Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
 | Ticketing | Local unpaid reservations support ticket types and per-email limits. Gated shared drafts add delegated access. No payment processing is integrated. |
 | Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |
 | Platform | React Native Web with Vite; native iOS and Android builds are not configured. |
@@ -280,12 +280,13 @@ must separately arrange and monitor the retention job, verify its
 database role, and test all permissions and concurrent operations before
 deployment.
 
-In remote-auth mode, event and performance-slot reads, publishing,
-editing and discovery use Hasura. Signed-in bands and promoters also use
-Hasura for applications, invitations, decisions and confirmed band bookings.
-Venue booking requests, reviews and ticket reservations remain in
-their own separately gated Hasura drafts; local demo workflows remain
-browser-local. Shared dashboards remain preview-gated.
+In remote-auth mode, events and performance slots, applications,
+invitations, confirmed bookings, venue availability and booking requests,
+reviews, reputation and completed-event history use Hasura. Public profiles
+show shared reputation, review history and completed events; shared dashboards
+show reputation and received reviews. Ticket reservations remain a separately
+gated Hasura draft. Local demo workflows remain browser-local, and shared
+dashboards remain behind `VITE_SHARED_BOOKINGS_PREVIEW=true`.
 Existing local event data is left untouched and is not imported;
 it remains available only in the local/demo workflow.
 The isolated demo-auth mode used by Playwright continues to use
@@ -302,30 +303,27 @@ promoters can publish and edit their own open events. Signed-in bands can
 apply for open performance slots, and promoters can review, invite or decline
 applications to their own events; bands can accept or decline their own
 invitations, creating confirmed bookings on acceptance. The isolated
-demo mode is unchanged. Shared dashboards and venue availability
-remain behind `VITE_SHARED_BOOKINGS_PREVIEW=true`; reputation and
-ticket reservations require their respective additional preview flags.
+demo mode is unchanged. Shared dashboards remain behind
+`VITE_SHARED_BOOKINGS_PREVIEW=true`; shared review, reputation and event-history
+reads and submissions no longer require separate preview flags. Ticket
+reservations remain separately preview-gated.
 The active event and application/booking schemas are in versioned migrations and metadata
 under `hasura/migrations/` and `hasura/metadata/`. Apply it only to
 an explicitly approved development/test Hasura instance. Unit and
 database tests validate SQL transitions and metadata contracts; browser tests
-mock GraphQL. None verifies a live Hasura or Neon service.
+mock GraphQL. None verifies a live Hasura or Neon service. Venue availability
+and booking requests require the appropriate authenticated promoter or venue
+account. Review submissions require an authenticated event participant; if a
+write request fails, its outcome may be unknown, so check shared data before
+retrying.
 
-A second, independent flag, `VITE_SHARED_BOOKINGS_WRITE_PREVIEW=true`,
-continues to gate venue booking requests and availability writes.
-Promoters can request venues; venues can manage availability and
-respond to requests. These venue writes remain draft functionality
-and require isolated verification.
-Reviews and ticketing require the separate flags described below. If a write
-request fails, its outcome may be unknown; check the shared data
-before retrying.
-
-A combined draft remains under `hasura/drafts/003_events_and_bookings/`.
-Its application and confirmed-booking tables/functions have been moved into
-the active `1796590000000_applications_and_bookings` migration with separate
-Hasura metadata. Venue availability and venue-request SQL from that draft
-remain out of scope until the venue-booking roadmap task. The draft's JSON
-metadata is a source fragment, not a complete replacement. Event times are entered and displayed in
+A combined historical draft remains under `hasura/drafts/003_events_and_bookings/`.
+Its application and confirmed-booking tables/functions are active in
+`1796590000000_applications_and_bookings`; venue availability and requests
+are active in `1796600000000_venue_availability_and_bookings`; reviews and
+completed-event history are active in `1796610000000_reviews_and_event_history`.
+The draft's JSON metadata is a source fragment, not a complete replacement.
+Event times are entered and displayed in
 London time, independently of the device time zone. The form
 rejects times skipped when clocks go forward and lets promoters
 choose either occurrence when clocks go back. The draft JSON
@@ -333,32 +331,27 @@ metadata still describes the combined draft, not the active application
 metadata. The active functions use Hasura session claims and active metadata
 omits direct application and booking table writes. Verify permissions,
 relationships and migrations against an isolated Hasura instance before
-production use. The draft derives a band's venue
+production use. The active schema derives a band's venue
 from the accepted venue request, even when accepted later.
-Its `accepted_event_venues` view exposes only event and venue
+The `accepted_event_venues` view exposes only event and venue
 identifiers for accepted requests on non-draft events. Private
 venue requests must remain visible only to their participants.
 Application transition functions have PGlite database tests, and their
 GraphQL adapter has mocked contract tests. Neither Hasura's deployed
 permission enforcement nor live Neon persistence has been verified.
 
-A separate draft review schema under `hasura/drafts/004_reviews/`
-enforces completed booking participation and ratings, and derives
-reputation from reviews. Reviews involving a band require a confirmed
-band booking; a promoter and accepted venue can each review the other
-once per completed event, even without a band booking. It has
-database-level tests using PGlite and a separate
-metadata source fragment, which is not wired into active Hasura
-metadata and must not be deployed as-is. The draft treats submitted
-reviews and their booking identifiers as public. With both shared
-booking flags enabled, `VITE_SHARED_REVIEWS_PREVIEW=true` additionally
-exposes an experimental review form. With shared reads enabled, that
-flag also displays calculated reputation and public feedback instead
-of profile-stored reputation. Its GraphQL contract is mocked, not
-verified against Hasura; the flag is off by default. The existing
-profile reputation database fields are not updated by this view.
-Live PostgreSQL, permissions and concurrent operations still require
-isolated verification.
+The active review migration enforces completed-event eligibility,
+confirmed-booking participation, reciprocal account relationships,
+rating and feedback validation, and duplicate prevention. Promoters and
+accepted venues can review each other once per completed event without a
+band booking; reviews involving a band require its confirmed booking.
+Reputation is calculated from the six review ratings in a read-only view;
+profile update permissions do not allow users to change reputation fields.
+Public profiles and shared dashboards read the remote review history and
+calculated reputation. PGlite tests cover the database rules and metadata
+tests cover permissions; browser tests mock GraphQL. Live PostgreSQL,
+Hasura permissions and concurrent operations still require isolated
+verification.
 
 A separate ticketing draft under `hasura/drafts/005_ticketing/`
 models ticket types and unpaid guest reservations, serialising
@@ -393,12 +386,11 @@ The flag is off by default.
 Before deployment the draft needs a trusted, monitored retention job, isolated concurrency
 and permissions tests, privacy review, and trusted abuse prevention.
 
-The `hasura/drafts/006_event_history/` projection exposes completed
-past events and their confirmed participants publicly. With shared
-reads and `VITE_SHARED_HISTORY_PREVIEW=true`, profiles show this
-experimental shared history instead of relying on local data. The
-projection and metadata are not deployed or live-verified, and the
-flag is off by default.
+The active `completed_event_history` view exposes completed past events
+for their promoters, confirmed bands and accepted venues. Shared public
+profiles read this projection rather than browser-local event history.
+Its database and metadata contracts are tested, but deployment and live
+permissions have not been verified.
 
 Event models and persistence support optional venue
 bookings, available performance slots, capacity and

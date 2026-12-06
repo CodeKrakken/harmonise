@@ -5,6 +5,8 @@ import { createHasuraClient } from "../../backend/hasura/hasuraClient";
 import { sampleProfiles } from "../../shared.data";
 import { SharedEventsPage } from "../components/SharedEventsPage/SharedEventsPage";
 import { SharedDashboard } from "../components/SharedDashboard/SharedDashboard";
+import { SharedReputation } from "../components/SharedReputation/SharedReputation";
+import { SharedEventHistory } from "../components/SharedEventHistory/SharedEventHistory";
 
 const root = document.getElementById("root");
 
@@ -13,29 +15,36 @@ if (!root) {
 }
 
 const mode = new URLSearchParams(location.search).get("writes");
-const dashboard = new URLSearchParams(location.search).get("dashboard") === "band";
+const search = new URLSearchParams(location.search);
+const dashboard = search.get("dashboard") === "band";
+const profileId = search.get("profile");
 const writesEnabled = mode === "true" || mode === "band" ||
   mode === "promoter" || mode === "venue" || mode === "guest";
 const authenticated = (writesEnabled && mode !== "guest") || dashboard;
 const client = createHasuraClient({
   endpoint: "/__shared-test-graphql",
-  getAccessToken: async () => authenticated ? `${mode}-token` : null,
+  getAccessToken: async () => authenticated ? `${dashboard ? "band" : mode}-token` : null,
   allowAnonymous: !authenticated,
 });
 
 createRoot(root).render(
-  dashboard ? (
+  profileId ? (
+    <>
+      <SharedReputation client={client} profileId={profileId} profiles={sampleProfiles} />
+      <SharedEventHistory client={client} profileId={profileId} />
+    </>
+  ) : dashboard ? (
     <BrowserRouter>
       <SharedDashboard client={client} account={{
         id: "band", username: "Test band", email: "band@example.test",
         accountType: "band",
-      }} />
+      }} reviewsEnabled />
     </BrowserRouter>
   ) : <SharedEventsPage
     client={client}
     writesEnabled={writesEnabled}
     venueBookingsEnabled={mode === "promoter" || mode === "venue"}
-    reviewsEnabled={new URLSearchParams(location.search).get("reviews") === "true"}
+    reviewsEnabled={authenticated}
     ticketsEnabled={new URLSearchParams(location.search).get("tickets") === "true"}
     profiles={sampleProfiles}
     currentAccount={mode === "band" ? {

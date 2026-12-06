@@ -549,7 +549,7 @@ function RemoteApplication({
                 ) : (
                   <SharedDashboard key={userId} client={bookingClient} account={currentAccount}
                     profiles={profiles} profilesLoading={profilesLoading} profilesError={profilesError}
-                    reviewsEnabled={import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"}
+                    reviewsEnabled={sharedPreview}
                     ticketsEnabled={import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true" &&
                       import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"} />
                 )
@@ -596,8 +596,7 @@ function RemoteApplication({
                     import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"
                   }
                   reviewsEnabled={
-                    sharedPreview &&
-                    import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"
+                    sharedPreview
                   }
                   ticketsEnabled={
                     sharedPreview &&
@@ -636,8 +635,8 @@ function RemoteApplication({
           <Route
             path="/profiles/:profileId?"
             element={<ProfilePage client={client} reviewClient={bookingClient}
-              reviewsEnabled={sharedPreview && import.meta.env.VITE_SHARED_REVIEWS_PREVIEW === "true"}
-              historyEnabled={sharedPreview && import.meta.env.VITE_SHARED_HISTORY_PREVIEW === "true"}
+              reviewsEnabled={sharedPreview}
+              historyEnabled={sharedPreview}
               availabilityEnabled={true}
               reviewsReady={Boolean(isLoaded && (!isSignedIn || userId))}
               profiles={profiles} />}

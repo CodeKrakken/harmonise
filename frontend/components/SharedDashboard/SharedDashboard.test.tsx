@@ -43,6 +43,7 @@ function result(query: string) {
   if (query.includes("BookingApplications")) return { gig_applications: [applicationRow] };
   if (query.includes("VenueRequests")) return { venue_booking_requests: [venueRequestRow] };
   if (query.includes("ConfirmedBookings")) return { confirmed_bookings: [] };
+  if (query.includes("ProfileReviews")) return { reviews: [] };
   throw new Error("Unexpected request.");
 }
 
@@ -58,6 +59,24 @@ describe("SharedDashboard", () => {
     render(<MemoryRouter><SharedDashboard account={band} client={client} reviewsEnabled /></MemoryRouter>);
     expect(await screen.findByText("4.5 from 2 reviews")).toBeInTheDocument();
     expect(screen.queryByText(/reputation.*not yet available/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the account's received review history on its dashboard", async () => {
+    const client = clientFor(async (query) => query.includes("ReviewReputation")
+      ? { review_reputation: [{ profile_id: band.id, review_count: 1, average: 4.8 }] }
+      : query.includes("ProfileReviews")
+        ? { reviews: [{
+          id: "review", booking_id: "booking", event_id: eventRow.id,
+          reviewer_id: promoter.id, reviewee_id: band.id, reliability: 5,
+          communication: 5, professionalism: 4, payment_reliability: 5,
+          organisation: 5, fairness: 5, feedback: "Reliable and professional.",
+          created_at: "2027-01-02T10:00:00Z",
+        }] }
+        : result(query));
+    render(<MemoryRouter><SharedDashboard account={band} client={client} reviewsEnabled /></MemoryRouter>);
+
+    expect(await screen.findByText("4.8 from 1 review")).toBeInTheDocument();
+    expect(await screen.findByText("Reliable and professional.")).toBeInTheDocument();
   });
 
   it("shows each promoter event's shared reservation totals when ticketing is enabled", async () => {

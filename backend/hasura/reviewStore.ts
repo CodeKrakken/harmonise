@@ -16,6 +16,10 @@ type SharedReview = {
 const INVALID_DATA = "Hasura returned invalid review data.";
 const INVALID_MUTATION = "Hasura returned an invalid review response. " +
   "The review may have succeeded; refresh before retrying.";
+const PROFILE_REVIEW_FIELDS = `
+  id event_id reviewer_id reviewee_id reliability communication
+  professionalism payment_reliability organisation fairness feedback created_at
+`;
 const REVIEW_FIELDS = `
   id booking_id event_id reviewer_id reviewee_id reliability communication
   professionalism payment_reliability organisation fairness feedback created_at
@@ -42,7 +46,7 @@ function rating(value: unknown): number {
   return value;
 }
 
-function reviewFromRow(value: unknown): SharedReview {
+function reviewFromRow(value: unknown, includeBookingId: boolean): SharedReview {
   const row = record(value);
   const createdAt = nonempty(row.created_at);
   if (!Number.isFinite(Date.parse(createdAt))) {
@@ -50,7 +54,9 @@ function reviewFromRow(value: unknown): SharedReview {
   }
   return {
     id: nonempty(row.id),
-    ...(row.booking_id === null ? {} : { bookingId: nonempty(row.booking_id) }),
+    ...(includeBookingId && row.booking_id !== null
+      ? { bookingId: nonempty(row.booking_id) }
+      : {}),
     eventId: nonempty(row.event_id),
     reviewerId: nonempty(row.reviewer_id),
     revieweeId: nonempty(row.reviewee_id),
@@ -82,14 +88,14 @@ function createSharedReviewStore(client: HasuraClient) {
     const response = record(await client.request<unknown>(`
       query ProfileReviews($profileId: String!) {
         reviews(where: {reviewee_id: {_eq: $profileId}}, order_by: {created_at: desc}) {
-          ${REVIEW_FIELDS}
+          ${PROFILE_REVIEW_FIELDS}
         }
       }
     `, { profileId }));
     if (!Array.isArray(response.reviews)) {
       throw new Error(INVALID_DATA);
     }
-    const reviews = response.reviews.map(reviewFromRow);
+    const reviews = response.reviews.map((row) => reviewFromRow(row, false));
     if (reviews.some((review) => review.revieweeId !== profileId)) {
       throw new Error(INVALID_DATA);
     }
@@ -107,7 +113,7 @@ function createSharedReviewStore(client: HasuraClient) {
     if (!Array.isArray(response.reviews)) {
       throw new Error(INVALID_DATA);
     }
-    const reviews = response.reviews.map(reviewFromRow);
+    const reviews = response.reviews.map((row) => reviewFromRow(row, true));
     if (reviews.some((review) => review.reviewerId !== reviewerId)) {
       throw new Error(INVALID_DATA);
     }

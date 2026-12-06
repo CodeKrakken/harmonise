@@ -1,0 +1,18 @@
+table:
+  name: review_reputation
+  schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - profile_id
+        - review_count
+        - average
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - profile_id
+        - review_count
+        - average
+      filter: {}

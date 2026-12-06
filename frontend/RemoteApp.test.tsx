@@ -268,9 +268,7 @@ describe("RemoteApp", () => {
     );
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "");
     vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "");
-    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "");
     vi.stubEnv("VITE_SHARED_TICKETS_PREVIEW", "");
-    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "");
     vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "");
     clerk.auth.isLoaded = true;
     clerk.auth.isSignedIn = false;
@@ -375,8 +373,6 @@ describe("RemoteApp", () => {
 
   it("does not fetch shared data for a sample venue", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
     const { requests } = setupBackend();
     renderRemote(`/profiles/${sampleProfiles[2].id}`);
     expect(await screen.findByText("Shared availability is unavailable for sample profiles.")).toBeInTheDocument();
@@ -387,8 +383,6 @@ describe("RemoteApp", () => {
 
   it("waits for authentication before fetching shared details for a real venue", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
     clerk.auth.isLoaded = false;
     const venue = { ...sampleProfiles[2], id: "shared-venue" };
     const { requests } = setupBackend({ profiles: [venue] });
@@ -914,25 +908,20 @@ describe("RemoteApp", () => {
       .not.toBeInTheDocument();
   });
 
-  it("only exposes review management when its separate preview flag is enabled", async () => {
+  it("enables shared review management without a review preview flag", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "true");
     setSignedIn("clerk-promoter", null);
     setupBackend({ account: {
       id: "clerk-promoter", name: "Promoter", email: "promoter@example.com",
       account_type: "promoter",
     } });
-    const page = renderRemote("/events");
-    await screen.findByRole("button", { name: "Create event" });
-    expect(screen.queryByRole("button", { name: "Manage reviews" })).not.toBeInTheDocument();
-    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
-    page.rerender(<RemoteApp />);
-    expect(screen.getByRole("button", { name: "Manage reviews" })).toBeInTheDocument();
+    renderRemote("/events");
+    expect(await screen.findByRole("button", { name: "Manage reviews" }))
+      .toBeInTheDocument();
   });
 
-  it("uses shared reputation instead of profile-stored scores in the review preview", async () => {
+  it("uses shared reputation instead of profile-stored scores without a preview flag", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
-    vi.stubEnv("VITE_SHARED_REVIEWS_PREVIEW", "true");
     const profile = { ...sampleProfiles[0], reputation: { average: 5, reviewCount: 9 } };
     const { requests } = setupBackend({ profiles: [profile] });
     renderRemote(`/profiles/${profile.id}`);
@@ -953,17 +942,14 @@ describe("RemoteApp", () => {
     expect(screen.getByRole("button", { name: "View tickets" })).toBeInTheDocument();
   });
 
-  it("shows shared event history only with its preview flag", async () => {
+  it("shows shared event history without a history preview flag", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
     const profile = sampleProfiles[0];
     const { requests } = setupBackend({ profiles: [profile], history: [{
       profile_id: profile.id, event_id: "event", title: "Past show", starts_at: "2020-01-01T10:00:00Z",
     }] });
-    const page = renderRemote(`/profiles/${profile.id}`);
+    renderRemote(`/profiles/${profile.id}`);
     await screen.findByRole("heading", { name: profile.name });
-    expect(screen.queryByText(/Past show/)).not.toBeInTheDocument();
-    vi.stubEnv("VITE_SHARED_HISTORY_PREVIEW", "true");
-    page.rerender(<RemoteApp />);
     expect(await screen.findByText(/Past show/)).toBeInTheDocument();
     expect(requests.some((item) => item.query.includes("CompletedEventHistory"))).toBe(true);
   });

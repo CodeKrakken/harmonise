@@ -30,3 +30,7 @@ select_permissions:
               _eq: X-Hasura-User-Id
           - promoter_id:
               _eq: X-Hasura-User-Id
+          - event:
+              accepted_event_venues:
+                venue_id:
+                  _eq: X-Hasura-User-Id

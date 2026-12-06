@@ -319,7 +319,7 @@ function SharedEventsPage({
           {!ticketsEnabled && " Ticket reservations are not available here yet."}
         </p>
       )}
-      {writesEnabled && reviewsEnabled && currentAccount && (
+      {reviewsEnabled && currentAccount && (
         <>
           <button type="button" onClick={() => setManagingReviews(true)}>Manage reviews</button>
           {managingReviews && state.status === "loaded" && (

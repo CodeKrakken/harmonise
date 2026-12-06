@@ -387,23 +387,45 @@ test("separate band and promoter accounts apply, invite and confirm a booking", 
   await promoterPage.close();
 });
 
-test("participants submit a shared review after a completed booking", async ({ page }) => {
-  let submitted = false;
-  const review = {
-    id: "review", booking_id: "booking", event_id: "event", reviewer_id: "band", reviewee_id: "promoter",
-    reliability: 5, communication: 5, professionalism: 5, payment_reliability: 5,
-    organisation: 5, fairness: 5, feedback: "Great event", created_at: "2020-01-02T10:00:00Z",
-  };
+test("separate accounts submit reciprocal reviews and update public reputation", async ({ page }) => {
+  const reviews: Array<{
+    id: string;
+    booking_id: string | null;
+    event_id: string;
+    reviewer_id: string;
+    reviewee_id: string;
+    reliability: number;
+    communication: number;
+    professionalism: number;
+    payment_reliability: number;
+    organisation: number;
+    fairness: number;
+    feedback: string;
+    created_at: string;
+  }> = [];
+  const venueId = sampleProfiles[2].id;
   await page.route("**/__shared-test-graphql", async (route) => {
     const body = route.request().postDataJSON() as {
-      query: string; variables?: { args?: { requested_booking_id?: string; requested_reviewee_id?: string } };
+      query: string;
+      variables?: {
+        profileId?: string;
+        reviewerId?: string;
+        args?: Record<string, unknown>;
+      };
     };
-    expect(route.request().headers().authorization).toBe("Bearer band-token");
+    const token = route.request().headers().authorization;
+    if (token && token !== "Bearer band-token" &&
+      token !== "Bearer promoter-token" && token !== "Bearer venue-token") {
+      throw new Error("Review workflow must use a signed-in participant.");
+    }
+    const reviewerId = token === "Bearer venue-token" ? venueId :
+      token === "Bearer promoter-token" ? "promoter" : "band";
     if (body.query.includes("BookingEvents")) {
       await route.fulfill({ json: { data: { events: [{
         id: "event", promoter_id: "promoter", title: "Past night", description: "Live",
         starts_at: "2000-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
-        capacity: 100, status: "completed", performance_slots: [], accepted_event_venues: [],
+        capacity: 100, status: "completed", performance_slots: [],
+        accepted_event_venues: [{ venue_id: venueId }],
       }] } } });
     } else if (body.query.includes("BookingApplications")) {
       await route.fulfill({ json: { data: { gig_applications: [] } } });
@@ -413,29 +435,116 @@ test("participants submit a shared review after a completed booking", async ({ p
         slot_id: "slot", slot_title: "Opening", promoter_id: "promoter", band_id: "band",
         band_name: "Test band", starts_at: "2000-01-01T19:00:00Z",
         financial_terms: { type: "no_guarantee" }, confirmed_at: "2000-01-01T10:00:00Z",
-        event: { accepted_event_venues: [] },
+        event: { accepted_event_venues: [{ venue_id: venueId }] },
       }] } } });
     } else if (body.query.includes("SubmittedReviews")) {
-      await route.fulfill({ json: { data: { reviews: submitted ? [review] : [] } } });
+      await route.fulfill({ json: { data: { reviews: reviews.filter((review) =>
+        review.reviewer_id === body.variables?.reviewerId) } } });
+    } else if (body.query.includes("ProfileReviews")) {
+      await route.fulfill({ json: { data: { reviews: reviews.filter((review) =>
+        review.reviewee_id === body.variables?.profileId) } } });
+    } else if (body.query.includes("ReviewReputation")) {
+      const received = reviews.filter((review) =>
+        review.reviewee_id === body.variables?.profileId);
+      await route.fulfill({ json: { data: { review_reputation: received.length === 0 ? [] : [{
+        profile_id: body.variables?.profileId,
+        review_count: received.length,
+        average: 5,
+      }] } } });
+    } else if (body.query.includes("CompletedEventHistory")) {
+      await route.fulfill({ json: { data: { completed_event_history: [{
+        profile_id: body.variables?.profileId,
+        event_id: "event",
+        title: "Past night",
+        starts_at: "2000-01-01T19:00:00Z",
+      }] } } });
     } else if (body.query.includes("mutation submit_review")) {
-      expect(body.variables?.args?.requested_booking_id).toBe("booking");
-      expect(body.variables?.args?.requested_reviewee_id).toBe("promoter");
-      submitted = true;
-      await route.fulfill({ json: { data: { submit_review: [{ id: "review" }] } } });
+      const args = body.variables?.args;
+      if (args?.requested_booking_id !== "booking" ||
+        typeof args.requested_reviewee_id !== "string") {
+        throw new Error("Review was not linked to the confirmed booking.");
+      }
+      const id = `review-${reviews.length + 1}`;
+      reviews.push({
+        id,
+        booking_id: "booking",
+        event_id: "event",
+        reviewer_id: reviewerId,
+        reviewee_id: args.requested_reviewee_id,
+        reliability: Number(args.rating_reliability),
+        communication: Number(args.rating_communication),
+        professionalism: Number(args.rating_professionalism),
+        payment_reliability: Number(args.rating_payment_reliability),
+        organisation: Number(args.rating_organisation),
+        fairness: Number(args.rating_fairness),
+        feedback: String(args.written_feedback),
+        created_at: `2020-01-0${reviews.length + 2}T10:00:00Z`,
+      });
+      await route.fulfill({ json: { data: { submit_review: [{ id }] } } });
+    } else if (body.query.includes("mutation submit_venue_review")) {
+      const args = body.variables?.args;
+      if (args?.requested_event_id !== "event" ||
+        typeof args.requested_reviewee_id !== "string") {
+        throw new Error("Review was not linked to the accepted venue event.");
+      }
+      const id = `review-${reviews.length + 1}`;
+      reviews.push({
+        id,
+        booking_id: null,
+        event_id: "event",
+        reviewer_id: reviewerId,
+        reviewee_id: args.requested_reviewee_id,
+        reliability: Number(args.rating_reliability),
+        communication: Number(args.rating_communication),
+        professionalism: Number(args.rating_professionalism),
+        payment_reliability: Number(args.rating_payment_reliability),
+        organisation: Number(args.rating_organisation),
+        fairness: Number(args.rating_fairness),
+        feedback: String(args.written_feedback),
+        created_at: `2020-01-0${reviews.length + 2}T10:00:00Z`,
+      });
+      await route.fulfill({ json: { data: { submit_venue_review: [{ id }] } } });
     } else {
       await route.fulfill({ status: 500, json: { errors: [{ message: "Unexpected request" }] } });
     }
   });
-  await page.goto("/e2e/shared-events-preview.html?writes=band&reviews=true");
-  await page.getByRole("button", { name: "Manage reviews" }).click();
-  const form = page.getByRole("form", { name: "Review promoter" });
-  for (const label of ["Reliability", "Communication", "Professionalism", "Payment reliability", "Organisation", "Fairness"]) {
-    await form.getByLabel(label, { exact: true }).selectOption("5");
+  async function submitReview(target: string, feedback: string) {
+    const form = page.getByRole("form", { name: `Review ${target}` });
+    for (const label of ["Reliability", "Communication", "Professionalism",
+      "Payment reliability", "Organisation", "Fairness"]) {
+      await form.getByLabel(label, { exact: true }).selectOption("5");
+    }
+    await form.getByLabel("Written feedback").fill(feedback);
+    await form.getByRole("button", { name: /submit review/i }).click();
+    await expect(page.getByText("Review submitted.")).toBeVisible();
+    await expect(form).toHaveCount(0);
   }
-  await form.getByLabel("Written feedback").fill("Great event");
-  await form.getByRole("button", { name: /submit review/i }).click();
-  await expect(page.getByText("Review submitted.")).toBeVisible();
-  await expect(form).toHaveCount(0);
+  await page.goto("/e2e/shared-events-preview.html?writes=band");
+  await page.getByRole("button", { name: "Manage reviews" }).click();
+  await submitReview("promoter", "Great promoter");
+  await submitReview("The Lantern Room", "Great venue");
+
+  await page.goto("/e2e/shared-events-preview.html?writes=promoter");
+  await page.getByRole("button", { name: "Manage reviews" }).click();
+  await submitReview("Test band", "Great band");
+  await submitReview("The Lantern Room", "Well organised venue");
+
+  await page.goto("/e2e/shared-events-preview.html?writes=venue");
+  await page.getByRole("button", { name: "Manage reviews" }).click();
+  await submitReview("Test band", "Professional band");
+  await submitReview("promoter", "Fair promoter");
+
+  await page.goto("/e2e/shared-events-preview.html?profile=band");
+  await expect(page.getByText("5.0 from 2 reviews")).toBeVisible();
+  await expect(page.getByText("Great band")).toBeVisible();
+  await expect(page.getByText("Professional band")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Completed event history" }))
+    .toContainText("Past night");
+
+  await page.goto("/e2e/shared-events-preview.html?dashboard=band");
+  await expect(page.getByText("5.0 from 2 reviews")).toBeVisible();
+  await expect(page.getByText("Great band")).toBeVisible();
+  await expect(page.getByText("Professional band")).toBeVisible();
 });
 
 test("guests reserve a shared ticket type without payment", async ({ page }) => {
@@ -755,14 +864,16 @@ test("shared dashboards read account activity from the backend", async ({ page }
       band_id: "band", band_name: "Test band", message: "", status: "pending",
       created_at: "2027-01-01T10:00:00Z", invited_at: null, responded_at: null,
       confirmed_bookings: [],
-    }] } : { confirmed_bookings: [] };
+    }] } : body.query.includes("ReviewReputation") ? { review_reputation: [] }
+      : body.query.includes("ProfileReviews") ? { reviews: [] }
+        : { confirmed_bookings: [] };
     await route.fulfill({ json: { data } });
   });
   await page.goto("/e2e/shared-events-preview.html?dashboard=band");
   await expect(page.getByRole("region", { name: "band shared dashboard" })).toBeVisible();
   await expect(page.getByText("Shared soul night")).toBeVisible();
   await expect(page.getByText("Application pending")).toBeVisible();
-  await expect(page.getByText(/reputation.*not yet available/i)).toBeVisible();
+  await expect(page.getByText("Not yet reviewed")).toBeVisible();
 });
 
 test.describe("London event times", () => {
