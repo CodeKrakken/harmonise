@@ -688,7 +688,7 @@ describe("RemoteApp", () => {
     expect(requests.find((item) => item.query.includes("BookingEvents"))
       ?.headers.get("authorization")).toBe("Bearer hasura-session-token");
     expect(screen.queryByRole("button", { name: "Review applications" }))
-      .not.toBeInTheDocument();
+      .toBeInTheDocument();
   });
 
   it("does not display a local dashboard in shared preview mode", () => {
@@ -798,6 +798,49 @@ describe("RemoteApp", () => {
       expect(requests.filter((item) => item.query.includes("BookingEvents")))
         .toHaveLength(2);
     });
+  });
+
+  it("enables Hasura applications for the authenticated band without preview flags", async () => {
+    setSignedIn("clerk-band", null);
+    const { requests } = setupBackend({
+        account: {
+          id: "clerk-band",
+          name: "Band",
+          email: "band@example.com",
+          account_type: "band",
+        },
+        events: [{
+          id: "11111111-1111-4111-8111-111111111111",
+          promoter_id: "clerk-promoter",
+          title: "Shared soul night",
+          description: "Independent live music.",
+          starts_at: "2027-07-14T23:30:00Z",
+          location: "Camden",
+          ticket_price_pence: 1200,
+          capacity: 100,
+          status: "open",
+          performance_slots: [{
+            id: "22222222-2222-4222-8222-222222222222",
+            title: "Opening act",
+            genre: "Soul",
+            start_time: "19:30:00",
+            duration_minutes: 45,
+            financial_terms: { type: "fixed_fee", amountPence: 5000 },
+            status: "available",
+          }],
+          accepted_event_venues: [],
+        }],
+    });
+
+    renderRemote("/events");
+
+    expect(await screen.findByRole("button", {
+        name: "Apply for Opening act",
+    })).toBeInTheDocument();
+    expect(requests.some((item) =>
+        item.query.includes("BookingApplications") &&
+        item.headers.get("authorization") === "Bearer hasura-session-token",
+    )).toBe(true);
   });
 
   it("only enables experimental shared writes with both preview flags", async () => {

@@ -1,0 +1,8 @@
+function:
+  name: invite_application
+  schema: public
+configuration:
+  exposed_as: mutation
+  session_argument: hasura_session
+permissions:
+  - role: user

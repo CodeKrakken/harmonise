@@ -51,7 +51,6 @@ const eventRow = {
   capacity: 100,
   status: "open",
   performance_slots: [slotRow],
-  accepted_event_venues: [{ venue_id: "venue" }],
 };
 
 const bookingRow = {
@@ -113,7 +112,7 @@ function createClient(response: unknown) {
 describe("createEventBookingStore", () => {
   it("reads public events, slots and accepted venues", async () => {
     const { client, request } = createClient({
-      events: [{ ...eventRow, accepted_event_venues: [] }],
+      events: [eventRow],
     });
     const result = await createEventBookingStore(client).getEvents();
 
@@ -127,7 +126,6 @@ describe("createEventBookingStore", () => {
       events: [{
         ...eventRow,
         performance_slots: [],
-        accepted_event_venues: [],
       }],
     });
     await expect(createEventBookingStore(client).getEvents())
@@ -201,16 +199,16 @@ describe("createEventBookingStore", () => {
       respondedAt: timestamp,
     });
     expect(request.mock.calls[0][0])
-      .toContain("accepted_event_venues");
+      .not.toContain("accepted_event_venues");
     expect(request.mock.calls[0][0])
       .not.toContain("venue_booking_requests");
   });
 
   it("reads confirmed bookings even when no venue was booked", async () => {
-    const { client } = createClient({
+    const { client, request } = createClient({
       confirmed_bookings: [{
         ...bookingRow,
-        event: { accepted_event_venues: [] },
+        event: undefined,
       }],
     });
     await expect(createEventBookingStore(client).getConfirmedBookings())
@@ -229,6 +227,7 @@ describe("createEventBookingStore", () => {
         status: "confirmed",
         confirmedAt: timestamp,
       }]);
+    expect(request.mock.calls[0][0]).not.toContain("accepted_event_venues");
   });
 
   it("reads venue requests using their saved display names", async () => {

@@ -37,7 +37,7 @@ verifying playback with the providers.
 | Requirement | Current state |
 | --- | --- |
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
-| Events and bookings | Local workflows are available. Shared reads and writes are separately gated drafts; neither their database contracts nor permissions are live-verified. |
+| Events, applications and band bookings | Remote event, application, invitation and confirmed-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
 | Reviews and reputation | Local reviews use completed relationships; shared reviews and calculated reputation are gated drafts. |
 | Ticketing | Local unpaid reservations support ticket types and per-email limits. Gated shared drafts add delegated access. No payment processing is integrated. |
 | Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |
@@ -61,8 +61,8 @@ tabs or devices. No payment is collected.
 
 - Assemble and verify the backend in an isolated environment, including
   migration reconciliation, permissions, session claims, concurrency,
-  failure recovery and end-to-end workflows. The shared drafts remain off
-  by default and must not be deployed as-is.
+  failure recovery and end-to-end workflows. Active migrations and remaining
+  shared drafts must not be applied to production before that verification.
 - Provide trusted abuse prevention and a monitored retention job, and
   complete a privacy review before collecting real attendee details.
 - Band media supports opt-in YouTube, SoundCloud, Spotify and Vimeo
@@ -281,9 +281,11 @@ database role, and test all permissions and concurrent operations before
 deployment.
 
 In remote-auth mode, event and performance-slot reads, publishing,
-editing and discovery use Hasura. Applications, venue bookings,
-reviews, ticket reservations and dashboard activity remain in
-browser localStorage until their roadmap migrations are complete.
+editing and discovery use Hasura. Signed-in bands and promoters also use
+Hasura for applications, invitations, decisions and confirmed band bookings.
+Venue booking requests, reviews and ticket reservations remain in
+their own separately gated Hasura drafts; local demo workflows remain
+browser-local. Shared dashboards remain preview-gated.
 Existing local event data is left untouched and is not imported;
 it remains available only in the local/demo workflow.
 The isolated demo-auth mode used by Playwright continues to use
@@ -296,52 +298,49 @@ the isolated permissions test remains skipped unless explicitly enabled.
 Remote event discovery reads public events and performance slots
 from Hasura by default, never falls back to browser-local events,
 and displays backend errors with a retry option. Authenticated
-promoters can publish and edit their own open events. The isolated
+promoters can publish and edit their own open events. Signed-in bands can
+apply for open performance slots, and promoters can review, invite or decline
+applications to their own events; bands can accept or decline their own
+invitations, creating confirmed bookings on acceptance. The isolated
 demo mode is unchanged. Shared dashboards and venue availability
 remain behind `VITE_SHARED_BOOKINGS_PREVIEW=true`; reputation and
 ticket reservations require their respective additional preview flags.
-The active event schema is in the versioned migration and metadata
+The active event and application/booking schemas are in versioned migrations and metadata
 under `hasura/migrations/` and `hasura/metadata/`. Apply it only to
 an explicitly approved development/test Hasura instance. Unit and
-browser tests mock GraphQL, and do not verify a live Hasura or Neon
-service.
+database tests validate SQL transitions and metadata contracts; browser tests
+mock GraphQL. None verifies a live Hasura or Neon service.
 
 A second, independent flag, `VITE_SHARED_BOOKINGS_WRITE_PREVIEW=true`,
-enables experimental slot applications and invitations for bands
-when the shared-gig preview is enabled. Promoters can review or
-decline applications, invite bands and complete past events; bands
-can accept or decline invitations and view confirmed terms.
+continues to gate venue booking requests and availability writes.
 Promoters can request venues; venues can manage availability and
-respond to requests. These booking writes have only been tested
-with mocked GraphQL and must not be enabled against production:
-the draft permissions, functions and GraphQL contract still need
-isolated verification.
+respond to requests. These venue writes remain draft functionality
+and require isolated verification.
 Reviews and ticketing require the separate flags described below. If a write
 request fails, its outcome may be unknown; check the shared data
 before retrying.
 
-A draft booking schema is under `hasura/drafts/003_events_and_bookings/`
-and depends on the active event and performance-slot migration. It
-contains booking operations, but is not deployable: Hasura verification
-and full app integration are still required. Event times are entered and displayed in
+A combined draft remains under `hasura/drafts/003_events_and_bookings/`.
+Its application and confirmed-booking tables/functions have been moved into
+the active `1796590000000_applications_and_bookings` migration with separate
+Hasura metadata. Venue availability and venue-request SQL from that draft
+remain out of scope until the venue-booking roadmap task. The draft's JSON
+metadata is a source fragment, not a complete replacement. Event times are entered and displayed in
 London time, independently of the device time zone. The form
 rejects times skipped when clocks go forward and lets promoters
 choose either occurrence when clocks go back. The draft JSON
-metadata is a source fragment, not a complete replacement. It
-specifies session-injected booking mutations, no direct table writes,
-public event reads and participant-only private reads. Verify the
-booking permissions and relationships against an isolated Hasura
-instance before integrating or exposing them.
-The draft derives a band's venue
+metadata still describes the combined draft, not the active application
+metadata. The active functions use Hasura session claims and active metadata
+omits direct application and booking table writes. Verify permissions,
+relationships and migrations against an isolated Hasura instance before
+production use. The draft derives a band's venue
 from the accepted venue request, even when accepted later.
 Its `accepted_event_venues` view exposes only event and venue
 identifiers for accepted requests on non-draft events. Private
 venue requests must remain visible only to their participants.
-The booking read and mutation adapters are tested with mocked
-responses only; neither the GraphQL contract nor permission
-enforcement has been verified against a live Hasura service. The
-active event migration and metadata have not been applied to or
-verified against a live Hasura service.
+Application transition functions have PGlite database tests, and their
+GraphQL adapter has mocked contract tests. Neither Hasura's deployed
+permission enforcement nor live Neon persistence has been verified.
 
 A separate draft review schema under `hasura/drafts/004_reviews/`
 enforces completed booking participation and ratings, and derives
@@ -408,8 +407,9 @@ percentage, door split, guarantee plus percentage, or
 no guarantee. Promoters can publish events with multiple performance
 slots and separate terms. Bands
 can discover available gigs by location, genre and date,
-then submit one application per slot. Applications are
-stored locally and remain pending. Promoters can review
+then submit one application per slot. In remote-auth mode, applications
+are persisted in Hasura; local demo applications remain browser-local.
+Promoters can review
 applications to their own events. Anyone can browse;
 publishing events and reviewing applications require a
 signed-in promoter account, and applying requires a
@@ -423,8 +423,9 @@ Sample venue profiles are display-only.
 
 Promoters can send one active invitation per performance
 slot. Bands can accept or decline invitations; acceptance
-creates a confirmed booking, while promoters can decline
-other applications individually or in bulk.
+creates a confirmed booking in Hasura for remote-auth accounts and in
+local storage for demo accounts, while promoters can decline other
+applications individually or in bulk.
 
 Promoters can mark past events complete. Band reviews require a confirmed
 band booking; promoter–venue reviews require an accepted venue booking

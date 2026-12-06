@@ -42,17 +42,10 @@ type Mutation =
 const INVALID_RESPONSE =
   "Hasura returned an invalid booking response. " +
   "The change may have succeeded; refresh before retrying.";
-
 const INVALID_DATA = "Hasura returned invalid booking data.";
-const VENUE_FIELDS = `
-  accepted_event_venues {
-    venue_id
-  }
-`;
 const BOOKING_FIELDS = `
   id application_id event_id event_title slot_id slot_title
   promoter_id band_id band_name starts_at financial_terms confirmed_at
-  event { ${VENUE_FIELDS} }
 `;
 
 function record(value: unknown): Record<string, unknown> {
@@ -194,7 +187,9 @@ function eventFromRow(value: unknown): LiveEvent {
 
 function bookingFromRow(value: unknown): ConfirmedBooking {
   const row = record(value);
-  const venue = venueId(record(row.event).accepted_event_venues);
+  const venue = row.event === undefined
+    ? undefined
+    : venueId(record(row.event).accepted_event_venues);
 
   return {
     id: identifier(row.id),

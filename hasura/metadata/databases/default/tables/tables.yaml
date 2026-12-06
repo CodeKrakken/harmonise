@@ -5,3 +5,5 @@
 - "!include public_venue_profiles.yaml"
 - "!include public_events.yaml"
 - "!include public_performance_slots.yaml"
+- "!include public_gig_applications.yaml"
+- "!include public_confirmed_bookings.yaml"

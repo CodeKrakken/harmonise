@@ -336,6 +336,48 @@ describe("SharedEventsPage", () => {
       query.includes("mutation edit_event"))).toBe(true);
   });
 
+  it("allows a promoter to cancel event creation and editing", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn(async (query: string) =>
+      query.includes("BookingEvents")
+        ? { events: [eventRow] }
+        : { gig_applications: [] });
+    render(
+      <SharedEventsPage
+        client={clientFor(request)}
+        currentAccount={promoter}
+        eventWritesEnabled
+      />,
+    );
+
+    await screen.findByText("Shared soul night");
+    await user.click(screen.getByRole("button", { name: "Create event" }));
+    expect(screen.getByLabelText("Event title")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", {
+      name: "Cancel event creation",
+    }));
+    expect(screen.queryByLabelText("Event title")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create event" }))
+      .toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", {
+      name: "Edit Shared soul night",
+    }));
+    expect(screen.getByLabelText("Event title"))
+      .toHaveValue("Shared soul night");
+    await user.click(screen.getByRole("button", {
+      name: "Cancel event edit",
+    }));
+    expect(screen.queryByLabelText("Event title")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {
+      name: "Edit Shared soul night",
+    })).toBeInTheDocument();
+    expect(request.mock.calls.some(([query]) =>
+      query.includes("mutation edit_event") ||
+      query.includes("mutation publish_event"),
+    )).toBe(false);
+  });
+
   it("shows a backend error without using local events, and retries", async () => {
     const user = userEvent.setup();
     localStorage.setItem("live-music-events", JSON.stringify([{
@@ -411,7 +453,7 @@ describe("SharedEventsPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("only offers experimental publishing to a promoter when writes are enabled", async () => {
+  it("only offers event publishing to a promoter when event writes are enabled", async () => {
     const client = clientFor(async () => ({ events: [] }));
     const page = render(
       <SharedEventsPage client={client} currentAccount={promoter} />,
@@ -432,8 +474,32 @@ describe("SharedEventsPage", () => {
     );
     expect(screen.getByRole("button", { name: "Create event" }))
       .toBeInTheDocument();
-    expect(screen.getByText(/experimental shared booking writes/i))
+    expect(screen.getByText(/applications, invitations and confirmed bookings are stored in Hasura/i))
       .toBeInTheDocument();
+  });
+
+  it("enables applications independently of the venue booking preview", async () => {
+    const request = vi.fn(async (query: string) => {
+      if (query.includes("BookingEvents")) return { events: [eventRow] };
+      return { gig_applications: [] };
+    });
+    render(
+      <SharedEventsPage
+        client={clientFor(request)}
+        applicationsEnabled
+        currentAccount={band}
+      />,
+    );
+
+    expect(await screen.findByRole("button", {
+      name: "Apply for Opening act",
+    })).toBeInTheDocument();
+    expect(request.mock.calls.some(([query]) =>
+      query.includes("BookingApplications"),
+    )).toBe(true);
+    expect(screen.queryByRole("button", {
+      name: "Manage venue bookings",
+    })).not.toBeInTheDocument();
   });
 
   it("only opens shared venue bookings for eligible accounts with writes enabled", async () => {

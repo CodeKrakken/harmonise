@@ -1,0 +1,36 @@
+table:
+  name: gig_applications
+  schema: public
+object_relationships:
+  - name: event
+    using:
+      foreign_key_constraint_on: event_id
+array_relationships:
+  - name: confirmed_bookings
+    using:
+      foreign_key_constraint_on:
+        table:
+          name: confirmed_bookings
+          schema: public
+        column: application_id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - event_id
+        - slot_id
+        - band_id
+        - band_name
+        - message
+        - status
+        - created_at
+        - invited_at
+        - responded_at
+      filter:
+        _or:
+          - band_id:
+              _eq: X-Hasura-User-Id
+          - event:
+              promoter_id:
+                _eq: X-Hasura-User-Id

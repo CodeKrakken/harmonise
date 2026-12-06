@@ -25,6 +25,7 @@ type SharedEventsPageProps = {
   profiles?: Profile[];
   currentAccount?: LocalAccount;
   writesEnabled?: boolean;
+  applicationsEnabled?: boolean;
   eventWritesEnabled?: boolean;
   reviewsEnabled?: boolean;
   ticketsEnabled?: boolean;
@@ -50,6 +51,7 @@ function SharedEventsPage({
   profiles = [],
   currentAccount,
   writesEnabled = false,
+  applicationsEnabled = writesEnabled,
   eventWritesEnabled = writesEnabled,
   reviewsEnabled = false,
   ticketsEnabled = false,
@@ -75,10 +77,10 @@ function SharedEventsPage({
   const [recoveryEvents, setRecoveryEvents] = useState<string[]>([]);
   const [recoveryScanError, setRecoveryScanError] = useState("");
   const [recoveryScanAttempt, setRecoveryScanAttempt] = useState(0);
-  const bandId = writesEnabled && currentAccount?.accountType === "band"
+  const bandId = applicationsEnabled && currentAccount?.accountType === "band"
     ? currentAccount.id
     : undefined;
-  const promoterId = writesEnabled && currentAccount?.accountType === "promoter"
+  const promoterId = applicationsEnabled && currentAccount?.accountType === "promoter"
     ? currentAccount.id
     : undefined;
   const eventPromoterId = eventWritesEnabled &&
@@ -293,7 +295,8 @@ function SharedEventsPage({
       <h1>Events</h1>
       {writesEnabled ? (
         <p>
-          Experimental shared booking writes are unverified.
+          Applications, invitations and confirmed bookings are stored in Hasura.
+          {" "}Venue booking requests are experimental and require backend verification.
           {!reviewsEnabled && " Reviews are not available here yet."}
           {!ticketsEnabled && " Ticket reservations are not available here yet."}
         </p>
@@ -302,7 +305,10 @@ function SharedEventsPage({
           {eventWritesEnabled
             ? "Events and performance slots are stored in Hasura."
             : "Read-only event preview: events and performance slots are loaded from Hasura."}
-          {" "}Applications, bookings, reviews and ticket reservations
+          {applicationsEnabled
+            ? " Applications, invitations and confirmed bookings are stored in Hasura."
+            : " Sign in as a band or promoter to manage applications and bookings."}
+          {" "}Venue booking requests, reviews and ticket reservations
           are not available here yet.
         </p>
       )}
@@ -338,11 +344,7 @@ function SharedEventsPage({
       )}
       {eventWritesEnabled && currentAccount?.accountType === "promoter" && (
         <>
-          {!creating && !editingEvent ? (
-            <button type="button" onClick={() => setCreating(true)}>
-              Create event
-            </button>
-          ) : creating ? (
+          {creating ? (
             <fieldset disabled={publishing}>
               <EventForm
                 promoter={currentAccount}
@@ -369,10 +371,14 @@ function SharedEventsPage({
                 Cancel event edit
               </button>
             </fieldset>
-          ) : null}
+          ) : (
+            <button type="button" onClick={() => setCreating(true)}>
+              Create event
+            </button>
+          )}
         </>
       )}
-      {writesEnabled && currentAccount?.accountType === "promoter" && (
+      {applicationsEnabled && currentAccount?.accountType === "promoter" && (
         <>
           <button type="button" onClick={() => setReviewing(true)}>
             Review applications

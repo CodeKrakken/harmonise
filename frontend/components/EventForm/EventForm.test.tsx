@@ -306,6 +306,92 @@ describe("EventForm", () => {
     }));
   });
 
+  it("prefills fields for every existing financial arrangement", () => {
+    const existing: LiveEvent = {
+      id: "event-terms",
+      promoterId: promoter.id,
+      title: "Terms show",
+      description: "Live music",
+      startsAt: "2027-07-14T18:30:00.000Z",
+      location: "London",
+      ticketPricePence: 0,
+      capacity: 100,
+      status: "open",
+      slots: [
+        {
+          id: "fixed",
+          title: "Fixed",
+          genre: "Soul",
+          startTime: "18:00",
+          durationMinutes: 30,
+          financialTerms: { type: "fixed_fee", amountPence: 5000 },
+          status: "available",
+        },
+        {
+          id: "percentage",
+          title: "Percentage",
+          genre: "Soul",
+          startTime: "18:30",
+          durationMinutes: 30,
+          financialTerms: {
+            type: "percentage_ticket_revenue",
+            percentage: 25,
+          },
+          status: "available",
+        },
+        {
+          id: "door",
+          title: "Door split",
+          genre: "Soul",
+          startTime: "19:00",
+          durationMinutes: 30,
+          financialTerms: { type: "door_split", bandPercentage: 60 },
+          status: "available",
+        },
+        {
+          id: "guaranteed",
+          title: "Guaranteed",
+          genre: "Soul",
+          startTime: "19:30",
+          durationMinutes: 30,
+          financialTerms: {
+            type: "guaranteed_minimum_plus_percentage",
+            minimumPence: 2000,
+            percentage: 10,
+          },
+          status: "available",
+        },
+        {
+          id: "none",
+          title: "No guarantee",
+          genre: "Soul",
+          startTime: "20:00",
+          durationMinutes: 30,
+          financialTerms: { type: "no_guarantee" },
+          status: "available",
+        },
+      ],
+    };
+
+    render(<EventForm promoter={promoter} initialEvent={existing} onSubmit={vi.fn()} />);
+
+    expect(within(screen.getByRole("group", { name: "Performance slot 1" }))
+      .getByLabelText("Fixed fee (£)")).toHaveValue(50);
+    expect(within(screen.getByRole("group", { name: "Performance slot 2" }))
+      .getByLabelText("Revenue percentage (%)")).toHaveValue(25);
+    expect(within(screen.getByRole("group", { name: "Performance slot 3" }))
+      .getByLabelText("Band door percentage (%)")).toHaveValue(60);
+    const guaranteedSlot = within(screen.getByRole("group", {
+      name: "Performance slot 4",
+    }));
+    expect(guaranteedSlot.getByLabelText("Guaranteed minimum (£)"))
+      .toHaveValue(20);
+    expect(guaranteedSlot.getByLabelText("Revenue percentage (%)"))
+      .toHaveValue(10);
+    expect(screen.getByText("No minimum payment is guaranteed."))
+      .toBeInTheDocument();
+  });
+
   it("keeps the existing instant for an ambiguous London wall time", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

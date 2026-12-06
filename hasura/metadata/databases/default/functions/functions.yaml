@@ -1,3 +1,7 @@
 - "!include public_publish_event.yaml"
 - "!include public_edit_event.yaml"
 - "!include public_complete_event.yaml"
+- "!include public_apply_to_slot.yaml"
+- "!include public_invite_application.yaml"
+- "!include public_respond_to_invitation.yaml"
+- "!include public_decline_applications.yaml"

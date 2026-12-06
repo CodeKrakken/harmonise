@@ -2,6 +2,112 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { sampleProfiles } from "../../shared.data";
 
+async function routeApplicationWorkflow(
+  page: Page,
+  application: {
+    status: "pending" | "invited" | "accepted";
+    id: string;
+  },
+) {
+  const event = {
+    id: "11111111-1111-4111-8111-111111111111",
+    promoter_id: "promoter",
+    title: "Shared soul night",
+    description: "Independent live music",
+    starts_at: "2100-07-14T19:00:00Z",
+    location: "Camden",
+    ticket_price_pence: 1200,
+    capacity: 100,
+    status: "open",
+    performance_slots: [{
+      id: "22222222-2222-4222-8222-222222222222",
+      title: "Opening act",
+      genre: "Soul",
+      start_time: "19:30:00",
+      duration_minutes: 45,
+      financial_terms: { type: "fixed_fee", amountPence: 5000 },
+      status: application.status === "accepted" ? "filled" : "available",
+    }],
+    accepted_event_venues: [],
+  };
+  await page.route("**/__shared-test-graphql", async (route) => {
+    const body = route.request().postDataJSON() as {
+      query: string;
+      variables?: { args?: Record<string, unknown> };
+    };
+    const token = route.request().headers().authorization;
+    if (body.query.includes("BookingEvents")) {
+      await route.fulfill({ json: { data: { events: [event] } } });
+      return;
+    }
+    if (body.query.includes("BookingApplications")) {
+      const visible = token === "Bearer band-token" ||
+        token === "Bearer promoter-token";
+      await route.fulfill({
+        json: {
+          data: {
+            gig_applications: visible && application.id ? [{
+              id: application.id,
+              event_id: event.id,
+              slot_id: event.performance_slots[0].id,
+              band_id: "band",
+              band_name: "Test band",
+              message: "We would love to play.",
+              status: application.status,
+              created_at: "2100-01-01T10:00:00Z",
+              invited_at: application.status === "pending" ? null : "2100-01-02T10:00:00Z",
+              responded_at: application.status === "accepted" ? "2100-01-03T10:00:00Z" : null,
+              confirmed_bookings: application.status === "accepted" ? [{
+                id: "33333333-3333-4333-8333-333333333333",
+                application_id: application.id,
+                event_id: event.id,
+                event_title: event.title,
+                slot_id: event.performance_slots[0].id,
+                slot_title: event.performance_slots[0].title,
+                promoter_id: "promoter",
+                band_id: "band",
+                band_name: "Test band",
+                starts_at: event.starts_at,
+                financial_terms: event.performance_slots[0].financial_terms,
+                confirmed_at: "2100-01-03T10:00:00Z",
+                event: { accepted_event_venues: [] },
+              }] : [],
+            }] : [],
+          },
+        },
+      });
+      return;
+    }
+    const args = body.variables?.args ?? {};
+    if (body.query.includes("apply_to_slot")) {
+      expect(token).toBe("Bearer band-token");
+      application.status = "pending";
+      application.id = String(args.application_id);
+      await route.fulfill({ json: { data: { apply_to_slot: [{ id: application.id }] } } });
+      return;
+    }
+    if (body.query.includes("invite_application")) {
+      expect(token).toBe("Bearer promoter-token");
+      application.status = "invited";
+      await route.fulfill({ json: { data: { invite_application: [{ id: application.id }] } } });
+      return;
+    }
+    if (body.query.includes("respond_to_invitation")) {
+      expect(token).toBe("Bearer band-token");
+      expect(args.decision).toBe("accept");
+      application.status = "accepted";
+      await route.fulfill({
+        json: { data: { respond_to_invitation: [{ id: application.id }] } },
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 500,
+      json: { errors: [{ message: "Unexpected application workflow request" }] },
+    });
+  });
+}
+
 test("visitors choose whether to load an embedded player", async ({ page }) => {
   const profile = { ...sampleProfiles[0], id: "media-band", name: "Media band",
     mediaLinks: [{ label: "Live session", url: "https://www.youtube.com/watch?v=abcdefghijk" }] };
@@ -73,6 +179,57 @@ test("shared gig preview retries backend errors without local fallback", async (
     .toBeVisible();
 });
 
+test("separate band and promoter accounts apply, invite and confirm a booking", async ({
+  page,
+  browser,
+}) => {
+  const promoterPage = await browser.newPage();
+  const application = {
+    status: "pending" as "pending" | "invited" | "accepted",
+    id: "",
+  };
+  await routeApplicationWorkflow(page, application);
+  await routeApplicationWorkflow(promoterPage, application);
+
+  await page.goto("/e2e/shared-events-preview.html?writes=band");
+  await expect(page.getByRole("button", {
+    name: "Review applications",
+  })).toHaveCount(0);
+  await page.getByRole("button", { name: "Apply for Opening act" }).click();
+  await expect(page.getByText("Application sent for Opening act."))
+    .toBeVisible();
+  await expect(page.getByRole("button", {
+    name: "Apply for Opening act",
+  })).toHaveCount(0);
+
+  await promoterPage.goto("/e2e/shared-events-preview.html?writes=promoter");
+  await expect(promoterPage.getByRole("button", {
+    name: /apply for/i,
+  })).toHaveCount(0);
+  await promoterPage.getByRole("button", { name: "Review applications" }).click();
+  await expect(promoterPage.getByText("We would love to play.")).toBeVisible();
+  await expect(promoterPage.getByRole("button", {
+    name: /accept invitation/i,
+  })).toHaveCount(0);
+  await promoterPage.getByRole("button", { name: "Invite Test band" }).click();
+  await expect(promoterPage.getByText("Application invited"))
+    .toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Accept invitation for Opening act" }).click();
+  await expect(page.getByText("Confirmed booking · Fixed fee £50.00"))
+    .toBeVisible();
+  await expect(page.getByRole("button", {
+    name: /accept invitation|decline invitation/i,
+  })).toHaveCount(0);
+
+  await promoterPage.reload();
+  await promoterPage.getByRole("button", { name: "Review applications" }).click();
+  await expect(promoterPage.getByText("Confirmed booking · Fixed fee £50.00"))
+    .toBeVisible();
+  await promoterPage.close();
+});
+
 test("participants submit a shared review after a completed booking", async ({ page }) => {
   let submitted = false;
   const review = {
@@ -84,7 +241,7 @@ test("participants submit a shared review after a completed booking", async ({ p
     const body = route.request().postDataJSON() as {
       query: string; variables?: { args?: { requested_booking_id?: string; requested_reviewee_id?: string } };
     };
-    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    expect(route.request().headers().authorization).toBe("Bearer band-token");
     if (body.query.includes("BookingEvents")) {
       await route.fulfill({ json: { data: { events: [{
         id: "event", promoter_id: "promoter", title: "Past night", description: "Live",

@@ -579,6 +579,12 @@ function RemoteApplication({
                     Boolean(isSignedIn && !accountLoading &&
                       !accountError && currentAccount?.id === userId)
                   }
+                  applicationsEnabled={
+                    Boolean(isSignedIn && !accountLoading &&
+                      !accountError && currentAccount?.id === userId &&
+                      (currentAccount.accountType === "band" ||
+                        currentAccount.accountType === "promoter"))
+                  }
                   writesEnabled={
                     sharedPreview &&
                     import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true"

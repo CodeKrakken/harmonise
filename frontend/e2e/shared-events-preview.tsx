@@ -14,11 +14,12 @@ if (!root) {
 
 const mode = new URLSearchParams(location.search).get("writes");
 const dashboard = new URLSearchParams(location.search).get("dashboard") === "band";
-const writesEnabled = mode === "true" || mode === "band" || mode === "guest";
+const writesEnabled = mode === "true" || mode === "band" ||
+  mode === "promoter" || mode === "guest";
 const authenticated = (writesEnabled && mode !== "guest") || dashboard;
 const client = createHasuraClient({
   endpoint: "/__shared-test-graphql",
-  getAccessToken: async () => authenticated ? "test-token" : null,
+  getAccessToken: async () => authenticated ? `${mode}-token` : null,
   allowAnonymous: !authenticated,
 });
 
