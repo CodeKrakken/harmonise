@@ -19403,3 +19403,62 @@ git diff --check: clean.
 Playwright: I did not run it. The demo-mode suite doesn't use RemoteApp or RemoteAuthPage.
 One behaviour change: the "Account created…" notice on the registration form now appears before Hasura has finished creating the account. If provisioning fails, the error shows through the app's existing account error message instead of the form.
 
+TASK 8A
+
+
+Task 8A, Stage A report
+I made no remote connections. Everything below comes from local files, with no secret values printed. I'm stopping here for your approval.
+
+1. Service identification
+I could not positively identify any of the services from local files alone, so per your rule I'm stopping.
+
+Item	Finding
+Test Hasura endpoint	harmonise-test.hasura.app/v1/graphql. The name suggests a test project, but that is not proof.
+frontend/.env.local Hasura endpoint	dominant-tahr-12.hasura.app. I can't tell whether it is production or another development project.
+Clerk publishable key	Both env files hold the same development-format key (pk_test_…), for the instance mighty-sparrow-6930.clerk.accounts.dev.
+Neon database and Hasura JWT config	Not locally verifiable. They exist only as server settings in the Hasura project, and no .env file here holds any database or JWT values.
+The shared Clerk key matters. A development JWT from this Clerk instance would also work against the other Hasura project if that project trusts the same JWKS. So pinning the Hasura host is the main safeguard against touching production.
+
+What I need from you
+Confirm harmonise-test.hasura.app is the test project and dominant-tahr-12.hasura.app is production (or another project that must not be touched).
+Give me the non-secret hostname or endpoint ID of the Neon test database. I'll compare it read-only against what Hasura reports, since the connection string itself is a secret I won't read.
+Confirm no Clerk Production instance exists yet, and whether mighty-sparrow-6930 is the intended Clerk Development instance.
+2. Credentials still needed
+None of these are set anywhere locally. All go in frontend/.env.test.local, which is Git-ignored. None may have a VITE_ prefix.
+
+Variable	Needed for	Where to get it	Secret?
+HASURA_GRAPHQL_ADMIN_SECRET	Hasura CLI (migrations/metadata) and read-only inspection of the test project's config and database	The test Hasura project's settings	Secret
+CLERK_SECRET_KEY	Fresh JWTs at test time, without copying tokens by hand	Clerk Dashboard → API Keys → Development instance (sk_test_…)	Secret
+HARMONISE_TEST_BAND_EMAIL, HARMONISE_TEST_PROMOTER_EMAIL, HARMONISE_TEST_VENUE_EMAIL	Finding the three existing Clerk users by email	Your three test identities	Not secret, but keep them out of Git
+Hasura endpoint for the CLI: it comes from the existing VITE_HASURA_GRAPHQL_ENDPOINT with the /v1/graphql path removed. I'd add no new variable for it.
+Database connection string: no new variable. HASURA_GRAPHQL_DATABASE_URL stays on the Hasura server, and inspection goes through the Hasura admin API.
+Clerk Backend API: the plan is to find each user by email, create a short-lived session, then request a token from the hasura JWT template. All of it runs in memory, and no token is written to disk or printed. The same key can read the template's claims for the compatibility check. I'll use plain fetch, with no new dependency.
+Registration and email verification: these need no secret. The browser test can use Clerk's +clerk_test addresses with the fixed code 424242, but only on the Development instance.
+3. Existing live tests
+Loopback-only guard: isolatedTestGuard.ts rejects every host except 127.0.0.1 and [::1], so the remote test project cannot be used today. There is also no localhost entry, so an endpoint written that way is rejected.
+Tokens by hand: the existing tests expect hand-pasted JWTs in HARMONISE_ISOLATED_*_JWT variables, which you've ruled out.
+Env loading: nothing in the vitest config loads frontend/.env.test.local.
+No dotenv: there is no dotenv package. Node 23's built-in process.loadEnvFile covers this without a new dependency.
+Duplicate provisioning: accountProfile.integration.test.ts provisions the accounts directly. It doesn't exercise the app's one-account-lookup-per-user path that I fixed last turn.
+Coverage gaps: there is no signed-out/signed-in persistence test, no cross-browser-session test, and no Clerk registration test.
+CI: it runs with empty VITE_ variables and no live services, so ordinary tests and demo Playwright stay independent.
+4. Schema and migration findings (from files only)
+Test database state: unknown until I can inspect it. It should be empty, as you said.
+name/username discrepancy: the active migration 001_accounts_and_profiles defines user_accounts.name. Hasura metadata, the insert permission columns and accountProfileStore.ts all use name. The removed migration 002_account_username (added in 5c03040, deleted in f8ac438) did ALTER TABLE … RENAME COLUMN name TO username. No current file mentions username in SQL or metadata, so the repository is internally consistent on name. Only a database that applied the old 002 would differ. An empty database avoids that.
+Reconciliation: probably none is needed for the test database. I'll confirm with a read-only check of its hdb_catalog.schema_migrations, the user_accounts columns and any existing tables. If it is truly empty, applying all six migrations in order is the whole job.
+Nested Hasura project: hasura/harmonise/ is an unused scaffold. Its AGENTS.md names HASURA_DATABASE_URL, while the real metadata uses HASURA_GRAPHQL_DATABASE_URL, which matches what you configured on the server.
+CLI default endpoint: hasura/config.yaml points at localhost:8080. A CLI run therefore fails safely unless I pass the endpoint explicitly.
+5. Proposed Stage B changes
+Safeguard guard: replace the loopback-only check with a fail-closed test-target guard.
+It loads only frontend/.env.test.local.
+It requires HTTPS, the exact /v1/graphql path and no redirects.
+It requires the host to equal a pinned HARMONISE_TEST_HASURA_HOST and to differ from the .env.local host.
+It requires the Clerk key to be development-format and the right instance.
+It requires the database identity to match your Neon endpoint ID, checked read-only before any write.
+It never prints secrets.
+Runtime tokens: a Clerk helper that mints fresh JWTs for the three users and checks the claims Hasura expects. It also checks that Hasura accepts each token before the permission tests run.
+Live tests: replace the manual-JWT tests with ones covering provisioning, profile read and edit per account type, cross-account isolation, unauthenticated and unauthorised operations, and a duplicate-provisioning check. A Playwright live suite would cover registration with Clerk's test email and sign-out/sign-in persistence across separate browser contexts.
+Commands: a clearly named npm run test:live and npm run e2e:live. Both exit with an error if configuration is missing or unverified, and neither is part of npm test or npm run e2e.
+Documentation: README, plus a variables table in frontend/.env.template.
+Applying migrations: only after you approve a read-only inspection result, run hasura migrate apply and hasura metadata apply against the test endpoint, with the endpoint passed explicitly.
+No remote connection, migration or write has been made. Please give me the confirmations in section 1, store the secrets in section 2 in frontend/.env.test.local, and tell me whether to proceed to Stage B. My first remote actions would be a read-only version/config check and a read-only schema inspection.
