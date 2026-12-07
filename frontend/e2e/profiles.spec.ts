@@ -985,10 +985,125 @@ test("shared dashboards read account activity from the backend", async ({ page }
     await route.fulfill({ json: { data } });
   });
   await page.goto("/e2e/shared-events-preview.html?dashboard=band");
-  await expect(page.getByRole("region", { name: "band shared dashboard" })).toBeVisible();
-  await expect(page.getByText("Shared soul night")).toBeVisible();
+  const dashboard = page.getByRole("region", { name: "band shared dashboard" });
+  await expect(dashboard).toBeVisible();
+  await expect(page.getByRole("region", { name: "Available gigs" }))
+    .toContainText("Shared soul night");
   await expect(page.getByText("Application pending")).toBeVisible();
   await expect(page.getByText("Not yet reviewed")).toBeVisible();
+});
+
+test("separate band, promoter and venue dashboards show Hasura activity", async ({ browser }) => {
+  const eventId = "11111111-1111-4111-8111-111111111111";
+  const slotId = "22222222-2222-4222-8222-222222222222";
+  const event = {
+    id: eventId,
+    promoter_id: "promoter",
+    title: "Dashboard shared night",
+    description: "Independent live music",
+    starts_at: "2100-07-14T19:00:00Z",
+    location: "Camden",
+    ticket_price_pence: 1200,
+    capacity: 100,
+    status: "open",
+    performance_slots: [{
+      id: slotId,
+      title: "Opening act",
+      genre: "Soul",
+      start_time: "19:30:00",
+      duration_minutes: 45,
+      financial_terms: { type: "no_guarantee" },
+      status: "available",
+    }],
+    accepted_event_venues: [{ venue_id: "venue" }],
+  };
+  const application = {
+    id: "33333333-3333-4333-8333-333333333333",
+    event_id: eventId,
+    slot_id: slotId,
+    band_id: "band",
+    band_name: "Dashboard band",
+    message: "We would love to play.",
+    status: "invited",
+    created_at: "2100-01-01T10:00:00Z",
+    invited_at: "2100-01-02T10:00:00Z",
+    responded_at: null,
+    confirmed_bookings: [],
+  };
+  const request = {
+    id: "44444444-4444-4444-8444-444444444444",
+    event_id: eventId,
+    event_title: event.title,
+    venue_id: "venue",
+    promoter_name: "Dashboard promoter",
+    status: "accepted",
+    requested_at: "2100-01-01T10:00:00Z",
+    responded_at: "2100-01-02T10:00:00Z",
+    event: { promoter_id: "promoter" },
+  };
+  let dashboardUpdated = false;
+
+  for (const accountType of ["band", "promoter", "venue"] as const) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.route("**/__shared-test-graphql", async (route) => {
+      const body = route.request().postDataJSON() as { query: string };
+      expect(route.request().headers().authorization).toBe(`Bearer ${accountType}-token`);
+      let data: Record<string, unknown> = {};
+      if (body.query.includes("BookingEvents")) data = { events: [{
+        ...event,
+        title: dashboardUpdated ? "Updated dashboard shared night" : event.title,
+      }] };
+      else if (body.query.includes("BookingApplications")) {
+        data = { gig_applications: accountType === "venue" ? [] : [application] };
+      } else if (body.query.includes("ConfirmedBookings")) data = { confirmed_bookings: [] };
+      else if (body.query.includes("VenueRequests")) data = {
+        venue_booking_requests: accountType === "band" ? [] : [request],
+      };
+      else if (body.query.includes("VenueAvailability")) data = {
+        venue_availability_by_pk: {
+          venue_id: "venue", calendar_enabled: true, available_dates: ["2100-07-14"],
+        },
+      };
+      else if (body.query.includes("TicketInventory")) data = {
+        ticket_types: [{
+          id: "ticket", event_id: eventId, name: "Advance", description: "",
+          price_pence: 1200, quantity: 50,
+        }],
+        ticket_availability: [{
+          ticket_type_id: "ticket", event_id: eventId,
+          reserved_quantity: dashboardUpdated ? 4 : 3,
+          remaining: dashboardUpdated ? 46 : 47,
+        }],
+      };
+      else if (body.query.includes("ReviewReputation")) data = {
+        review_reputation: [{ profile_id: accountType, review_count: 1, average: 4.5 }],
+      };
+      else if (body.query.includes("ProfileReviews")) data = { reviews: [] };
+      else throw new Error("Unexpected shared dashboard query.");
+      await route.fulfill({ json: { data } });
+    });
+
+    await page.goto(`/e2e/shared-events-preview.html?dashboard=${accountType}`);
+    const dashboard = page.getByRole("region", { name: `${accountType} shared dashboard` });
+    await expect(dashboard).toBeVisible();
+    await expect(dashboard).toContainText("Dashboard shared night");
+    if (accountType === "band") {
+      await expect(dashboard).toContainText("Invitation received");
+    } else if (accountType === "promoter") {
+      await expect(dashboard).toContainText("Advance");
+      await expect(dashboard).toContainText("3 reserved");
+      await expect(dashboard).toContainText("Venue confirmed");
+      dashboardUpdated = true;
+      await page.getByRole("button", { name: "Refresh dashboard" }).click();
+      await expect(dashboard).toContainText("Updated dashboard shared night");
+      await expect(dashboard).toContainText("4 reserved");
+    } else {
+      await expect(dashboard).toContainText("Accepted");
+      await expect(dashboard).toContainText("2100-07-14");
+    }
+    await context.close();
+  }
 });
 
 test.describe("London event times", () => {

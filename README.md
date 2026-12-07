@@ -40,7 +40,7 @@ verifying playback with the providers.
 | Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
 | Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
 | Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
-| Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |
+| Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. Shared data is not live-verified. |
 | Platform | React Native Web with Vite; native iOS and Android builds are not configured. |
 
 Browser-local data is a demo, not shared or tamper-resistant. Shared
@@ -289,11 +289,12 @@ deployment.
 
 In remote-auth mode, events and performance slots, applications,
 invitations, confirmed bookings, venue availability and booking requests,
-reviews, reputation and completed-event history use Hasura. Public profiles
-show shared reputation, review history and completed events; shared dashboards
-show reputation and received reviews. Ticket reservations remain a separately
-gated Hasura draft. Local demo workflows remain browser-local, and shared
-dashboards remain behind `VITE_SHARED_BOOKINGS_PREVIEW=true`.
+reviews, reputation, completed-event history and ticket reservations use
+Hasura. Public profiles show shared reputation, review history and completed
+events. Signed-in dashboards read the account's role-specific data from
+Hasura, including ticket inventory/reservations for promoters and advertised
+availability for venues. Dashboard refresh re-reads current data. Local demo
+workflows remain browser-local.
 Existing local event data is left untouched and is not imported;
 it remains available only in the local/demo workflow.
 The isolated demo-auth mode used by Playwright continues to use
@@ -309,11 +310,12 @@ and displays backend errors with a retry option. Authenticated
 promoters can publish and edit their own open events. Signed-in bands can
 apply for open performance slots, and promoters can review, invite or decline
 applications to their own events; bands can accept or decline their own
-invitations, creating confirmed bookings on acceptance. The isolated
-demo mode is unchanged. Shared dashboards remain behind
-`VITE_SHARED_BOOKINGS_PREVIEW=true`; shared review, reputation and event-history
-reads and submissions no longer require separate preview flags. Ticket
-reservations remain separately preview-gated.
+invitations, creating confirmed bookings on acceptance. Signed-in dashboards
+use Hasura rather than the browser-local dashboard stores; the explicitly
+selected demo mode remains unchanged. Shared review, reputation and
+event-history reads and submissions do not require separate preview flags.
+Shared ticket reservations are available without a separate ticket preview
+flag.
 The active event and application/booking schemas are in versioned migrations and metadata
 under `hasura/migrations/` and `hasura/metadata/`. Apply it only to
 an explicitly approved development/test Hasura instance. Unit and

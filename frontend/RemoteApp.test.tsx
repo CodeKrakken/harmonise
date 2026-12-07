@@ -186,6 +186,9 @@ function setupBackend(options: {
     if (body.query.includes("query VenueAvailabilities")) {
       return jsonResponse({ data: { venue_availability: [] } });
     }
+    if (body.query.includes("query TicketInventory")) {
+      return jsonResponse({ data: { ticket_types: [], ticket_availability: [] } });
+    }
     if (body.query.includes("query ReviewReputation")) {
       return jsonResponse({ data: { review_reputation: [] } });
     }
@@ -686,7 +689,7 @@ describe("RemoteApp", () => {
       .toBeInTheDocument();
   });
 
-  it("does not display a local dashboard in shared preview mode", () => {
+  it("requires sign-in rather than displaying a local dashboard", () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
     setupBackend();
     renderRemote("/dashboard");
@@ -713,6 +716,39 @@ describe("RemoteApp", () => {
     expect(requests.some((item) => item.query.includes("BookingEvents"))).toBe(true);
     expect(requests.find((item) => item.query.includes("BookingEvents"))?.headers.get("authorization"))
       .toBe("Bearer hasura-session-token");
+  });
+
+  it("uses the shared dashboard by default instead of the localStorage dashboard", async () => {
+    setSignedIn("clerk-promoter", null);
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      id: "local", promoterId: "clerk-promoter", title: "Local-only dashboard event",
+      description: "Local", startsAt: "2100-01-01T18:00:00Z", location: "London",
+      ticketPricePence: 0, capacity: 100, status: "open", slots: [],
+    }]));
+    const { requests } = setupBackend({
+      account: {
+        id: "clerk-promoter", name: "Promoter", email: "promoter@example.com",
+        account_type: "promoter",
+      },
+      events: [{
+        id: "11111111-1111-4111-8111-111111111111",
+        promoter_id: "clerk-promoter", title: "Hasura dashboard event",
+        description: "Shared", starts_at: "2100-01-01T18:00:00Z",
+        location: "London", ticket_price_pence: 0, capacity: 100,
+        status: "open", performance_slots: [], accepted_event_venues: [],
+      }],
+    });
+
+    renderRemote("/dashboard");
+
+    const dashboard = await screen.findByRole("region", {
+      name: "promoter shared dashboard",
+    });
+    expect(dashboard).toHaveTextContent("Hasura dashboard event");
+    expect(dashboard).not.toHaveTextContent("Local-only dashboard event");
+    expect(requests.some((item) => item.query.includes("BookingEvents"))).toBe(true);
+    expect(requests.find((item) => item.query.includes("BookingEvents"))
+      ?.headers.get("authorization")).toBe("Bearer hasura-session-token");
   });
 
   it("does not fetch dashboard data if a signed-in user lacks a Hasura token", async () => {
@@ -1118,9 +1154,11 @@ describe("RemoteApp", () => {
         "Bearer hasura-session-token",
     )).toBe(true);
     await user.click(screen.getByRole("link", { name: "Dashboard" }));
-    expect(await screen.findByRole("heading", {
-      name: "Promoter dashboard",
+    expect(await screen.findByRole("region", {
+      name: "promoter shared dashboard",
     })).toBeVisible();
+    expect(requests.some((request) => request.query.includes("BookingEvents")))
+      .toBe(true);
   });
 
   it("provisions a missing account and all role profiles from Clerk signup metadata", async () => {

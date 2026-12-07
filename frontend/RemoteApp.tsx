@@ -23,7 +23,6 @@ import type {
   LocalAccount,
   Profile,
 } from "../shared.types";
-import { Dashboard } from "./components/Dashboard/Dashboard";
 import { ProfileView } from "./components/ProfileView/ProfileView";
 import { ProfileEditor } from "./components/ProfileEditor/ProfileEditor";
 import { RemoteAuthPage } from "./components/RemoteAuthPage/RemoteAuthPage";
@@ -530,35 +529,25 @@ function RemoteApplication({
           />
           <Route
             path="/dashboard"
-            element={
-              sharedPreview ? (
-                !isLoaded ? (
-                  <p role="status">Loading authentication…</p>
-                ) : !isSignedIn ? (
-                  <section>
-                    <h1>Dashboard</h1>
-                    <p>Sign in to view your shared dashboard.</p>
-                    <Link to="/login">Sign in</Link>
-                  </section>
-                ) : !userId ? (
-                  <p role="alert">Could not identify your signed-in account.</p>
-                ) : accountError ? (
-                  <p>Shared dashboard is unavailable.</p>
-                ) : accountLoading || currentAccount?.id !== userId ? (
-                  <p role="status">Loading dashboard account…</p>
-                ) : (
-                  <SharedDashboard key={userId} client={bookingClient} account={currentAccount}
-                    profiles={profiles} profilesLoading={profilesLoading} profilesError={profilesError}
-                    reviewsEnabled={sharedPreview}
-                    ticketsEnabled={sharedPreview} />
-                )
-              ) : (
-                <Dashboard
-                  currentAccount={currentAccount}
-                  profiles={profiles}
-                />
-              )
-            }
+            element={!isLoaded ? (
+              <p role="status">Loading authentication…</p>
+            ) : !isSignedIn ? (
+              <section>
+                <h1>Dashboard</h1>
+                <p>Sign in to view your shared dashboard.</p>
+                <Link to="/login">Sign in</Link>
+              </section>
+            ) : !userId ? (
+              <p role="alert">Could not identify your signed-in account.</p>
+            ) : accountError ? (
+              <p>Shared dashboard is unavailable.</p>
+            ) : accountLoading || currentAccount?.id !== userId ? (
+              <p role="status">Loading dashboard account…</p>
+            ) : (
+              <SharedDashboard key={userId} client={bookingClient} account={currentAccount}
+                profiles={profiles} profilesLoading={profilesLoading} profilesError={profilesError}
+                reviewsEnabled ticketsEnabled />
+            )}
           />
           <Route
             path="/events"

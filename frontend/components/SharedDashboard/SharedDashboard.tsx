@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { createEventBookingStore } from "../../../backend/hasura/eventBookingStore";
 import { createSharedTicketStore } from "../../../backend/hasura/ticketStore";
+import type { TicketInventory } from "../../../backend/hasura/ticketStore";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import { filterAvailableEvents, formatLondonEventTime } from "../../../shared.functions";
 import type {
@@ -14,6 +15,7 @@ import type {
   VenueBookingRequest,
 } from "../../../shared.types";
 import { SharedReputation } from "../SharedReputation/SharedReputation";
+import { SharedVenueAvailability } from "../SharedVenueAvailability/SharedVenueAvailability";
 
 type Props = {
   client: HasuraClient; account: LocalAccount; reviewsEnabled?: boolean; ticketsEnabled?: boolean;
@@ -33,28 +35,43 @@ type State =
     venueRequests: VenueBookingRequest[];
   };
 
+type TicketSummaryState =
+  | { status: "loading" }
+  | { status: "error"; client: HasuraClient; eventId: string; message: string }
+  | { status: "loaded"; client: HasuraClient; eventId: string; inventory: TicketInventory[] };
+
 function TicketSalesSummary({ client, eventId }: { client: HasuraClient; eventId: string }) {
-  const [state, setState] = useState<{ client: HasuraClient; eventId: string;
-    count?: number; error?: string }>();
+  const [state, setState] = useState<TicketSummaryState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setState(undefined);
+    setState({ status: "loading" });
     void createSharedTicketStore(client).getInventory(eventId).then((inventory) => {
-      if (active) setState({ client, eventId,
-        count: inventory.reduce((total, ticket) => total + ticket.reservedQuantity, 0) });
+      if (active) setState({ status: "loaded", client, eventId, inventory });
     }).catch((cause: unknown) => {
       if (active) setState({ client, eventId,
-        error: cause instanceof Error ? cause.message : "Could not load ticket totals." });
+        status: "error",
+        message: cause instanceof Error ? cause.message : "Could not load ticket totals." });
     });
     return () => { active = false; };
   }, [client, eventId, attempt]);
-  if (!state || state.client !== client || state.eventId !== eventId) {
+  if (state.status === "loading" || state.client !== client || state.eventId !== eventId) {
     return <p role="status">Loading ticket totals…</p>;
   }
-  if (state.error) return <><p role="alert">{state.error}</p>
+  if (state.status === "error") return <><p role="alert">{state.message}</p>
     <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>Retry ticket totals</button></>;
-  return <p>{state.count} {state.count === 1 ? "ticket" : "tickets"} reserved · no payments collected</p>;
+  const count = state.inventory.reduce((total, ticket) =>
+    total + ticket.reservedQuantity, 0);
+  return <>
+    <p>{count} {count === 1 ? "ticket" : "tickets"} reserved · no payments collected</p>
+    {state.inventory.length === 0 && <p>No ticket types yet.</p>}
+    {state.inventory.length > 0 && <ul aria-label="Ticket types and availability">
+      {state.inventory.map((ticket) => <li key={ticket.id}>
+        {ticket.name} · {ticket.reservedQuantity} reserved · {ticket.remaining} remaining of {ticket.quantity}
+        {" · £"}{(ticket.pricePence / 100).toFixed(2)}
+      </li>)}
+    </ul>}
+  </>;
 }
 
 function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabled = false,
@@ -103,10 +120,12 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
   }
 
   const ownedEvents = state.events.filter((event) => event.promoterId === accountId);
+  const availableGigs = filterAvailableEvents(state.events, {});
   const ownApplications = state.applications.filter((application) =>
     accountType === "band"
       ? application.bandId === accountId
       : ownedEvents.some((event) => event.id === application.eventId));
+  const invitations = ownApplications.filter((application) => application.status === "invited");
   const ownBookings = state.bookings.filter((booking) => booking.bandId === accountId);
   const ownRequests = state.venueRequests.filter((request) =>
     accountType === "venue" ? request.venueId === accountId : request.promoterId === accountId);
@@ -143,6 +162,9 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
   return (
     <section className={`dashboard-page dashboard-${accountType}`} aria-label={`${accountType} shared dashboard`}>
       <h1>{account.username}'s dashboard</h1>
+      <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>
+        Refresh dashboard
+      </button>
       <p>Experimental shared dashboard. Backend permissions and data are not yet verified.</p>
       {profilesError && <p role="alert">{profilesError}</p>}
       <Link to="/events">Open events</Link>
@@ -150,7 +172,17 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
         <>
           <section aria-label="Available gigs">
             <h2>Available gigs</h2>
-            <p>{filterAvailableEvents(state.events, {}).length} available gigs</p>
+            <p>{availableGigs.length} available gigs</p>
+            {availableGigs.length === 0 ? <p>No available gigs right now.</p> : (
+              <ul>{availableGigs.map((event) => (
+                <li key={event.id}>
+                  <strong>{event.title}</strong>
+                  <p>{event.location} · {formatLondonEventTime(event.startsAt)}</p>
+                  <p>{event.slots.filter((slot) => slot.status === "available")
+                    .map((slot) => `${slot.title} · ${slot.genre}`).join(", ")}</p>
+                </li>
+              ))}</ul>
+            )}
           </section>
           <section aria-label="Your applications">
             <h2>Your applications</h2>
@@ -163,6 +195,21 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                 </li>
               ))}</ul>
             )}
+          </section>
+          <section aria-label="Invitations">
+            <h2>Invitations</h2>
+            {invitations.length === 0
+              ? <p>No invitations yet.</p> : (
+                <ul>{invitations.map((invitation) => (
+                  <li key={invitation.id}>
+                    <strong>{state.events.find((event) => event.id === invitation.eventId)?.title ??
+                      "Event details unavailable"}</strong>
+                    <p>{state.events.find((event) => event.id === invitation.eventId)?.slots
+                      .find((slot) => slot.id === invitation.slotId)?.title ?? "Performance slot unavailable"}</p>
+                    <p>Invitation received</p>
+                  </li>
+                ))}</ul>
+              )}
           </section>
           <section aria-label="Upcoming bookings">
             <h2>Upcoming bookings</h2>
@@ -195,16 +242,39 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
           <h2>Your events</h2>
           {ownedEvents.length === 0 ? <p>No shared events yet.</p> : (
             <ul>{ownedEvents.map((event) => {
-              const count = ownApplications.filter((application) => application.eventId === event.id).length;
+              const eventApplications = ownApplications.filter((application) => application.eventId === event.id);
+              const count = eventApplications.length;
               const venue = ownRequests.find((request) => request.eventId === event.id &&
                 (request.status === "pending" || request.status === "accepted"));
               return (
                 <li key={event.id}>
                   <strong>{event.title}</strong>
+                  <p>{event.status} · {formatLondonEventTime(event.startsAt)}</p>
                   <p>{count} band {count === 1 ? "application" : "applications"}</p>
                   <p>{venue?.status === "pending" ? "Venue request pending" :
                     venue?.status === "accepted" ? "Venue confirmed" : "No active venue request"}</p>
-                  {ticketsEnabled && <TicketSalesSummary client={client} eventId={event.id} />}
+                  {event.slots.length > 0 && <ul aria-label={`${event.title} performance slots`}>
+                    {event.slots.map((slot) => <li key={slot.id}>
+                      {slot.title} · {slot.genre} · {slot.status}
+                    </li>)}
+                  </ul>}
+                  {eventApplications.length > 0 && (
+                    <ul aria-label={`${event.title} band applications`}>
+                      {eventApplications.map((application) => (
+                        <li key={application.id}>
+                          {application.bandName} · {event.slots.find((slot) => slot.id === application.slotId)?.title ??
+                            "Performance slot unavailable"} · {application.status === "accepted"
+                              ? "Booking confirmed"
+                              : application.status === "invited"
+                                ? "Invitation sent"
+                                : application.status === "declined"
+                                  ? "Application declined"
+                                  : "Application pending"}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {ticketsEnabled && <TicketSalesSummary key={`${event.id}-${attempt}`} client={client} eventId={event.id} />}
                 </li>
               );
             })}</ul>
@@ -229,6 +299,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
             ))}</ul>
           )}
         </section>
+        <SharedVenueAvailability key={`${accountId}-${attempt}`} client={client} venueId={accountId} />
         <section aria-label="Upcoming venue events">
           <h2>Upcoming events</h2>
           {upcomingVenueEvents.length === 0 ? <p>No upcoming events yet.</p> : (
@@ -247,7 +318,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
         </>
       )}
       {reviewsEnabled
-        ? <SharedReputation client={client} profileId={accountId} />
+        ? <SharedReputation key={`${accountId}-${attempt}`} client={client} profileId={accountId} profiles={profiles} />
         : <p>Reputation is not yet available in the shared dashboard.</p>}
     </section>
   );

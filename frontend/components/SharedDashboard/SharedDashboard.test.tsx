@@ -43,6 +43,9 @@ function result(query: string) {
   if (query.includes("BookingApplications")) return { gig_applications: [applicationRow] };
   if (query.includes("VenueRequests")) return { venue_booking_requests: [venueRequestRow] };
   if (query.includes("ConfirmedBookings")) return { confirmed_bookings: [] };
+  if (query.includes("VenueAvailabilities")) return { venue_availability: [] };
+  if (query.includes("VenueAvailability")) return { venue_availability_by_pk: null };
+  if (query.includes("TicketInventory")) return { ticket_types: [], ticket_availability: [] };
   if (query.includes("ProfileReviews")) return { reviews: [] };
   throw new Error("Unexpected request.");
 }
@@ -88,6 +91,15 @@ describe("SharedDashboard", () => {
     render(<MemoryRouter><SharedDashboard account={promoter} client={client} ticketsEnabled /></MemoryRouter>);
     expect(await screen.findByText("3 tickets reserved · no payments collected")).toBeInTheDocument();
     expect(screen.queryByText(/ticket sales.*not yet available/i)).not.toBeInTheDocument();
+  });
+
+  it("reports when a promoter event has no shared ticket types", async () => {
+    const client = clientFor(async (query) => query.includes("TicketInventory")
+      ? { ticket_types: [], ticket_availability: [] } : result(query));
+    render(<MemoryRouter><SharedDashboard account={promoter} client={client} ticketsEnabled /></MemoryRouter>);
+
+    expect(await screen.findByText("No ticket types yet.")).toBeInTheDocument();
+    expect(screen.getByText("0 tickets reserved · no payments collected")).toBeInTheDocument();
   });
 
   it("reports ticket-total failures and retries without losing the dashboard", async () => {
@@ -139,11 +151,28 @@ describe("SharedDashboard", () => {
   it("shows a band's shared gigs and applications without local fallback", async () => {
     localStorage.setItem("live-music-events", JSON.stringify([{ title: "Local-only gig" }]));
     mount(band, clientFor(async (query) => result(query)));
-    expect(await screen.findByText("Shared soul night")).toBeInTheDocument();
+    expect(await screen.findAllByText("Shared soul night")).not.toHaveLength(0);
     expect(screen.getByText("Application pending")).toBeInTheDocument();
     expect(screen.getByText(/reputation.*not yet available/i)).toBeInTheDocument();
     expect(screen.queryByText("Local-only gig")).not.toBeInTheDocument();
     localStorage.removeItem("live-music-events");
+  });
+
+  it("explains invitations whose event or performance slot is no longer available", async () => {
+    const invitation = {
+      ...applicationRow,
+      status: "invited",
+      invited_at: "2027-01-02T10:00:00Z",
+    };
+    mount(band, clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [
+        { ...invitation, id: "missing-event", event_id: "missing-event" },
+        { ...invitation, id: "missing-slot", slot_id: "missing-slot" },
+      ] } : result(query)));
+
+    const invitations = await screen.findByRole("region", { name: "Invitations" });
+    expect(invitations).toHaveTextContent("Event details unavailable");
+    expect(invitations).toHaveTextContent("Performance slot unavailable");
   });
 
   it("shows only a promoter's shared events, applications and venue requests", async () => {
@@ -152,6 +181,47 @@ describe("SharedDashboard", () => {
     expect(screen.getByText("1 band application")).toBeInTheDocument();
     expect(screen.getByText("Venue request pending")).toBeInTheDocument();
     expect(screen.getByText(/ticket sales.*not yet available/i)).toBeInTheDocument();
+  });
+
+  it("shows an empty state when a promoter has no shared events", async () => {
+    mount(promoter, clientFor(async (query) => query.includes("BookingEvents")
+      ? { events: [] }
+      : query.includes("BookingApplications")
+        ? { gig_applications: [] }
+        : query.includes("VenueRequests")
+          ? { venue_booking_requests: [] }
+          : result(query)));
+
+    expect(await screen.findByText("No shared events yet.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["pending", "Application pending"],
+    ["invited", "Invitation sent"],
+    ["declined", "Application declined"],
+  ])("shows %s application status to its promoter", async (status, expected) => {
+    const application = {
+      ...applicationRow,
+      status,
+      invited_at: status === "pending" ? null : "2027-01-02T10:00:00Z",
+      responded_at: status === "declined" ? "2027-01-03T10:00:00Z" : null,
+    };
+    const client = clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [application] } : result(query));
+    mount(promoter, client);
+
+    expect(await screen.findByRole("region", { name: "Your events" }))
+      .toHaveTextContent(expected);
+  });
+
+  it("explains when a band application references a missing performance slot", async () => {
+    const application = { ...applicationRow, slot_id: "missing-slot" };
+    const client = clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [application] } : result(query));
+    mount(promoter, client);
+
+    expect(await screen.findByRole("region", { name: "Your events" }))
+      .toHaveTextContent("Performance slot unavailable");
   });
 
   it("shows a venue's pending shared booking requests", async () => {
@@ -196,7 +266,7 @@ describe("SharedDashboard", () => {
     mount(band, client);
     expect(await screen.findByRole("alert")).toHaveTextContent("Backend unavailable.");
     await user.click(screen.getByRole("button", { name: "Retry dashboard" }));
-    expect(await screen.findByText("Shared soul night")).toBeInTheDocument();
+    expect(await screen.findAllByText("Shared soul night")).not.toHaveLength(0);
   });
 
   it("ignores results from a previous identity", async () => {
@@ -335,5 +405,119 @@ describe("SharedDashboard", () => {
       return result(query);
     }));
     expect(await screen.findByText(/Missing show.*event details unavailable/i)).toBeInTheDocument();
+  });
+
+  it("lists available gigs and invitations from shared application data", async () => {
+    const invitation = {
+      ...applicationRow,
+      status: "invited",
+      invited_at: "2027-01-02T10:00:00Z",
+    };
+    mount(band, clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [invitation] } : result(query)));
+
+    const gigs = await screen.findByRole("region", { name: "Available gigs" });
+    expect(gigs).toHaveTextContent("Shared soul night");
+    const invitations = screen.getByRole("region", { name: "Invitations" });
+    expect(invitations).toHaveTextContent("Shared soul night");
+    expect(invitations).toHaveTextContent("Opening act");
+    expect(invitations).toHaveTextContent("Invitation received");
+  });
+
+  it("shows promoter performance slots, applicant statuses and ticket quantities", async () => {
+    const acceptedApplication = {
+      ...applicationRow,
+      status: "accepted",
+      invited_at: "2027-01-02T10:00:00Z",
+      responded_at: "2027-01-03T10:00:00Z",
+      confirmed_bookings: [{
+        id: "55555555-5555-4555-8555-555555555555",
+        application_id: applicationRow.id,
+        event_id: eventRow.id,
+        event_title: eventRow.title,
+        slot_id: applicationRow.slot_id,
+        slot_title: "Opening act",
+        promoter_id: promoter.id,
+        band_id: band.id,
+        band_name: band.username,
+        starts_at: eventRow.starts_at,
+        financial_terms: { type: "no_guarantee" },
+        confirmed_at: "2027-01-03T10:00:00Z",
+      }],
+    };
+    const client = clientFor(async (query) => query.includes("TicketInventory") ? {
+      ticket_types: [{
+        id: "type", event_id: eventRow.id, name: "General admission",
+        description: "Standing room", price_pence: 1200, quantity: 50,
+      }],
+      ticket_availability: [{
+        ticket_type_id: "type", event_id: eventRow.id,
+        reserved_quantity: 3, remaining: 47,
+      }],
+    } : query.includes("BookingApplications")
+      ? { gig_applications: [acceptedApplication] } : result(query));
+    render(<MemoryRouter><SharedDashboard account={promoter} client={client} ticketsEnabled /></MemoryRouter>);
+
+    const event = await screen.findByRole("region", { name: "Your events" });
+    expect(event).toHaveTextContent("open ·");
+    expect(event).toHaveTextContent("Opening act");
+    expect(event).toHaveTextContent("Band");
+    expect(event).toHaveTextContent("Booking confirmed");
+    expect(await screen.findByText(/General admission.*3 reserved.*47 remaining of 50/))
+      .toBeInTheDocument();
+  });
+
+  it("shows a venue's advertised availability", async () => {
+    const client = clientFor(async (query) => query.includes("VenueAvailability")
+      ? { venue_availability_by_pk: {
+        venue_id: venue.id, calendar_enabled: true, available_dates: ["2027-07-14"],
+      } } : result(query));
+    mount(venue, client);
+
+    const availability = await screen.findByRole("region", { name: "Venue availability" });
+    expect(await within(availability).findByText("2027-07-14")).toBeInTheDocument();
+  });
+
+  it("refreshes dashboard data after changes made elsewhere", async () => {
+    const user = userEvent.setup();
+    let updated = false;
+    const client = clientFor(async (query) => query.includes("BookingEvents")
+      ? { events: [{ ...eventRow, title: updated ? "Updated shared night" : eventRow.title }] }
+      : result(query));
+    mount(promoter, client);
+    expect(await screen.findByText("Shared soul night")).toBeInTheDocument();
+    updated = true;
+
+    await user.click(screen.getByRole("button", { name: "Refresh dashboard" }));
+
+    expect(await screen.findByText("Updated shared night")).toBeInTheDocument();
+    expect(screen.queryByText("Shared soul night")).not.toBeInTheDocument();
+  });
+
+  it("does not render records belonging to another account", async () => {
+    const otherEvent = {
+      ...eventRow,
+      id: "88888888-8888-4888-8888-888888888888",
+      promoter_id: "other-promoter",
+      title: "Private other event",
+    };
+    const otherApplication = {
+      ...applicationRow,
+      id: "99999999-9999-4999-8999-999999999999",
+      event_id: otherEvent.id,
+      band_id: "other-band",
+      band_name: "Other band",
+      status: "pending",
+    };
+    mount(promoter, clientFor(async (query) => query.includes("BookingEvents")
+      ? { events: [eventRow, otherEvent] }
+      : query.includes("BookingApplications")
+        ? { gig_applications: [applicationRow, otherApplication] }
+        : result(query)));
+
+    const events = await screen.findByRole("region", { name: "Your events" });
+    expect(events).toHaveTextContent("Shared soul night");
+    expect(events).not.toHaveTextContent("Private other event");
+    expect(events).not.toHaveTextContent("Other band");
   });
 });

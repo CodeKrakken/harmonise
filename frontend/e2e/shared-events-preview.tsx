@@ -16,14 +16,15 @@ if (!root) {
 
 const mode = new URLSearchParams(location.search).get("writes");
 const search = new URLSearchParams(location.search);
-const dashboard = search.get("dashboard") === "band";
+const dashboardAccountType = (["band", "promoter", "venue"] as const)
+  .find((type) => type === search.get("dashboard"));
 const profileId = search.get("profile");
 const writesEnabled = mode === "true" || mode === "band" ||
   mode === "promoter" || mode === "venue" || mode === "guest";
-const authenticated = (writesEnabled && mode !== "guest") || dashboard;
+const authenticated = (writesEnabled && mode !== "guest") || Boolean(dashboardAccountType);
 const client = createHasuraClient({
   endpoint: "/__shared-test-graphql",
-  getAccessToken: async () => authenticated ? `${dashboard ? "band" : mode}-token` : null,
+  getAccessToken: async () => authenticated ? `${dashboardAccountType ?? mode}-token` : null,
   allowAnonymous: !authenticated,
 });
 
@@ -33,12 +34,14 @@ createRoot(root).render(
       <SharedReputation client={client} profileId={profileId} profiles={sampleProfiles} />
       <SharedEventHistory client={client} profileId={profileId} />
     </>
-  ) : dashboard ? (
+  ) : dashboardAccountType ? (
     <BrowserRouter>
       <SharedDashboard client={client} account={{
-        id: "band", username: "Test band", email: "band@example.test",
-        accountType: "band",
-      }} reviewsEnabled />
+        id: dashboardAccountType,
+        username: `Test ${dashboardAccountType}`,
+        email: `${dashboardAccountType}@example.test`,
+        accountType: dashboardAccountType,
+      }} reviewsEnabled ticketsEnabled={dashboardAccountType === "promoter"} />
     </BrowserRouter>
   ) : <SharedEventsPage
     client={client}

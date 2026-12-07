@@ -19044,3 +19044,82 @@ functions.yaml, tables.yaml, public_create_ticket_type.yaml, public_reserve_tick
 Validation: Full Vitest coverage suite passed: 920 tests passed, 3 skipped; statements, branches, functions, and lines are all 100%. Playwright passed 28/28. Focused UI tests passed 110/110. Production build passed, and git diff --check passed.
 Outstanding: The migration and permissions were tested locally with schema tests, but have not been applied to or verified against a live Hasura/Neon instance.
 Task 6 is complete.
+
+TASK 7
+
+## Task 7 of 8 — Connect and test dashboards
+Tasks 1–6 are complete. Implement Task 7 only.
+
+### Objective
+Ensure the band, promoter and venue dashboards use live Hasura data rather than localStorage or outdated local state, and correctly reflect the functionality migrated in Tasks 1–6.
+
+### Scope
+
+1. Inspect the existing dashboards, data stores, components and tests.
+2. Connect the **band dashboard** to Hasura data:
+
+- Available gigs.
+- Submitted applications and their statuses.
+- Invitations.
+- Upcoming confirmed bookings.
+- Past performances.
+- Reviews and reputation.
+3. Connect the **promoter dashboard** to Hasura data:
+
+- Events and performance slots.
+- Band applications and invitations.
+- Confirmed bookings.
+- Venue applications and booking statuses.
+- Ticket types, quantities and sales.
+- Reviews and reputation.
+4. Connect the **venue dashboard** to Hasura data:
+
+- Availability.
+- Incoming booking requests and their statuses.
+- Upcoming confirmed events.
+- Event history.
+- Reviews and reputation.
+5. Ensure dashboard information updates correctly after relevant actions, including applications, invitations, booking decisions, completed events, reviews and ticket reservations.
+6. Ensure each account sees only the data it is authorised to access.
+7. Remove any remaining localStorage dependencies from dashboard data retrieval where they relate to functionality migrated in Tasks 1–6.
+8. Preserve the existing dashboard design and behaviour. Do not redesign the UI.
+
+### Testing requirements
+
+- Follow strict TDD: write failing tests before implementation.
+- Add tests for dashboard data retrieval, filtering, empty states, loading states and error states.
+- Add Hasura integration tests for data access and permissions.
+- Add Playwright tests for all three account types, using separate accounts and realistic data.
+- Test that dashboard information reflects changes made elsewhere in the application.
+- Test that users cannot see another account's private information.
+- Maintain the 100% coverage target.
+- Run the full existing test suite and production build.
+
+### Restrictions
+
+- Do not modify Tasks 1–6 unless a genuine integration defect prevents dashboard functionality.
+- Do not start Task 8.
+- Do not introduce new features or redesign the dashboards.
+- Do not migrate unrelated localStorage data.
+- Do not redesign the database or authentication architecture.
+- Do not introduce unnecessary dependencies or abstractions.
+- Do not use TypeScript `any`.
+- Do not expand the agreed roadmap.
+
+### Completion report
+When finished, report:
+
+1. Dashboard functionality connected to Hasura.
+2. Any remaining localStorage dependencies relevant to these dashboards.
+3. Files changed.
+4. Tests run and results.
+5. Any outstanding problems.
+Stop after reporting. Wait for approval before proceeding to Task 8.
+
+Task 7 — Connect and test dashboards
+Hasura dashboards: Signed-in remote accounts now use SharedDashboard by default rather than the localStorage dashboard. Band dashboards list available gigs, applications, invitations, bookings, performances, and reputation. Promoter dashboards show event slots, application statuses, venue requests, ticket types, quantities, and reservations. Venue dashboards show requests, upcoming and past events, availability, and reputation. Added a refresh action that reloads dashboard data and its ticket and reputation summaries.
+LocalStorage: The authenticated remote dashboard no longer retrieves its data from localStorage. The explicitly selected local/demo dashboard still does so, intentionally.
+Files changed: README.md, RemoteApp.tsx, RemoteApp.test.tsx, SharedDashboard.tsx, SharedDashboard.test.tsx, profiles.spec.ts, shared-events-preview.tsx, and dashboardMetadata.test.ts.
+Tests: Full coverage suite passed: 935 passed, 3 skipped; statements, branches, functions, and lines are all 100%. Playwright passed 29/29. Production build and git diff --check passed.
+Outstanding: Hasura permissions and data flows were tested through metadata/database contracts and mocked GraphQL browser tests, not against a live isolated Hasura/Neon service. The build also retains existing React Native Web directive and large-chunk warnings.
+Task 7 is complete. I’ll stop here and wait for approval before Task 8.
