@@ -12,6 +12,59 @@ TypeScript.
 - `npm run e2e` runs Playwright tests.
 - `npm run build` checks types and builds the app.
 
+### Native development
+
+The iOS and Android app is isolated in `native/`; it supports Clerk
+authentication and account provisioning but does not yet include the web
+app's other features. It uses Expo SDK 58, React 19.3 and React
+Native 0.88.2 independently of the web dependencies. Use Node.js 22.13 or
+later on the 22 line, 24.3 or later on the 24 line, or 26 or later.
+
+Copy `native/.env.example` to `native/.env.local` and set
+`EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` to the publishable key for the same
+Clerk instance as the web app, and `EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT`
+to the reachable Hasura GraphQL endpoint. These values are included in the
+app bundle: never put Clerk secret keys, Hasura admin secrets or other
+credentials in Expo public variables. On a physical device, the endpoint
+must be reachable from the device; `localhost` refers to the device itself.
+Use HTTPS outside a controlled local development environment.
+
+Enable Clerk's Native API, email/password sign-up and sign-in, email-code
+verification, first-name collection and email-code Device Trust in the Clerk dashboard. The existing
+`hasura` JWT template and Hasura identity claims described below are also
+required. Native API access bypasses browser CAPTCHA challenges; review
+Clerk's native abuse-protection guidance before enabling it in production.
+Use a disposable Clerk and Hasura environment for initial verification.
+
+From the repository root (the native tests use the root Vitest installation):
+
+```sh
+npm ci
+npm ci --prefix native
+npm run native:typecheck
+npm exec -- vitest run --root native
+npm run native
+```
+
+Install the current Expo Go app on an Android or iOS device, connect it to
+the same network as the development machine, and scan the QR code. On a
+physical iOS device, sign in to Expo Go and run `npx --prefix native expo
+login` using the same Expo account. Alternatively, `npm run native:android`
+opens Expo Go in a configured Android emulator, and `npm run native:ios`
+opens it in an iOS simulator on macOS. These commands start Expo Go, not a
+native development build.
+
+Clerk's recommended SecureStore token cache persists the device session
+across restarts. MFA, password reset and other Clerk session tasks are not
+implemented in the native UI. Account provisioning reuses the existing
+Hasura store after sign-in and checks for an existing account before creating
+one, including on retry after an uncertain failure. Concurrent requests in
+one native process share a single provisioning attempt. Exactly-once
+provisioning across separate devices or the web cannot be guaranteed by
+this client-side check; that requires server-side idempotency or coordination.
+The existing Hasura integration and its permissions remain unverified against
+a live deployment.
+
 ## Current milestone
 
 The app shows sample band, promoter and venue profiles
@@ -41,7 +94,7 @@ verifying playback with the providers.
 | Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
 | Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
 | Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. Shared data is not live-verified. |
-| Platform | React Native Web with Vite; native iOS and Android builds are not configured. |
+| Platform | React Native Web with Vite; a separate Expo app implements native authentication and account provisioning, pending manual verification. |
 
 Browser-local data is a demo, not shared or tamper-resistant. Shared
 Hasura features have local database-contract tests but are not production
@@ -70,8 +123,8 @@ tabs or devices. No payment is collected.
 - Band media supports opt-in YouTube, SoundCloud, Spotify and Vimeo
   players for recognised public link formats. Other links remain
   external links; provider privacy and embedding restrictions still apply.
-- Native iOS and Android apps are not configured. Real payment processing
-  remains deliberately out of scope.
+- Native iOS and Android feature migration and verification remain pending.
+  Real payment processing remains deliberately out of scope.
 
 ### Ticketing privacy preparation
 

@@ -1,0 +1,26 @@
+{
+  "name": "harmonise-native",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clerk/expo": "^4.18.4",
+    "expo": "~58.1.1",
+    "expo-secure-store": "~58.0.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "~19.3.0",
+    "react-test-renderer": "19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

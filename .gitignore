@@ -1,4 +1,7 @@
 node_modules/
+.expo/
+native/.env*
+!native/.env.example
 coverage/
 dist/
 playwright-report/

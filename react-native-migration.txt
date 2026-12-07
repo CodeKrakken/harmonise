@@ -1,0 +1,195 @@
+REACT NATIVE MIGRATION
+
+1. Expo project configuration.
+2. Native authentication.
+3. Navigation.
+4. Shared storage and backend integration.
+5. Profile components.
+6. Event and booking components.
+7. Dashboards.
+8. Ticketing and reviews.
+9. Testing and native builds.
+
+
+==================================
+
+1. Expo project configuration.
+
+PROMPT a
+======
+
+Prepare Harmonise for native iOS and Android development using Expo and React Native.
+
+### Objective
+Establish a working Expo project alongside the existing application.
+
+### Instructions
+
+1. Inspect the existing package configuration and identify the current React, React Native and TypeScript versions.
+2. Check compatibility with Expo and select an appropriate Expo SDK version.
+3. Configure Expo using compatible dependency versions.
+4. Create the native application entry point and minimum required Expo configuration.
+5. Configure TypeScript for the Expo application.
+6. Add convenient npm scripts for starting Expo and running its development tools.
+7. Ensure the project can start in Expo Go or an appropriate development build.
+8. Keep the existing Vite application working and unchanged.
+9. Do not migrate any existing components yet.
+10. Do not change Hasura, Neon, Clerk configuration, database migrations or backend code.
+
+### Constraints
+
+- Use the least disruptive project structure.
+- Do not upgrade unrelated dependencies.
+- Avoid unnecessary packages.
+- Do not introduce duplicate business logic.
+- Do not use TypeScript `any`.
+- Preserve all existing tests.
+- Use the cheapest suitable Copilot model.
+
+### Acceptance criteria
+
+- Expo starts successfully.
+- TypeScript checks pass.
+- The existing Vite application still builds.
+- Existing tests still pass.
+- A minimal native application launches successfully.
+- Document the commands needed to run the native application.
+
+Report changed files, dependency changes and test results. Stop after this milestone; do not begin authentication or component migration.
+
+Do not run tests, builds, TypeScript checks, Expo commands or other verification commands.
+
+Implement the requested changes only. At the end, provide:
+
+Files created or modified.
+
+Dependencies added, removed or changed.
+
+Exact commands I should run manually to verify the work.
+
+Any configuration or setup steps requiring my input.
+
+Do not proceed to the next milestone.
+
+RESPONSE
+========
+
+Created: native/ app, configuration and lockfile. Modified: package.json, .gitignore, README.md.
+
+Native dependencies: Expo SDK 58, React 19.3, React Native 0.88.2 and TypeScript 6.0. Web dependencies are unchanged.
+
+Manual verification from the repository root:
+
+
+Install Expo Go and scan the QR code. Physical iOS requires signing into the same Expo account in Expo Go and the CLI; iOS Simulator requires macOS.
+
+No tests, builds, type checks or Expo commands were run, as requested. Startup and launch remain unverified.
+
+==================================
+
+2. Native authentication.
+
+This is Milestone 2. The focus is replacing Clerk's web integration without changing the authentication behaviour already established in Task 8A.
+
+PROMPT
+======
+
+## Objective
+
+Implement native Clerk authentication in the Expo application using the supported Expo-compatible Clerk SDK.
+
+The existing web application must remain unchanged.
+
+## 1. Inspect existing authentication
+
+Inspect only:
+- `native/` application structure.
+- Existing `RemoteAuthPage.tsx`.
+- Existing `RemoteApp.tsx`.
+- Existing account provisioning logic.
+- Existing Clerk configuration and authentication tests.
+
+Identify the authentication behaviour that must be preserved.
+
+## 2. Implement native authentication
+
+Use Clerk's Expo-compatible SDK.
+
+Implement:
+- Clerk provider configuration.
+- Registration with email and password.
+- Email verification using verification codes.
+- Sign-in with email and password.
+- New-device verification using email codes (`needs_client_trust`).
+- Verification code resending.
+- Sign-out.
+- Authentication state persistence across application restarts.
+- Appropriate loading and error states.
+
+Use Expo SecureStore where required for secure token/session storage.
+
+## 3. Preserve existing backend integration
+
+Reuse the existing Hasura account provisioning and profile logic.
+
+Requirements:
+- Exactly one account provisioning path.
+- No duplicate account creation.
+- Preserve band, promoter and venue account types.
+- Preserve existing Clerk user IDs and Hasura identity claims.
+- Keep authentication and account provisioning separate.
+- Never expose Clerk secret keys or Hasura admin secrets in the mobile application.
+
+Do not modify database schemas, migrations, Hasura metadata or permissions.
+
+## 4. Native interface
+
+Create a simple native authentication interface using React Native components.
+
+Include:
+- Sign-in screen.
+- Registration screen.
+- Email verification screen.
+- New-device verification screen.
+- Appropriate error and loading states.
+
+Do not attempt a visual redesign. Keep styling simple and functional.
+
+## 5. Testing
+
+Adapt existing authentication tests where practical.
+
+Write focused tests for:
+- Registration.
+- Email verification.
+- Normal sign-in.
+- New-device verification.
+- Invalid verification codes.
+- Resending verification codes.
+- Sign-out.
+- Account provisioning occurring exactly once.
+
+Do not run tests or verification commands.
+
+## Constraints
+
+- Use the cheapest suitable Copilot model.
+- Do not analyse the entire repository.
+- Do not modify the existing Vite application.
+- Do not upgrade unrelated dependencies.
+- Do not change backend functionality.
+- Do not introduce unnecessary abstractions or dependencies.
+- Do not use TypeScript `any`.
+- Do not perform manual testing, builds, type checks or test execution.
+- Do not begin Milestone 3.
+
+## Completion report
+
+Provide:
+1. Files created or modified.
+2. Dependencies added or changed.
+3. Configuration steps requiring my input.
+4. Exact commands I should run manually.
+5. Any known limitations or unfinished functionality.
+
+Stop when implementation is complete.
