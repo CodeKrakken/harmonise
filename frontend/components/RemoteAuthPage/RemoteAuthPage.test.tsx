@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import { RemoteAuthPage } from "./RemoteAuthPage";
 
 const clerk = vi.hoisted(() => ({
@@ -46,35 +45,7 @@ vi.mock("@clerk/react/legacy", () => ({
   }),
 }));
 
-function createClient(): {
-  client: HasuraClient;
-  request: ReturnType<typeof vi.fn>;
-} {
-  const request = vi.fn(async (
-    query: string,
-    _variables?: Record<string, unknown>,
-  ): Promise<unknown> => {
-    const result: Record<string, unknown> = {};
-    for (const match of query.matchAll(/(insert_[a-z_]+_one)\s*\(/g)) {
-      const operation = match[1];
-      result[operation] = operation === "insert_user_accounts_one" ||
-        operation === "insert_profiles_one"
-        ? { id: "clerk-user-id" }
-        : { profile_id: "clerk-user-id" };
-    }
-
-    return result;
-  });
-  const client: HasuraClient = {
-    request: async <Data,>(
-      query: string,
-      variables?: Record<string, unknown>,
-    ): Promise<Data> =>
-      await request(query, variables) as Data,
-  };
-
-  return { client, request };
-}
+const request = vi.fn();
 
 async function fillRegistrationForm(
   accountType: "band" | "promoter" | "venue" = "band",
@@ -97,7 +68,13 @@ async function fillRegistrationForm(
 }
 
 describe("RemoteAuthPage", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
+    request.mockReset();
+    vi.stubGlobal("fetch", request);
     clerk.activateSignIn.mockReset();
     clerk.activateSignUp.mockReset();
     clerk.signInCreate.mockReset();
@@ -123,11 +100,9 @@ describe("RemoteAuthPage", () => {
       status: "missing_requirements",
       unverifiedFields: ["email_address"],
     });
-    const { client, request } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -154,7 +129,7 @@ describe("RemoteAuthPage", () => {
   });
 
   it.each(["band", "promoter", "venue"] as const)(
-    "verifies email and provisions the %s account and profile",
+    "verifies email for the %s account without provisioning it",
     async (accountType) => {
       clerk.signUpCreate.mockResolvedValue({
         status: "missing_requirements",
@@ -168,11 +143,9 @@ describe("RemoteAuthPage", () => {
         username: "Night Owls",
       };
       const onAuthenticated = vi.fn();
-      const { client, request } = createClient();
       render(
         <RemoteAuthPage
           mode="register"
-          client={client}
           onAuthenticated={onAuthenticated}
         />,
       );
@@ -193,19 +166,9 @@ describe("RemoteAuthPage", () => {
         .toHaveBeenCalledWith({ code: "123456" });
       expect(clerk.activateSignUp)
         .toHaveBeenCalledWith({ session: "session-id" });
-      expect(request).toHaveBeenCalledOnce();
-      expect(request.mock.calls[0][0])
-        .toContain(`insert_${accountType}_profiles_one`);
-      expect(request.mock.calls[0][1]).toMatchObject({
-        account: { account_type: accountType },
-        profile: { account_type: accountType },
-      });
-      expect(onAuthenticated).toHaveBeenCalledWith({
-        id: "clerk-user-id",
-        email: "artist@example.com",
-        username: "Night Owls",
-        accountType,
-      });
+      expect(request).not.toHaveBeenCalled();
+      expect(onAuthenticated).toHaveBeenCalledOnce();
+      expect(onAuthenticated).toHaveBeenCalledWith();
       expect(await screen.findByRole("status"))
         .toHaveTextContent("Account created and email verified.");
     },
@@ -222,12 +185,10 @@ describe("RemoteAuthPage", () => {
       })
       .mockResolvedValueOnce({ status: "complete" });
     const onAuthenticated = vi.fn();
-    const { client, request } = createClient();
     const user = userEvent.setup();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={onAuthenticated}
       />,
     );
@@ -246,61 +207,31 @@ describe("RemoteAuthPage", () => {
 
     expect(await screen.findByRole("status"))
       .toHaveTextContent("Account created and email verified.");
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     expect(onAuthenticated).toHaveBeenCalledOnce();
   });
 
-  it("provisions accounts when Clerk completes sign-up without verification", async () => {
+  it("leaves account provisioning to the app when Clerk completes sign-up without verification", async () => {
     clerk.signUpCreate.mockResolvedValue({
       status: "complete",
       createdSessionId: "session-id",
     });
     const onAuthenticated = vi.fn();
-    const { client, request } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={onAuthenticated}
       />,
     );
 
     await fillRegistrationForm();
 
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
     expect(onAuthenticated).toHaveBeenCalledOnce();
+    expect(onAuthenticated).toHaveBeenCalledWith();
     expect(await screen.findByRole("status"))
       .toHaveTextContent("Account created for Night Owls.");
   });
-
-  it.each(["promoter", "venue"] as const)(
-    "provisions a completed %s signup",
-    async (accountType) => {
-      clerk.signUpCreate.mockResolvedValue({
-        status: "complete",
-        createdSessionId: "session-id",
-      });
-      clerk.signUpData.unsafeMetadata = {
-        accountType,
-        username: "Night Owls",
-      };
-      const onAuthenticated = vi.fn();
-      const { client } = createClient();
-      render(
-        <RemoteAuthPage
-          mode="register"
-          client={client}
-          onAuthenticated={onAuthenticated}
-        />,
-      );
-
-      await fillRegistrationForm(accountType);
-
-      expect(onAuthenticated).toHaveBeenCalledWith(
-        expect.objectContaining({ accountType }),
-      );
-    },
-  );
 
   it("reports incomplete Clerk signup details", async () => {
     clerk.signUpCreate.mockResolvedValue({
@@ -311,11 +242,9 @@ describe("RemoteAuthPage", () => {
       accountType: "artist",
       username: "Night Owls",
     };
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -345,11 +274,9 @@ describe("RemoteAuthPage", () => {
       username,
     };
     const onAuthenticated = vi.fn();
-    const { client, request } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={onAuthenticated}
       />,
     );
@@ -375,20 +302,18 @@ describe("RemoteAuthPage", () => {
       username: undefined,
     };
     const onAuthenticated = vi.fn();
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={onAuthenticated}
       />,
     );
 
     await fillRegistrationForm();
 
-    expect(onAuthenticated).toHaveBeenCalledWith(
-      expect.objectContaining({ username: "Night Owls" }),
-    );
+    expect(clerk.activateSignUp)
+      .toHaveBeenCalledWith({ session: "session-id" });
+    expect(onAuthenticated).toHaveBeenCalledOnce();
   });
 
   it("signs in and delegates account loading to the app", async () => {
@@ -397,11 +322,9 @@ describe("RemoteAuthPage", () => {
       createdSessionId: "session-id",
     });
     const onAuthenticated = vi.fn();
-    const { client, request } = createClient();
     render(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={onAuthenticated}
       />,
     );
@@ -430,11 +353,9 @@ describe("RemoteAuthPage", () => {
     clerk.signUpCreate.mockRejectedValue(
       new Error("Email address is already in use."),
     );
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -447,11 +368,9 @@ describe("RemoteAuthPage", () => {
 
   it("reports when Clerk is still loading during registration", async () => {
     clerk.signUpLoaded = false;
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -485,11 +404,9 @@ describe("RemoteAuthPage", () => {
     clerk.attemptEmailVerification.mockResolvedValue({
       status: "missing_requirements",
     });
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -516,11 +433,9 @@ describe("RemoteAuthPage", () => {
       status: "missing_requirements",
       unverifiedFields: [],
     });
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -537,11 +452,9 @@ describe("RemoteAuthPage", () => {
     clerk.signInCreate.mockResolvedValue({
       status: "needs_second_factor",
     });
-    const { client } = createClient();
     const { rerender } = render(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -558,7 +471,6 @@ describe("RemoteAuthPage", () => {
     rerender(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -580,11 +492,9 @@ describe("RemoteAuthPage", () => {
 
   it("uses a generic message for unstructured Clerk errors", async () => {
     clerk.signInCreate.mockRejectedValue("network unavailable");
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -615,11 +525,9 @@ describe("RemoteAuthPage", () => {
 
   it("reports when Clerk is still loading during sign-in", async () => {
     clerk.signInLoaded = false;
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -644,11 +552,9 @@ describe("RemoteAuthPage", () => {
     clerk.signInCreate.mockResolvedValue({
       status: "missing_requirements",
     });
-    const { client } = createClient();
     render(
       <RemoteAuthPage
         mode="login"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -674,11 +580,9 @@ describe("RemoteAuthPage", () => {
       status: "missing_requirements",
       unverifiedFields: ["email_address"],
     });
-    const { client } = createClient();
     const { rerender } = render(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );
@@ -692,7 +596,6 @@ describe("RemoteAuthPage", () => {
     rerender(
       <RemoteAuthPage
         mode="register"
-        client={client}
         onAuthenticated={vi.fn()}
       />,
     );

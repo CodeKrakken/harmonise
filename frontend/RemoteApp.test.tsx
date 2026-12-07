@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
@@ -23,15 +24,6 @@ const clerk = vi.hoisted(() => ({
   },
 }));
 
-const authCompletion = vi.hoisted(() => ({
-  account: null as {
-    id: string;
-    username: string;
-    email: string;
-    accountType: "band";
-  } | null,
-}));
-
 vi.mock("@clerk/react", () => ({
   ClerkProvider: ({
     children,
@@ -46,11 +38,11 @@ vi.mock("./components/RemoteAuthPage/RemoteAuthPage", () => ({
   RemoteAuthPage: ({
     onAuthenticated,
   }: {
-    onAuthenticated: (account?: typeof authCompletion.account) => void;
+    onAuthenticated: () => void;
   }) => (
     <button
       type="button"
-      onClick={() => onAuthenticated(authCompletion.account ?? undefined)}
+      onClick={() => onAuthenticated()}
     >
       Complete authentication
     </button>
@@ -282,7 +274,6 @@ describe("RemoteApp", () => {
     clerk.userState.isLoaded = true;
     clerk.userState.isSignedIn = false;
     clerk.userState.user = null;
-    authCompletion.account = null;
     window.history.pushState({}, "", "/");
   });
 
@@ -1398,6 +1389,65 @@ describe("RemoteApp", () => {
       .toHaveTextContent("Hasura did not save account.");
   });
 
+  it("provisions a new account only once across concurrent effect runs", async () => {
+    const { fetcher } = setupBackend({ account: null });
+    let accountExists = false;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const account = {
+      id: "clerk-new-user",
+      name: "New Venue",
+      email: "venue@example.com",
+      account_type: "venue",
+    };
+    const provisions: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      if (query.includes("AccountById")) {
+        await gate;
+        return jsonResponse({
+          data: { user_accounts_by_pk: accountExists ? account : null },
+        });
+      }
+      if (query.includes("ProvisionAccount")) {
+        provisions.push(query);
+        if (accountExists) {
+          return jsonResponse({ errors: [{
+            message: 'Uniqueness violation. duplicate key value violates unique constraint "user_accounts_pkey"',
+          }] });
+        }
+        accountExists = true;
+        return jsonResponse({ data: {
+          insert_user_accounts_one: { id: account.id },
+          insert_profiles_one: { id: account.id },
+          insert_venue_profiles_one: { profile_id: account.id },
+        } });
+      }
+      return fetcher(input, init);
+    }));
+    const clerkUser = () => ({
+      firstName: "New Venue",
+      primaryEmailAddress: { emailAddress: "venue@example.com" },
+      unsafeMetadata: { accountType: "venue", username: "New Venue" },
+    });
+    setSignedIn(account.id, clerkUser());
+    window.history.pushState({}, "", "/");
+    const page = render(<StrictMode><RemoteApp /></StrictMode>);
+
+    clerk.userState.user = clerkUser();
+    page.rerender(<StrictMode><RemoteApp /></StrictMode>);
+    clerk.auth.getToken = vi.fn(async () => "hasura-session-token");
+    page.rerender(<StrictMode><RemoteApp /></StrictMode>);
+    release();
+
+    expect(await screen.findByText("New Venue")).toBeVisible();
+    expect(provisions).toHaveLength(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("signs out and shows sign-out errors", async () => {
     setupBackend({
       account: {
@@ -1488,12 +1538,6 @@ describe("RemoteApp", () => {
       },
       unsafeMetadata: { accountType: "band" },
     });
-    authCompletion.account = {
-      id: "clerk-registered-user",
-      username: "Registered User",
-      email: "registered@example.com",
-      accountType: "band",
-    };
     const user = userEvent.setup();
 
     renderRemote("/login");

@@ -321,6 +321,9 @@ function RemoteApplication({
   const [profilesLoading, setProfilesLoading] = useState(true);
   const [profilesError, setProfilesError] = useState("");
   const [signOutError, setSignOutError] = useState("");
+  const accountLookups = useRef(
+    new Map<string, Promise<LocalAccount | undefined>>(),
+  );
   const sharedPreview =
     import.meta.env.VITE_SHARED_BOOKINGS_PREVIEW === "true";
   const retention = useLocalReservationRetention(!sharedPreview);
@@ -375,37 +378,52 @@ function RemoteApplication({
     setAccountLoading(true);
     setAccountError("");
 
+    async function findOrProvisionAccount(): Promise<LocalAccount | undefined> {
+      let account = await store.getAccountById(
+        authenticatedUserId,
+      );
+
+      if (!account && user) {
+        const accountType = accountTypeFromMetadata(
+          user.unsafeMetadata,
+        );
+        const username = (
+          isRecord(user.unsafeMetadata) &&
+          typeof user.unsafeMetadata.username === "string"
+        )
+          ? user.unsafeMetadata.username
+          : user.firstName ??
+          (isRecord(user.unsafeMetadata) &&
+          typeof user.unsafeMetadata.name === "string"
+            ? user.unsafeMetadata.name
+            : undefined);
+        const email = getUserEmail(user);
+
+        if (accountType && username && email) {
+          account = await store.provisionAccount({
+            id: authenticatedUserId,
+            username,
+            email,
+            accountType,
+          });
+        }
+      }
+
+      return account;
+    }
+
     async function loadAccount(): Promise<void> {
       try {
-        let account = await store.getAccountById(
-          authenticatedUserId,
-        );
-
-        if (!account && user) {
-          const accountType = accountTypeFromMetadata(
-            user.unsafeMetadata,
-          );
-          const username = (
-            isRecord(user.unsafeMetadata) &&
-            typeof user.unsafeMetadata.username === "string"
-          )
-            ? user.unsafeMetadata.username
-            : user.firstName ??
-            (isRecord(user.unsafeMetadata) &&
-            typeof user.unsafeMetadata.name === "string"
-              ? user.unsafeMetadata.name
-              : undefined);
-          const email = getUserEmail(user);
-
-          if (accountType && username && email) {
-            account = await store.provisionAccount({
-              id: authenticatedUserId,
-              username,
-              email,
-              accountType,
-            });
-          }
+        // Concurrent effect runs (StrictMode, Clerk user/token changes) share one
+        // lookup-then-provision sequence per user so only one insert is attempted.
+        let lookup = accountLookups.current.get(authenticatedUserId);
+        if (!lookup) {
+          lookup = findOrProvisionAccount().finally(() => {
+            accountLookups.current.delete(authenticatedUserId);
+          });
+          accountLookups.current.set(authenticatedUserId, lookup);
         }
+        const account = await lookup;
 
         if (!account) {
           throw new Error(
@@ -437,14 +455,7 @@ function RemoteApplication({
     };
   }, [isLoaded, isSignedIn, userId, userLoaded, user, store]);
 
-  function handleAuthenticated(
-    account?: LocalAccount,
-  ): void {
-    if (account) {
-      setCurrentAccount(account);
-      setAccountLoading(false);
-    }
-
+  function handleAuthenticated(): void {
     setProfilesLoading(true);
     setProfilesError("");
     void store.getAllProfiles()
@@ -604,7 +615,6 @@ function RemoteApplication({
             element={
               <RemoteAuthPage
                 mode="register"
-                client={client}
                 onAuthenticated={handleAuthenticated}
               />
             }
@@ -614,7 +624,6 @@ function RemoteApplication({
             element={
               <RemoteAuthPage
                 mode="login"
-                client={client}
                 onAuthenticated={handleAuthenticated}
               />
             }

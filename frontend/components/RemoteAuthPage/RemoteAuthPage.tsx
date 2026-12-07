@@ -4,19 +4,13 @@ import {
   useSignUp,
 } from "@clerk/react/legacy";
 
-import { createAccountProfileStore } from "../../../backend/hasura/accountProfileStore";
-import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
-import type {
-  AccountType,
-  LocalAccount,
-} from "../../../shared.types";
+import type { AccountType } from "../../../shared.types";
 import { AuthForm } from "../AuthForm/AuthForm";
 import type { AuthSubmission } from "../AuthForm/AuthForm";
 
 type RemoteAuthPageProps = {
   mode: "login" | "register";
-  client: HasuraClient;
-  onAuthenticated: (account?: LocalAccount) => void;
+  onAuthenticated: () => void;
 };
 
 function isAccountType(value: unknown): value is AccountType {
@@ -62,7 +56,6 @@ function getErrorMessage(error: unknown): string {
 
 function RemoteAuthPage({
   mode,
-  client,
   onAuthenticated,
 }: RemoteAuthPageProps) {
   const { isLoaded: signInLoaded, signIn, setActive: activateSignIn } =
@@ -100,17 +93,8 @@ function RemoteAuthPage({
       );
     }
 
-    const account = {
-      id: signUp.createdUserId,
-      email: signUp.emailAddress,
-      username,
-      accountType: signUp.unsafeMetadata.accountType,
-    };
-
     await activateSignUp({ session: signUp.createdSessionId });
-    await createAccountProfileStore(client)
-      .provisionAccount(account);
-    onAuthenticated(account);
+    onAuthenticated();
   }
 
   async function submit(

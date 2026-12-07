@@ -19365,3 +19365,41 @@ Extend live authenticated GraphQL and browser tests for the requested account, p
 Keep production feature flags unchanged; run unit tests and the build, then report actual live results separately.
 Existing commands are npm test and npm run e2e. The new live command will be defined after approval. No remote connections, migrations, configuration changes or tests were performed.
 
+DEBUG DUPLICATE ACCOUNTS
+
+
+RemoteAuthPage.test.tsx
+Page tests are updated. Now the RemoteApp regression tests.
+
+RemoteAuthPage.tsx
+The duplicate-insert fix is done: RemoteApp is now the only place that provisions accounts, and it can no longer attempt the insert twice for one user. The full coverage suite and the production build both pass. I did not run the live registration flow against Hasura or Clerk, so the real error is still unconfirmed against the live services.
+
+Changes
+RemoteAuthPage.tsx
+Registration completion no longer provisions the account. It still runs the same sign-up validation, activates the Clerk session, then calls onAuthenticated() with no argument.
+I removed the client prop and the account argument because nothing uses them any more.
+RemoteApp.tsx
+The account-loading effect now does the whole look-up-then-create sequence as one step per user ID. The step covers getAccountById() and, if needed, provisionAccount().
+Each user ID has at most one such step in flight. Concurrent effect runs (StrictMode, Clerk user or token changes) wait for that step instead of starting their own.
+The in-flight entry is removed when the step finishes, so failures keep the existing error messages and a later retry starts fresh.
+handleAuthenticated() no longer takes an account, since the page no longer passes one.
+I added no upserts or conflict handling, and I changed no schema or data.
+Tests
+I wrote the tests first and confirmed 7 failed before the fix.
+
+RemoteApp.test.tsx
+New regression test: under StrictMode, with the account lookup held open and the Clerk user and getToken identity changing mid-flight, ProvisionAccount is called exactly once.
+The mock backend rejects a second insert with the user_accounts_pkey error, and the test checks no alert appears.
+The mocked RemoteAuthPage and the "refreshes profiles after authentication" test were updated for the new no-argument callback.
+RemoteAuthPage.test.tsx
+Registration, with or without email verification, now asserts no network call and onAuthenticated() called with no arguments.
+The tests for validation errors and Clerk failures are unchanged.
+Two tests became obsolete and are gone or rewritten: the per-role provisioning tests and the one that checked the account object passed to onAuthenticated.
+Results
+Targeted tests: RemoteApp.test.tsx and the RemoteAuthPage tests pass (100 tests).
+Full coverage suite: 934 passed, 3 skipped, with 100% statements, branches, functions and lines.
+tsc -b and npm run build: both pass. The build still prints the existing React Native Web "use client" and large-chunk warnings.
+git diff --check: clean.
+Playwright: I did not run it. The demo-mode suite doesn't use RemoteApp or RemoteAuthPage.
+One behaviour change: the "Account created…" notice on the registration form now appears before Hasura has finished creating the account. If provisioning fails, the error shows through the app's existing account error message instead of the form.
+
