@@ -19123,3 +19123,103 @@ Files changed: README.md, RemoteApp.tsx, RemoteApp.test.tsx, SharedDashboard.tsx
 Tests: Full coverage suite passed: 935 passed, 3 skipped; statements, branches, functions, and lines are all 100%. Playwright passed 29/29. Production build and git diff --check passed.
 Outstanding: Hasura permissions and data flows were tested through metadata/database contracts and mocked GraphQL browser tests, not against a live isolated Hasura/Neon service. The build also retains existing React Native Web directive and large-chunk warnings.
 Task 7 is complete. I’ll stop here and wait for approval before Task 8.
+
+TASK 8
+
+## Task 8 of 8 — Release verification and deployment
+
+Tasks 1–7 are complete. This is the final roadmap task.
+
+### Objective
+
+Test the complete application as a real multi-user product, resolve release-blocking defects and prepare Harmonise for production deployment.
+
+### Scope
+
+1. **Complete workflow testing**
+   - Register and verify band, promoter and venue accounts.
+   - Create and edit profiles.
+   - Create events and performance slots.
+   - Apply for gigs and send invitations.
+   - Confirm bookings.
+   - Manage venue availability and booking requests.
+   - Complete events and submit reciprocal reviews.
+   - Check reputation calculations and updates.
+   - Create tickets and make reservations/sales.
+
+2. **Multi-user and permissions testing**
+   - Test workflows using separate accounts for all three account types.
+   - Confirm users cannot access or modify another user's private data.
+   - Confirm Hasura permissions enforce the intended access restrictions.
+   - Test persistence across sessions, browsers and devices.
+
+3. **Application quality**
+   - Run the complete unit and integration test suites.
+   - Run all Playwright end-to-end tests.
+   - Check coverage against the 100% target.
+   - Run the production build.
+   - Check for TypeScript errors, console errors and broken routes.
+   - Check responsive layouts and accessibility.
+   - Check that no production functionality depends on development-only configuration or localStorage data.
+
+4. **Production deployment**
+   - Inspect the existing deployment configuration.
+   - Confirm production environment variables and Clerk/Hasura configuration.
+   - Deploy the application using the existing deployment approach, if configured.
+   - Test the deployed application, including registration, authentication and database connectivity.
+
+### Defect handling
+
+Fix defects that prevent the agreed MVP functionality from working correctly.
+
+Do not use this task as an opportunity to refactor unrelated code, redesign the application or add features.
+
+If a problem requires infrastructure changes, credentials or decisions from me, explain exactly what is needed and stop rather than guessing.
+
+### Restrictions
+
+- Do not add features outside the agreed roadmap.
+- Do not introduce payment processing.
+- Do not add native mobile applications.
+- Do not introduce unnecessary dependencies or abstractions.
+- Do not use TypeScript `any`.
+- Do not redesign the database or authentication architecture.
+- Do not expand the agreed roadmap.
+
+### Completion report
+
+When finished, report:
+
+1. Complete workflows tested and their results.
+2. Unit, integration and Playwright test results.
+3. Coverage results.
+4. Production build results.
+5. Security and permissions test results.
+6. Deployment status and production URL, if deployed.
+7. Any remaining defects or release blockers.
+
+Clearly distinguish between tests actually performed and checks that remain outstanding.
+
+Stop after reporting. Wait for my approval before making further changes.
+
+Task 8 — Release verification report
+Workflows tested: The demo-mode Playwright suite passed 29/29 tests. A local browser smoke check loaded eight routes (home, events, login, registration, three sample profiles, and dashboard); all returned HTTP 200, with no browser console/page errors or horizontal overflow at 390px wide. These checks use demo data and mocked GraphQL, not live services.
+
+Tests: npm run test:coverage — 935 passed, 3 skipped. npm run e2e — 29 passed. The skipped tests are opt-in live Hasura checks.
+
+Coverage: 100% statements, branches, functions, and lines.
+
+Build: npm run build passed, including TypeScript checks. Existing React Native Web directive and large-chunk warnings remain.
+
+Security and permissions: Live Hasura permissions, cross-account isolation, Clerk verification, and persistence across browsers/devices were not verified. The demo-mode tests do not establish those behaviors.
+
+Deployment: Not deployed. The repository has CI but no configured hosting target, deployment job, or production URL. See CI workflow, Playwright configuration, and README deployment guidance.
+
+Blockers and remaining checks:
+
+Choose and configure a hosting target.
+Securely provision production Clerk/Hasura/Neon configuration and confirm the JWT template/claims.
+Provide a verified disposable Hasura/Neon environment and test identities/JWTs for live persistence and permissions checks.
+Reconcile the documented historical user_accounts.name/username schema-migration mismatch before applying migrations.
+Decide whether to enable preview-gated remote writes/profile editing after permissions are verified.
+Production connectivity, production browser-console checks, and deployed workflows remain untested.
