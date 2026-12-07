@@ -19643,3 +19643,19 @@ Fix the outstanding Clerk new-browser sign-in issue as economically as possible.
 - If the installed SDK does not support the required flow, stop and explain the limitation rather than attempting a wider redesign.
 
 At the end, report the files changed, the targeted test results and any remaining manual verification needed.
+
+The sign-in page now handles needs_client_trust. The 24 RemoteAuthPage tests pass with 100% statement and branch coverage on that component, and tsc -b is clean. I did not run the live suite, the full coverage run, the full E2E suite or a build.
+
+Clerk React 6.20.1 supports this directly through signIn.prepareSecondFactor({ strategy: "email_code" }) and signIn.attemptSecondFactor({ strategy: "email_code", code }), so no upgrade or new dependency was needed.
+
+What it does
+Detection: when signIn.create returns needs_client_trust, the page sends the email code and shows a "Device verification form" with a code field and a Verify device button.
+Verification: a complete result activates the session and calls onAuthenticated(). That is the same path as a normal sign-in, so there is no extra provisioning path.
+Errors: an invalid code or an incomplete result shows its message in the existing status area and keeps the form open.
+Resend: a Resend code button sends a new code. It reports success or failure.
+Files changed
+RemoteAuthPage.tsx
+RemoteAuthPage.test.tsx: two mock functions and their resets, plus four new tests. They cover successful verification with no network or provisioning call, an invalid code, an incomplete result, Clerk no longer loaded, and resend success and failure. Existing tests are unchanged.
+registration.live.spec.ts: the test.fixme is now a real test that signs in from a fresh browser context with Clerk's test code 424242 and asserts no extra ProvisionAccount request. It has not been run.
+Manual verification still needed
+Run npm run e2e:live once. The new-browser test depends on the registration test in the same file, which runs first. It is the only check against real Clerk behaviour for this flow, since the unit tests mock the SDK.
