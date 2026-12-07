@@ -209,6 +209,29 @@ complete metadata.
 Do not run the CLI against an environment until its endpoint and database
 have been independently verified as disposable.
 
+#### Live test environment
+
+`npm run test:live` (GraphQL, three Clerk Development identities) and
+`npm run e2e:live` (browser registration and sign-in) run only against the
+verified test services: `harmonise-test.hasura.app`, its Neon test database
+and the Clerk Development instance `mighty-sparrow-6930`. They read only
+`frontend/.env.test.local` (Git-ignored, never `.env.local`) and refuse to
+start if the Hasura host, Clerk key or secrets do not match. Ordinary
+`npm test` and `npm run e2e` never use live services.
+
+`frontend/.env.test.local` needs: `VITE_CLERK_PUBLISHABLE_KEY`,
+`VITE_HASURA_GRAPHQL_ENDPOINT`, and the secrets `HASURA_GRAPHQL_ADMIN_SECRET`
+(test project), `CLERK_SECRET_KEY` (`sk_test_`) and the three test account
+emails `HARMONISE_TEST_{BAND,PROMOTER,VENUE}_EMAIL`. JWTs are minted at run
+time from the Clerk `hasura` template and are never stored. Apply schema
+changes only with an explicit test endpoint, e.g.
+`hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate apply`
+then `metadata apply --disallow-inconsistent-metadata`.
+
+Known gap: Clerk Development asks for an email code on a first sign-in from a
+new browser (`needs_client_trust`); the app does not handle it yet, so that
+case is a `test.fixme` in the live browser suite.
+
 #### Authentication and profile verification
 
 The Clerk registration, email-code verification, sign-in and sign-out flows

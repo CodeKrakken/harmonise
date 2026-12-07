@@ -8,6 +8,8 @@ const clerk = vi.hoisted(() => ({
   activateSignIn: vi.fn(),
   activateSignUp: vi.fn(),
   signInCreate: vi.fn(),
+  prepareSecondFactor: vi.fn(),
+  attemptSecondFactor: vi.fn(),
   signUpCreate: vi.fn(),
   prepareEmailVerification: vi.fn(),
   attemptEmailVerification: vi.fn(),
@@ -28,7 +30,11 @@ const clerk = vi.hoisted(() => ({
 vi.mock("@clerk/react/legacy", () => ({
   useSignIn: () => ({
     isLoaded: clerk.signInLoaded,
-    signIn: { create: clerk.signInCreate },
+    signIn: !clerk.signInLoaded ? undefined : {
+      create: clerk.signInCreate,
+      prepareSecondFactor: clerk.prepareSecondFactor,
+      attemptSecondFactor: clerk.attemptSecondFactor,
+    },
     setActive: clerk.activateSignIn,
   }),
   useSignUp: () => ({
@@ -78,6 +84,8 @@ describe("RemoteAuthPage", () => {
     clerk.activateSignIn.mockReset();
     clerk.activateSignUp.mockReset();
     clerk.signInCreate.mockReset();
+    clerk.prepareSecondFactor.mockReset();
+    clerk.attemptSecondFactor.mockReset();
     clerk.signUpCreate.mockReset();
     clerk.prepareEmailVerification.mockReset();
     clerk.attemptEmailVerification.mockReset();
@@ -347,6 +355,76 @@ describe("RemoteAuthPage", () => {
       .toHaveBeenCalledWith({ session: "session-id" });
     expect(onAuthenticated).toHaveBeenCalledOnce();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  describe("new-device sign-in verification", () => {
+    async function startDeviceVerification() {
+      clerk.signInCreate.mockResolvedValue({ status: "needs_client_trust" });
+      const onAuthenticated = vi.fn();
+      const user = userEvent.setup();
+      render(<RemoteAuthPage mode="login" onAuthenticated={onAuthenticated} />);
+      await user.type(screen.getByLabelText("Email"), "artist@example.com");
+      await user.type(screen.getByLabelText("Password"), "stagepass123");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      await screen.findByRole("form", { name: "Device verification form" });
+      return { user, onAuthenticated };
+    }
+
+    it("sends an email code, verifies it and activates the session without provisioning", async () => {
+      clerk.attemptSecondFactor.mockResolvedValue({
+        status: "complete",
+        createdSessionId: "trusted-session",
+      });
+      const { user, onAuthenticated } = await startDeviceVerification();
+
+      expect(clerk.prepareSecondFactor).toHaveBeenCalledWith({ strategy: "email_code" });
+      await user.type(screen.getByLabelText("Verification code"), " 424242 ");
+      await user.click(screen.getByRole("button", { name: "Verify device" }));
+
+      expect(clerk.attemptSecondFactor)
+        .toHaveBeenCalledWith({ strategy: "email_code", code: "424242" });
+      expect(clerk.activateSignIn).toHaveBeenCalledWith({ session: "trusted-session" });
+      expect(onAuthenticated).toHaveBeenCalledOnce();
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it("shows invalid-code errors, keeps the form and does not activate a session", async () => {
+      clerk.attemptSecondFactor
+        .mockRejectedValueOnce({ errors: [{ longMessage: "That code is incorrect." }] })
+        .mockResolvedValueOnce({ status: "needs_client_trust" });
+      const { user, onAuthenticated } = await startDeviceVerification();
+
+      await user.type(screen.getByLabelText("Verification code"), "000000");
+      await user.click(screen.getByRole("button", { name: "Verify device" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("That code is incorrect.");
+
+      await user.click(screen.getByRole("button", { name: "Verify device" }));
+      expect(await screen.findByRole("status"))
+        .toHaveTextContent("Verification is not complete. Check the code and try again.");
+      expect(clerk.activateSignIn).not.toHaveBeenCalled();
+      expect(onAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it("reports when Clerk is no longer loaded during device verification", async () => {
+      const { user } = await startDeviceVerification();
+      clerk.signInLoaded = false;
+      await user.type(screen.getByLabelText("Verification code"), "1");
+      fireEvent.submit(screen.getByRole("form", { name: "Device verification form" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Clerk is still loading.");
+    });
+
+    it("resends the code and reports resend failures", async () => {
+      const { user } = await startDeviceVerification();
+
+      await user.click(screen.getByRole("button", { name: "Resend code" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("We sent a new verification code.");
+      expect(clerk.prepareSecondFactor).toHaveBeenCalledTimes(2);
+
+      clerk.prepareSecondFactor.mockRejectedValueOnce(new Error("Too many requests."));
+      await user.click(screen.getByRole("button", { name: "Resend code" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Too many requests.");
+    });
   });
 
   it("reports Clerk errors from registration", async () => {

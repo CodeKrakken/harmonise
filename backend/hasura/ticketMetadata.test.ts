@@ -77,3 +77,18 @@ it("tracks active ticket metadata with public availability and restricted attend
   expect(reserve).toContain("- role: anonymous");
   expect(reserve).toContain("- role: user");
 });
+
+it("maps the reservation event relationship manually because the schema only has a composite foreign key", async () => {
+  const [reservations, migration] = await Promise.all([
+    readFile("hasura/metadata/databases/default/tables/public_ticket_reservations.yaml", "utf8"),
+    readFile("hasura/migrations/default/1796620000000_ticketing/up.sql", "utf8"),
+  ]);
+  const table = migration.slice(migration.indexOf("CREATE TABLE public.ticket_reservations"));
+
+  expect(table).toContain("FOREIGN KEY (ticket_type_id, event_id)");
+  expect(table.slice(0, table.indexOf(");"))).not.toMatch(/event_id uuid NOT NULL REFERENCES|FOREIGN KEY \(event_id\)/);
+  expect(reservations).not.toContain("foreign_key_constraint_on: event_id");
+  expect(reservations).toMatch(
+    /- name: event\n\s+using:\n\s+manual_configuration:\n\s+remote_table:\n\s+schema: public\n\s+name: events\n\s+column_mapping:\n\s+event_id: id/,
+  );
+});

@@ -22,7 +22,9 @@ export default defineConfig({
       exclude: [
         "**/*.test.ts",
         "**/*.test.tsx",
+        "**/*.live.ts",
         "frontend/e2e/**",
+        "frontend/e2e-live/**",
         "frontend/testSetup.ts",
         "shared.types.ts",
       ],

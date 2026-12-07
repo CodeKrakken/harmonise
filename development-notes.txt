@@ -19462,3 +19462,184 @@ Commands: a clearly named npm run test:live and npm run e2e:live. Both exit with
 Documentation: README, plus a variables table in frontend/.env.template.
 Applying migrations: only after you approve a read-only inspection result, run hasura migrate apply and hasura metadata apply against the test endpoint, with the endpoint passed explicitly.
 No remote connection, migration or write has been made. Please give me the confirmations in section 1, store the secrets in section 2 in frontend/.env.test.local, and tell me whether to proceed to Stage B. My first remote actions would be a read-only version/config check and a read-only schema inspection.
+
+I confirm that `harmonise-test.hasura.app` is the isolated test Hasura project and `dominant-tahr-12.hasura.app` must be treated as production and must never be modified.
+
+The Clerk Development instance `mighty-sparrow-6930` is the intended instance for test authentication.
+
+The required credentials and three test account email addresses are now configured in the Git-ignored `frontend/.env.test.local`.
+
+Proceed with the first remote actions only:
+
+- Read-only verification of the test Hasura project configuration.
+- Read-only verification of its Neon database identity.
+- Read-only inspection of the test database schema and migration history.
+- Verification of Clerk Development JWT compatibility.
+Do not apply migrations, modify metadata, change service configuration or write/delete database records yet.
+
+Stop and report the results before requesting approval for those changes.
+
+The read-only checks are done. The test Hasura project, its database and the Clerk setup all look right, but I haven't yet confirmed that Hasura accepts a Clerk token. I made no writes, migrations or config changes, and no secrets were printed. I ran everything from a temporary script, now deleted. It stopped unless the host was harmonise-test.hasura.app, the Clerk domain was mighty-sparrow-6930, and the key was sk_test_.
+
+Test Hasura project
+Host: harmonise-test.hasura.app over HTTPS, path /v1/graphql. Redirects were blocked.
+Server: Hasura Cloud, v2.51.9.
+Admin secret: accepted by the admin API.
+Neon database identity
+Database: neondb, PostgreSQL 18.7, connected as neondb_owner.
+Neon endpoint ID: ep-calm-block-bjb0kh11.
+Neon project ID: snowy-frog-04228173.
+Please confirm these two IDs match your Neon test project. It is a database I can read, not yet proven to be the test one, and the connection string was never read.
+
+Test database schema and migrations
+Contents: the database is empty. It has no tables in any non-system schema and no columns in public.
+Migration history: hdb_catalog.schema_migrations does not exist, so the Hasura CLI has never applied migrations to it.
+Metadata: the default source is registered with no tracked tables.
+name/username mismatch: it can't occur here. The old 002 rename never ran, so the repository's name column is what a fresh apply would create.
+Reconciliation: none is needed. The fix is a clean apply of all six migrations in order, then the metadata, which I have not run.
+Clerk Development
+Key: CLERK_SECRET_KEY is an sk_test_ key and the API accepted it. The publishable key decodes to mighty-sparrow-6930.clerk.accounts.dev.
+JWT template: a hasura template exists. The Hasura claim names, the user ID, and the user role (default and the only allowed role) all match what Hasura expects. Its lifetime is 60 seconds, so the tests must mint a token right before each use. It uses Clerk's default signing key.
+Test users: the band, promoter and venue emails each match exactly one existing Clerk user. All three have verified emails and none is banned or locked.
+Anonymous role: the template doesn't grant one. Hasura's unauthorised-role setting is separate and not readable through the API. The unauthenticated tests will check that behaviour.
+Not yet verified
+Hasura JWT secret: Hasura cloud doesn't expose HASURA_GRAPHQL_JWT_SECRET or the config endpoint to the admin secret. Checking it needs a real token against Hasura.
+Minting a token: the plan is to create a short-lived Clerk session for each test user, then request a token from the hasura template. That is a small write to the Clerk Development instance, so I haven't done it.
+Other points
+Clerk 403: Python's default User-Agent was blocked at first, giving 403. The runtime token helper will send a normal User-Agent.
+Shared Clerk instance: .env.local and .env.test.local use the same Clerk instance. Only the Hasura host separates test from production, so the Stage B guard will pin the host exactly.
+Approval needed
+Please confirm the two Neon IDs. Then tell me whether I may:
+
+Mint short-lived Clerk Development session tokens for the three test users, and check that Hasura accepts them (read-only GraphQL against the empty database).
+Apply the six migrations and the metadata to the test project only, once the token check passes. Hasura itself will not receive any other change.
+Proceed with the rest of Stage B: the guard, the runtime JWT helper, the live tests and the separate live commands.
+
+The Neon test database identity is confirmed against the Neon dashboard:
+
+- Project ID: `snowy-frog-04228173`
+- Endpoint ID: `ep-calm-block-bjb0kh11`
+
+You are authorised to proceed with Stage B, subject to these conditions:
+
+1. Mint short-lived Clerk Development session tokens for the three existing test users using the `hasura` JWT template. Check that each token is accepted by `https://harmonise-test.hasura.app/v1/graphql` using read-only GraphQL requests. Do not print or persist tokens or secrets.
+2. If all three tokens are accepted, apply the six repository migrations in order, followed by the repository metadata, to `harmonise-test.hasura.app` only. Use the confirmed Neon test database. Explicitly pin the Hasura host for every CLI operation.
+3. If token validation fails, stop. Do not apply migrations or metadata. Report the error and wait for instructions.
+4. After successful migration and metadata application, implement the Stage B test guard, runtime JWT helper, live integration tests, live end-to-end tests and separate `test:live` and `e2e:live` commands.
+5. Keep ordinary tests and demo-mode end-to-end tests independent of live services.
+6. Never modify `dominant-tahr-12.hasura.app`, the production Neon database, or production Clerk configuration.
+7. Do not print secrets, tokens or connection strings.
+
+Report the token-validation result before applying migrations. After the work, report exactly what changed and the results of the live tests, build, type checks and existing test suites.
+
+
+The metadata apply was rejected, so nothing changed remotely. I'm checking the cause.
+
+
+
+I stopped before the metadata step. The migrations applied, but the repository metadata cannot be applied as it stands, so I haven't started on the guard, helper or tests.
+
+Token validation
+Passed for all three accounts, with no tokens or secrets printed or stored:
+
+Claims: each token carried the expected x-hasura-user-id, the user default role and ["user"] as the allowed roles.
+Issuer: the issuer was mighty-sparrow-6930.
+Hasura acceptance: harmonise-test.hasura.app accepted all three with a read-only { __typename } query.
+Tampered token: a token with an altered signature was rejected with a JWT signature error.
+Clerk sessions: each temporary Clerk session was revoked afterwards.
+Migrations
+All six migrations applied to the test project, in order. The CLI was pinned to https://harmonise-test.hasura.app, and migrate status now shows all six as present in the database. dominant-tahr-12.hasura.app and the production Neon database and Clerk configuration were not touched.
+
+Metadata (blocked)
+Hasura rejected the metadata apply with --disallow-inconsistent-metadata. The apply is atomic, so nothing was applied and the remote metadata is still empty and consistent. Two entries in ticket_reservations are inconsistent:
+
+Object relationship event: it uses foreign_key_constraint_on: event_id, which needs a foreign key on event_id alone.
+user select permission: this filter depends on the event relationship, so it fails as well.
+The ticketing migration doesn't create that foreign key. ticket_reservations only has the composite key (ticket_type_id, event_id) referencing ticket_types (id, event_id). The metadata in public_ticket_reservations.yaml therefore doesn't match the schema. The mismatch was latent because metadata had never been applied to a real database.
+
+Fix options
+Both options are a repository change, and I haven't made either.
+
+Metadata-only fix (my recommendation): change the event relationship in public_ticket_reservations.yaml to a manual_configuration mapping event_id to events.id. The schema, migrations and permissions stay unchanged.
+Schema fix: add a new migration with a single-column foreign key ticket_reservations.event_id → events.id. This changes the data model, and the composite key already guarantees consistency in practice, so I don't recommend it.
+Whichever you choose, I'll add a regression check for the metadata and re-apply it to the test project only. I'll then re-run the inconsistency check before moving on to Stage B.
+
+
+Proceed with Option 1.
+
+1. Change the `event` relationship in `public_ticket_reservations.yaml` to a Hasura `manual_configuration` mapping `event_id` to `events.id`.
+2. Keep the existing database schema, six migrations and permissions unchanged.
+3. Add a regression test that detects this metadata/schema mismatch.
+4. Validate the metadata locally before applying it.
+5. Apply metadata to `harmonise-test.hasura.app` only, using the explicitly pinned endpoint.
+6. Run Hasura's inconsistency check and confirm that the metadata is consistent.
+
+Do not modify production services. Stop and report the results if validation or metadata application fails. Once metadata is confirmed consistent, continue with the remaining Stage B work as previously authorised.
+
+Task 8A is finished apart from one gap in the app, described below. Both live suites ran against the isolated test services, and every other check passes.
+
+Test-service changes
+Migrations: the six migrations were applied to harmonise-test.hasura.app only, with the endpoint pinned in every CLI command. The old name/username rename never ran on the empty database.
+Metadata fix: the event relationship on ticket_reservations in public_ticket_reservations.yaml is now a manual_configuration mapping event_id to events.id. The schema and permissions are unchanged. The regression test is in ticketMetadata.test.ts, and it failed before the fix.
+Metadata applied: the repository metadata applied to the test project and Hasura reports it consistent.
+Production: nothing touching dominant-tahr-12.hasura.app, the production Neon database or Clerk production was run.
+Code changes
+isolatedTestGuard.ts: it still accepts loopback endpoints, and now also accepts https://harmonise-test.hasura.app/v1/graphql exactly. The host is pinned, so other hosts, including the production one, and non-default ports are rejected.
+liveTestConfig.ts: it reads only frontend/.env.test.local and never touches process.env or .env.local. It refuses to run unless the Hasura host, Clerk Development domain, sk_test_ key and three distinct emails all check out, and its errors never include secret values.
+clerkTokens.ts: it mints a fresh hasura template token for each test user at run time, checks the claims, and revokes the session straight away. Tokens are never stored or logged.
+liveBackend.live.ts: the live GraphQL suite. It covers:
+token acceptance and rejection of tampered, garbage and missing tokens
+provisioning for all three account types, with no second provisioning
+profile edit and read-back per role
+row isolation, cross-account writes denied and unauthorised operations
+persistence after fresh sessions and across concurrent sessions
+registration.live.spec.ts: the live browser suite, run through playwright.live.config.ts.
+It registers a throwaway +clerk_test user, verifies with code 424242, and asserts exactly one ProvisionAccount request.
+It then checks persistence through a reload and a sign-out and sign-in.
+It deletes the user, its Clerk account and its account row afterwards. I confirmed the test database is back to the three test accounts.
+Only the two public VITE_ values reach the dev server.
+Commands: npm run test:live and npm run e2e:live, each with its own config. Both fail at start-up if the configuration is missing or unverified. The README documents the setup.
+Results
+Check	Result
+npm run test:live	11/11 passed. Live: real Clerk Development, Hasura test project and Neon test database.
+npm run e2e:live	1 passed, 1 skipped (the known gap below). Live.
+Unit tests with coverage	954 passed, 3 skipped; 100% statements, branches, functions and lines. Mocked.
+npm run e2e (demo mode)	29/29 passed. No live services.
+tsc -b, npm run build	Clean; the build shows only the existing "use client" warnings.
+Gap in the app
+Clerk Development answers a first sign-in from a new browser with needs_client_trust, an email-code check. The sign-in page doesn't handle it, so the user sees "Clerk could not complete sign-in." I haven't changed the app. The new-browser browser sign-in is a test.fixme in the live browser suite. Persistence across separate sessions is verified through fresh Clerk sessions in the GraphQL suite instead.
+
+Housekeeping
+Test data: the three test accounts and profiles now exist in the test database and carry the edit text from the tests. The live tests are repeatable.
+Hasura metadata diff: metadata diff still shows a cosmetic disabled_for_roles: [] difference that Hasura adds itself.
+Git: I have not committed anything.
+
+Fix the outstanding Clerk new-browser sign-in issue as economically as possible. Treat Copilot credits as extremely limited.
+
+**Problem:** A sign-in from a new browser can return `needs_client_trust`, requiring email-code verification. The current sign-in page doesn't handle this and displays "Clerk could not complete sign-in."
+
+**Instructions:**
+
+1. Inspect only the existing sign-in component, its authentication logic, relevant tests and the installed Clerk SDK version.
+2. Identify the smallest supported SDK flow for handling `needs_client_trust`. Do not upgrade dependencies.
+3. Implement the missing email-code verification flow:
+   - Detect `needs_client_trust`.
+   - Send the verification code.
+   - Display a code-entry field and submit action.
+   - Verify the code and activate the session.
+   - Display errors for invalid codes and support resending the code if the SDK allows it.
+4. Preserve all existing authentication and account-provisioning behaviour. Do not add another provisioning path.
+5. Add focused unit tests for the new flow, including successful verification and invalid codes.
+6. Update the existing `test.fixme` in `registration.live.spec.ts` to exercise this flow, but do not spend time running the complete live suite.
+7. Run only the relevant targeted tests and TypeScript check.
+
+**Strict constraints:**
+- No broad repository analysis.
+- No refactoring unrelated code.
+- No new dependencies or SDK upgrades.
+- No changes to Hasura, Neon, migrations, metadata or production configuration.
+- No changes to existing working tests unless directly required.
+- Do not run full coverage, full E2E or repeated builds.
+- If the installed SDK does not support the required flow, stop and explain the limitation rather than attempting a wider redesign.
+
+At the end, report the files changed, the targeted test results and any remaining manual verification needed.

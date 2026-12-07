@@ -10,6 +10,19 @@ describe("isolated integration test guard", () => {
       .toBe("http://[::1]:8080/v1/graphql");
   });
 
+  it("accepts only the pinned remote test project over HTTPS", () => {
+    expect(isolatedEndpoint("YES_ISOLATED_ONLY", "https://harmonise-test.hasura.app/v1/graphql"))
+      .toBe("https://harmonise-test.hasura.app/v1/graphql");
+    for (const endpoint of [
+      "http://harmonise-test.hasura.app/v1/graphql",
+      "https://dominant-tahr-12.hasura.app/v1/graphql",
+      "https://harmonise-test.hasura.app.example.test/v1/graphql",
+      "https://other.hasura.app/v1/graphql",
+      "https://harmonise-test.hasura.app/v1/graphql?x=1",
+      "https://harmonise-test.hasura.app:8443/v1/graphql",
+    ]) expect(() => isolatedEndpoint("YES_ISOLATED_ONLY", endpoint)).toThrow();
+  });
+
   it("rejects missing confirmation, remote addresses, embedded credentials and redirects", () => {
     for (const [confirmation, endpoint] of [
       ["", "http://127.0.0.1:8080/v1/graphql"],

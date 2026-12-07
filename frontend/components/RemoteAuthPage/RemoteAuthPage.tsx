@@ -66,6 +66,8 @@ function RemoteAuthPage({
     useState(false);
   const [verificationCode, setVerificationCode] =
     useState("");
+  const [deviceVerification, setDeviceVerification] =
+    useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -169,6 +171,14 @@ function RemoteAuthPage({
         return;
       }
 
+      if (result.status === "needs_client_trust") {
+        await signIn.prepareSecondFactor({ strategy: "email_code" });
+        setVerificationCode("");
+        setDeviceVerification(true);
+        setNotice("Check your email for a verification code.");
+        return;
+      }
+
       if (result.status === "needs_second_factor") {
         throw new Error(
           "This account requires an additional verification step. Contact support.",
@@ -215,12 +225,99 @@ function RemoteAuthPage({
     }
   }
 
+  function loadedSignIn() {
+    if (!signInLoaded || !signIn || !activateSignIn) {
+      throw new Error("Clerk is still loading.");
+    }
+    return { signIn, activateSignIn };
+  }
+
+  async function resendDeviceCode(): Promise<void> {
+    setBusy(true);
+    setNotice("");
+
+    try {
+      await loadedSignIn().signIn
+        .prepareSecondFactor({ strategy: "email_code" });
+      setNotice("We sent a new verification code.");
+    } catch (error) {
+      setNotice(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyDevice(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setNotice("");
+
+    try {
+      const { signIn, activateSignIn } = loadedSignIn();
+      const result = await signIn.attemptSecondFactor({
+        strategy: "email_code",
+        code: verificationCode.trim(),
+      });
+
+      if (result.status !== "complete" || !result.createdSessionId) {
+        throw new Error(
+          "Verification is not complete. Check the code and try again.",
+        );
+      }
+
+      await activateSignIn({ session: result.createdSessionId });
+      onAuthenticated();
+      setNotice("Signed in. Loading your account.");
+    } catch (error) {
+      setNotice(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const formReady =
     mode === "register" ? signUpLoaded : signInLoaded;
 
   return (
     <section className="auth-page">
-      {verificationPending ? (
+      {deviceVerification ? (
+        <form
+          aria-label="Device verification form"
+          className="auth-form"
+          onSubmit={(event) => {
+            void verifyDevice(event);
+          }}
+        >
+          <h2>Verify this device</h2>
+          <p>Enter the code we sent to your email address.</p>
+          <label htmlFor="device-verification-code">
+            Verification code
+          </label>
+          <input
+            id="device-verification-code"
+            autoComplete="one-time-code"
+            value={verificationCode}
+            onChange={(event) =>
+              setVerificationCode(event.target.value)
+            }
+            required
+          />
+          <button type="submit" disabled={busy || !formReady}>
+            Verify device
+          </button>
+          <button
+            type="button"
+            disabled={busy || !formReady}
+            onClick={() => {
+              void resendDeviceCode();
+            }}
+          >
+            Resend code
+          </button>
+        </form>
+      ) : verificationPending ? (
         <form
           aria-label="Email verification form"
           className="auth-form"
