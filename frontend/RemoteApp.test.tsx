@@ -268,7 +268,6 @@ describe("RemoteApp", () => {
     );
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "");
     vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "");
-    vi.stubEnv("VITE_SHARED_TICKETS_PREVIEW", "");
     vi.stubEnv("VITE_SHARED_PROFILE_EDIT_PREVIEW", "");
     clerk.auth.isLoaded = true;
     clerk.auth.isSignedIn = false;
@@ -930,15 +929,12 @@ describe("RemoteApp", () => {
     expect(requests.some((item) => item.query.includes("ReviewReputation"))).toBe(true);
   });
 
-  it("only exposes shared ticketing with its separate preview flag", async () => {
+  it("exposes shared ticketing with shared event writes without a ticket preview flag", async () => {
     vi.stubEnv("VITE_SHARED_BOOKINGS_PREVIEW", "true");
     vi.stubEnv("VITE_SHARED_BOOKINGS_WRITE_PREVIEW", "true");
     setupBackend();
-    const page = renderRemote("/events");
+    renderRemote("/events");
     await screen.findByText("No events published yet.");
-    expect(screen.queryByRole("button", { name: "View tickets" })).not.toBeInTheDocument();
-    vi.stubEnv("VITE_SHARED_TICKETS_PREVIEW", "true");
-    page.rerender(<RemoteApp />);
     expect(screen.getByRole("button", { name: "View tickets" })).toBeInTheDocument();
   });
 

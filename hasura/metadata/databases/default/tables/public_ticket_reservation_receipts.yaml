@@ -1,0 +1,14 @@
+table:
+  name: ticket_reservation_receipts
+  schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - id
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - id
+      filter: {}

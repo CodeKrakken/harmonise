@@ -10,3 +10,6 @@
 - "!include public_respond_to_venue_request.yaml"
 - "!include public_submit_review.yaml"
 - "!include public_submit_venue_review.yaml"
+- "!include public_create_ticket_type.yaml"
+- "!include public_reserve_tickets.yaml"
+- "!include public_set_ticketing_access.yaml"

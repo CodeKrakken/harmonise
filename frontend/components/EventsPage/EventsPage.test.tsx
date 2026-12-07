@@ -361,12 +361,15 @@ describe("EventsPage", () => {
     const page = render(<EventsPage currentAccount={promoterAccount} />);
     const creation = screen.getByRole("form", { name: "Create ticket type for North Star Sessions" });
     await user.type(within(creation).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(creation).getByLabelText("Ticket description"), "Advance entry");
     await user.type(within(creation).getByLabelText("Price (£)"), "7");
     await user.type(within(creation).getByLabelText("Quantity available"), "2");
     await user.click(within(creation).getByRole("button", { name: "Create ticket type" }));
     expect(screen.getByRole("status")).toHaveTextContent("Ticket type created.");
     expect(screen.getByRole("region", { name: "Ticket reservations" }))
       .toHaveTextContent("Early bird · £7.00 · 2 remaining");
+    expect(screen.getByRole("region", { name: "Ticket reservations" }))
+      .toHaveTextContent("Advance entry");
     page.rerender(<EventsPage />);
     const checkout = screen.getByRole("form", { name: "Reserve tickets for North Star Sessions" });
     const select = within(checkout).getByLabelText("Ticket type");
@@ -389,6 +392,19 @@ describe("EventsPage", () => {
     const reservations = screen.getByRole("region", { name: "Ticket reservations" });
     expect(reservations).toHaveTextContent("Early bird · £7.00 · 0 remaining");
     expect(reservations).toHaveTextContent("Early bird · 2 tickets · £14.00");
+  });
+
+  it("uses an empty description when the optional field is omitted", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("live-music-events", JSON.stringify([promoterEvent]));
+    render(<EventsPage currentAccount={promoterAccount} />);
+    const form = screen.getByRole("form", { name: "Create ticket type for North Star Sessions" });
+    within(form).getByLabelText("Ticket description").setAttribute("disabled", "");
+    await user.type(within(form).getByLabelText("Ticket name"), "General");
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "2");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    expect(createTicketOrderStore(localStorage).getTypesForEvent(promoterEvent.id)[0]?.description).toBe("");
   });
 
   it.each([new Error("Storage unavailable."), "offline"])("reports a failed ticket type write (%s)", async (failure) => {

@@ -5,6 +5,7 @@ type TicketInventory = {
   id: string;
   eventId: string;
   name: string;
+  description: string;
   pricePence: number;
   quantity: number;
   reservedQuantity: number;
@@ -100,7 +101,7 @@ function createSharedTicketStore(client: HasuraClient) {
     const response = record(await client.request<unknown>(`
       query TicketInventory($eventId: uuid!) {
         ticket_types(where: {event_id: {_eq: $eventId}}, order_by: {name: asc}) {
-          id event_id name price_pence quantity
+          id event_id name description price_pence quantity
         }
         ticket_availability(where: {event_id: {_eq: $eventId}}) {
           ticket_type_id event_id reserved_quantity remaining
@@ -114,6 +115,7 @@ function createSharedTicketStore(client: HasuraClient) {
     return types.map((value) => {
       const row = record(value);
       const id = text(row.id);
+      if (typeof row.description !== "string") throw new Error(INVALID);
       const matches = availability.filter((item) => item.ticket_type_id === id);
       if (row.event_id !== eventId || seen.has(id) || matches.length !== 1 ||
         matches[0].event_id !== eventId) throw new Error(INVALID);
@@ -123,7 +125,9 @@ function createSharedTicketStore(client: HasuraClient) {
       const remaining = integer(matches[0].remaining);
       if (reservedQuantity + remaining > quantity) throw new Error(INVALID);
       return {
-        id, eventId, name: text(row.name), pricePence: integer(row.price_pence),
+        id, eventId, name: text(row.name),
+        description: row.description,
+        pricePence: integer(row.price_pence),
         quantity, reservedQuantity, remaining,
       };
     });
@@ -153,14 +157,15 @@ function createSharedTicketStore(client: HasuraClient) {
   }
 
   async function createType(
-    id: string, eventId: string, name: string, pricePence: number, quantity: number,
+    id: string, eventId: string, name: string, pricePence: number, quantity: number, description = "",
   ): Promise<void> {
     const response = await client.request<unknown>(`
       mutation create_ticket_type($args: create_ticket_type_args!) {
         create_ticket_type(args: $args) { id }
       }
     `, { args: { requested_type_id: id, requested_event_id: eventId,
-      ticket_name: name, ticket_price: pricePence, ticket_quantity: quantity } });
+      ticket_name: name, ticket_price: pricePence, ticket_quantity: quantity,
+      ticket_description: description.trim() } });
     if (!isObject(response) || !Array.isArray(response.create_ticket_type) ||
       response.create_ticket_type.length !== 1 || !isObject(response.create_ticket_type[0]) ||
       typeof response.create_ticket_type[0].id !== "string" ||

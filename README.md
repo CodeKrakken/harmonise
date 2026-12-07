@@ -39,17 +39,19 @@ verifying playback with the providers.
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
 | Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
 | Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
-| Ticketing | Local unpaid reservations support ticket types and per-email limits. Gated shared drafts add delegated access. No payment processing is integrated. |
+| Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
 | Dashboards | Role-specific local dashboards and gated shared dashboards are available. Shared data is not live-verified. |
 | Platform | React Native Web with Vite; native iOS and Android builds are not configured. |
 
-Browser-local data is a demo, not shared or tamper-resistant. Draft
-shared features must not be presented as production-ready.
+Browser-local data is a demo, not shared or tamper-resistant. Shared
+Hasura features have local database-contract tests but are not production
+verified.
 Do not use real passwords or sensitive attendee data in the local demo:
 its browser storage and local account checks do not provide production
 authentication or access control.
 
-Local promoters can add ticket types with prices and quantity limits.
+Local promoters can add ticket types with optional descriptions, prices and
+quantity limits.
 The event's original price remains available as General admission; older
 reservations remain valid. All types share event capacity and the
 four-tickets-per-email event limit. Type quantities are maximums, not
@@ -80,21 +82,24 @@ outstanding controls and review have been completed.
 - Reservations collect an attendee name and email alongside event, ticket,
   quantity, price, creation time and a reservation reference. No payment
   information is collected. Browser-local demo reservations remain on the
-  device; shared draft reservations would be stored in PostgreSQL. Shared
-  reservation recovery stores only the reference in session storage, keyed
-  by event, account and a SHA-256 fingerprint of the configured backend URL.
+  device; shared reservations are stored in PostgreSQL by the active ticketing
+  migration. Shared reservation recovery stores only the reference in session
+  storage, keyed by event, account and a SHA-256 fingerprint of the
+  configured backend URL.
   It does not store the attendee name, email or raw backend URL there. The
   fingerprint is not encryption: do not put secrets in frontend URLs.
   Backend URL changes keep references separate; a different server behind
   the same URL or a redirected endpoint cannot be distinguished. Older
   unscoped references are not retried automatically: contact the organiser
   before explicitly clearing one.
-- The draft permits the event promoter and explicitly granted participants
-  to access attendee details. The intended restrictions, revocation and
-  protection against unrelated users still require isolated verification.
-- The draft removes names and emails 28 days after event start but retains
-  reservation records and totals. No trusted scheduler is configured, and
-  browser cleanup is best-effort. Backup copies, logs and other exports
+- Active Hasura permissions permit the event promoter and explicitly
+  granted participants to access attendee details. The restrictions,
+  revocation and protection against unrelated users still require isolated
+  verification against Hasura.
+- The active migration includes a function to remove names and emails 28 days
+  after event start while retaining reservation records and totals. No trusted
+  scheduler is configured, and browser cleanup is best-effort. Backup copies,
+  logs and other exports
   need their own retention and deletion procedures.
 - Before launch, identify the responsible data controller and processors,
   lawful basis, notices and process for access, correction and deletion
@@ -132,7 +137,7 @@ The gateway and deployment safeguards below are not implemented or deployed:
 The provider-neutral job runs the existing anonymisation function once and
 exits. It is not scheduled automatically and has not been tested against
 Neon or Hasura. Do not apply the draft to production. In a disposable
-environment, after ticketing draft 005, review and apply
+environment, after the active ticketing migration, review and apply
 `hasura/drafts/007_ticket_retention_worker/up.sql`. It changes the
 function to `SECURITY DEFINER` with a fixed search path. The function owner
 must be a narrowly privileged non-login role with only the table and
@@ -194,11 +199,13 @@ to reconcile it; do not blindly recreate or apply the old migration.
 
 ### Isolated backend verification
 
-The draft SQL and JSON metadata fragments are not active migrations or
-complete Hasura metadata. Use a disposable Hasura instance and separate
-Neon database, with test identities and no production data or credentials.
-First inspect the actual schema and migration history, reconcile the
-historical username migration, and assemble and review complete metadata.
+Remaining draft SQL and JSON metadata fragments are not active migrations
+or complete Hasura metadata. The active migrations and metadata have local
+contract tests but are not live-verified. Use a disposable Hasura instance
+and separate Neon database, with test identities and no production data or
+credentials. First inspect the actual schema and migration history,
+reconcile the historical username migration, and assemble and review
+complete metadata.
 Do not run the CLI against an environment until its endpoint and database
 have been independently verified as disposable.
 
@@ -353,19 +360,20 @@ tests cover permissions; browser tests mock GraphQL. Live PostgreSQL,
 Hasura permissions and concurrent operations still require isolated
 verification.
 
-A separate ticketing draft under `hasura/drafts/005_ticketing/`
-models ticket types and unpaid guest reservations, serialising
-capacity checks on the event row. PGlite tests cover basic limits and
-the draft metadata restricts attendee details to the event promoter
-and confirmed bands or the accepted venue explicitly granted access.
-The promoter can revoke access; delegates can manage ticket types.
-Public receipt data exposes reservation identifiers but no attendee
-details, event association, quantity or price. Neither this draft nor its
-metadata has been deployed or verified against Hasura. With both
-shared booking flags enabled, `VITE_SHARED_TICKETS_PREVIEW=true`
-enables mock-tested ticket types, guest reservations and promoter
-reservation totals. No payment is collected. If a reservation's
-outcome is uncertain, retain its reference and retry the same request
+The active ticketing migration under `hasura/migrations/default/`
+models ticket types, availability, ticket reservations and receipts.
+Reservation functions lock the event row before checking event capacity,
+ticket quantity and per-email limits, so concurrent requests cannot
+oversell. Ticket types cannot be changed directly after creation, and event
+capacity cannot be reduced below existing reservations. Hasura metadata
+restricts attendee details to the event promoter and confirmed bands or the
+accepted venue explicitly granted access. The promoter can revoke access;
+delegates can manage ticket types. Public receipts expose only reservation
+identifiers. PGlite tests cover these database rules and metadata tests cover
+the configured permissions; they have not been verified against a live
+Hasura/Neon instance. Shared ticketing is available in the shared event
+workflow without a separate ticket preview flag. No payment is collected.
+If a reservation's outcome is uncertain, retain its reference and retry the same request
 or contact the organiser. The reference is saved before submission in the
 current tab's session storage; after reopening the ticket view in that tab,
 re-enter the same ticket type, quantity, name and email to retry. Closing
@@ -374,7 +382,7 @@ The app cannot send a reservation if it cannot save the recovery reference.
 Clearing it does not cancel a reservation and a new request may duplicate it.
 Reservations are limited to four tickets per email per event,
 but unverified email addresses and browser-local limits cannot prevent
-abuse. The draft includes a non-public maintenance function to remove
+abuse. The migration includes a non-public maintenance function to remove
 attendee names and emails 28 days after the event start while preserving
 reservation totals. It is not scheduled or verified against Hasura or
 Neon, so the retention deadline is not yet enforced. When using local
@@ -382,9 +390,9 @@ reservation workflows, the app removes attendee details after 28 days when it op
 regains focus, or runs its hourly check; it warns if an order's event
 cannot be found. This is best-effort only: a closed or suspended browser
 cannot enforce a deadline, and other copies of browser data are unaffected.
-The flag is off by default.
-Before deployment the draft needs a trusted, monitored retention job, isolated concurrency
-and permissions tests, privacy review, and trusted abuse prevention.
+Before production use, ticketing needs a trusted, monitored retention job,
+isolated concurrency and permissions verification, privacy review, and
+trusted abuse prevention.
 
 The active `completed_event_history` view exposes completed past events
 for their promoters, confirmed bands and accepted venues. Shared public

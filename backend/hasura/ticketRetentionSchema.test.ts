@@ -3,15 +3,17 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 
-describe("draft ticket retention worker privileges", () => {
+describe("ticket retention worker privileges", () => {
   it("allows only an explicitly granted worker to anonymise without table access", async () => {
     const db = new PGlite();
     try {
       for (const path of [
         "hasura/migrations/default/001_accounts_and_profiles/up.sql",
         "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
-        "hasura/drafts/003_events_and_bookings/up.sql",
-        "hasura/drafts/005_ticketing/up.sql",
+        "hasura/migrations/default/1796590000000_applications_and_bookings/up.sql",
+        "hasura/migrations/default/1796600000000_venue_availability_and_bookings/up.sql",
+        "hasura/migrations/default/1796610000000_reviews_and_event_history/up.sql",
+        "hasura/migrations/default/1796620000000_ticketing/up.sql",
         "hasura/drafts/007_ticket_retention_worker/up.sql",
       ]) await db.exec(await readFile(path, "utf8"));
       await db.exec(`

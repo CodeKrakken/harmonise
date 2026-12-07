@@ -562,7 +562,8 @@ test("guests reserve a shared ticket type without payment", async ({ page }) => 
       }] } } });
     } else if (body.query.includes("TicketInventory")) {
       await route.fulfill({ json: { data: {
-        ticket_types: [{ id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 }],
+        ticket_types: [{ id: "type", event_id: "event", name: "General", description: "",
+          price_pence: 1200, quantity: 50 }],
         ticket_availability: [{ ticket_type_id: "type", event_id: "event",
           reserved_quantity: reserved ? 2 : 0, remaining: reserved ? 48 : 50 }],
       } } });
@@ -600,7 +601,8 @@ test("guests recover an uncertain shared reservation after a reload", async ({ p
       }] } } });
     } else if (body.query.includes("TicketInventory")) {
       await route.fulfill({ json: { data: {
-        ticket_types: [{ id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 }],
+        ticket_types: [{ id: "type", event_id: "event", name: "General", description: "",
+          price_pence: 1200, quantity: 50 }],
         ticket_availability: [{ ticket_type_id: "type", event_id: "event", reserved_quantity: 2, remaining: 48 }],
       } } });
     } else if (body.query.includes("reserve_tickets")) {
@@ -637,6 +639,119 @@ test("guests recover an uncertain shared reservation after a reload", async ({ p
   await expect(page.getByText(/reservation recorded.*no payment/i)).toBeVisible();
   expect(requests[1]).toEqual(requests[0]);
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("a promoter creates a shared ticket type and a separate guest reserves it", async ({
+  browser,
+}) => {
+  const eventId = "11111111-1111-4111-8111-111111111111";
+  const ticketState: {
+    type?: { id: string; name: string; description: string; price_pence: number; quantity: number };
+    reservation?: { id: string; quantity: number; attendee_name: string; attendee_email: string };
+  } = {};
+  const event = {
+    id: eventId, promoter_id: "promoter", title: "Shared ticket night",
+    description: "Independent music", starts_at: "2100-07-14T18:00:00Z",
+    location: "Camden", ticket_price_pence: 0, capacity: 2, status: "open",
+    performance_slots: [], accepted_event_venues: [],
+  };
+  const promoterContext = await browser.newContext();
+  const promoterPage = await promoterContext.newPage();
+  const guestContext = await browser.newContext();
+  const guestPage = await guestContext.newPage();
+
+  async function routeTicketing(page: typeof promoterPage) {
+    await page.route("**/__shared-test-graphql", async (route) => {
+      const body = route.request().postDataJSON() as {
+        query: string; variables?: { args?: Record<string, unknown> };
+      };
+      if (body.query.includes("TicketInventory")) {
+        const quantity = ticketState.type?.quantity ?? 0;
+        const reserved = ticketState.reservation?.quantity ?? 0;
+        await route.fulfill({ json: { data: {
+          ticket_types: ticketState.type ? [{
+            ...ticketState.type, event_id: eventId,
+          }] : [],
+          ticket_availability: ticketState.type ? [{
+            ticket_type_id: ticketState.type.id, event_id: eventId, reserved_quantity: reserved,
+            remaining: Math.max(0, Math.min(quantity - reserved, event.capacity - reserved)),
+          }] : [],
+        } } });
+      } else if (body.query.includes("TicketingGrants")) {
+        await route.fulfill({ json: { data: { ticketing_grants: [] } } });
+      } else if (body.query.includes("TicketReservations")) {
+        await route.fulfill({ json: { data: { ticket_reservations: ticketState.reservation
+          ? [{ ...ticketState.reservation, event_id: eventId, ticket_type_id: ticketState.type?.id ?? "",
+            unit_price_pence: ticketState.type?.price_pence ?? 0,
+            total_pence: ticketState.reservation.quantity * (ticketState.type?.price_pence ?? 0),
+            created_at: "2100-01-01T10:00:00Z" }] : [] } } });
+      } else if (body.query.includes("mutation create_ticket_type")) {
+        const args = body.variables?.args;
+        if (!args || typeof args.requested_type_id !== "string" ||
+          typeof args.ticket_name !== "string" || typeof args.ticket_description !== "string" ||
+          typeof args.ticket_price !== "number" || typeof args.ticket_quantity !== "number") {
+          throw new Error("Ticket type arguments were incomplete.");
+        }
+        ticketState.type = {
+          id: args.requested_type_id, name: args.ticket_name, description: args.ticket_description,
+          price_pence: args.ticket_price, quantity: args.ticket_quantity,
+        };
+        await route.fulfill({ json: { data: { create_ticket_type: [{ id: ticketState.type.id }] } } });
+      } else if (body.query.includes("mutation reserve_tickets")) {
+        const args = body.variables?.args;
+        if (!args || typeof args.requested_reservation_id !== "string" ||
+          typeof args.requested_quantity !== "number" || !ticketState.type ||
+          args.requested_type_id !== ticketState.type.id ||
+          args.requested_quantity > ticketState.type.quantity ||
+          args.requested_quantity > event.capacity) {
+          await route.fulfill({ json: { errors: [{ message: "Not enough tickets remain." }] } });
+        } else {
+          ticketState.reservation = {
+            id: args.requested_reservation_id, quantity: args.requested_quantity,
+            attendee_name: String(args.requested_name), attendee_email: String(args.requested_email),
+          };
+          await route.fulfill({ json: { data: { reserve_tickets: [{ id: ticketState.reservation.id }] } } });
+        }
+      } else if (body.query.includes("ConfirmedBookings")) {
+        await route.fulfill({ json: { data: { confirmed_bookings: [] } } });
+      } else if (body.query.includes("BookingApplications")) {
+        await route.fulfill({ json: { data: { gig_applications: [] } } });
+      } else {
+        await route.fulfill({ json: { data: { events: [event] } } });
+      }
+    });
+  }
+
+  await routeTicketing(promoterPage);
+  await routeTicketing(guestPage);
+  await promoterPage.goto("/e2e/shared-events-preview.html?writes=promoter&tickets=true");
+  await promoterPage.getByRole("button", { name: "View tickets" }).click();
+  const creation = promoterPage.getByRole("form", { name: "Create ticket type" });
+  await creation.getByLabel("Ticket name").fill("Early entry");
+  await creation.getByLabel("Ticket description").fill("Doors open early");
+  await creation.getByLabel("Price (£)").fill("8.50");
+  await creation.getByLabel("Quantity available").fill("2");
+  await creation.getByRole("button", { name: "Create ticket type" }).click();
+  await expect(promoterPage.getByText("Ticket type created.")).toBeVisible();
+  await expect(promoterPage.getByText("Doors open early")).toBeVisible();
+
+  await guestPage.goto("/e2e/shared-events-preview.html?writes=guest&tickets=true");
+  await guestPage.getByRole("button", { name: "View tickets" }).click();
+  await expect(guestPage.getByRole("region", { name: "Tickets for Shared ticket night" }))
+    .toContainText("Doors open early");
+  const reservation = guestPage.getByRole("form", { name: "Reserve Early entry" });
+  await reservation.getByLabel("Name").fill("Guest");
+  await reservation.getByLabel("Email").fill("guest@example.test");
+  await reservation.getByLabel("Number of tickets").fill("2");
+  await reservation.getByRole("button", { name: "Reserve tickets" }).click();
+  await expect(guestPage.getByText(/reservation recorded.*no payment/i)).toBeVisible();
+  await expect(guestPage.getByText("Sold out")).toBeVisible();
+
+  await promoterPage.reload();
+  await promoterPage.getByRole("button", { name: "View tickets" }).click();
+  await expect(promoterPage.getByText(/Guest.*guest@example.test.*2 tickets/)).toBeVisible();
+  await guestContext.close();
+  await promoterContext.close();
 });
 
 test("experimental publishing writes to the shared backend", async ({ page }) => {
@@ -685,7 +800,7 @@ test("experimental publishing writes to the shared backend", async ({ page }) =>
   await expect(page.getByText("No events published yet.")).toBeVisible();
   await page.getByRole("button", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill("Shared soul night");
-  await page.getByLabel("Description").fill("Independent music");
+  await page.getByLabel("Description", { exact: true }).fill("Independent music");
   await page.getByLabel("Date and time").fill("2027-07-14T19:00");
   await page.getByLabel("Location", { exact: true }).fill("Camden");
   await page.getByLabel("Ticket price (£)").fill("12");
@@ -892,7 +1007,7 @@ test.describe("London event times", () => {
     await page.getByRole("link", { name: "Events" }).click();
     await page.getByRole("button", { name: "Create event" }).click();
     await page.getByLabel("Event title").fill("Clock change show");
-    await page.getByLabel("Description").fill("Live music");
+    await page.getByLabel("Description", { exact: true }).fill("Live music");
     await page.getByLabel("Date and time").fill("2027-03-28T01:30");
     await page.getByLabel("Location", { exact: true }).fill("London");
     await page.getByLabel("Ticket price (£)").fill("12");
@@ -983,7 +1098,7 @@ async function createEvent(
   await page.getByRole("link", { name: "Events" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill(options.title);
-  await page.getByLabel("Description").fill("A live music night.");
+  await page.getByLabel("Description", { exact: true }).fill("A live music night.");
   await page.getByLabel("Date and time")
     .fill(options.startsAt ?? "2027-04-14T19:00");
   await page.getByLabel("Location", { exact: true }).fill("Camden, London");
@@ -1183,7 +1298,7 @@ test("a signed-in band can complete its profile and see it after reloading", asy
   await signIn(page, "editor@example.test");
   await page.getByRole("link", { name: "Edit profile" }).click();
   await page.getByLabel("Location").fill("Hackney");
-  await page.getByLabel("Description").fill("Independent band");
+  await page.getByLabel("Description", { exact: true }).fill("Independent band");
   await page.getByLabel("Genre").fill("Soul");
   await page.getByLabel("Social links").fill("Social | https://example.test/social");
   await page.getByRole("button", { name: "Save profile" }).click();
@@ -1334,7 +1449,7 @@ test("bands can filter gigs and apply for a slot", async ({
 
   await page.getByLabel("Event title")
     .fill("February Soul Session");
-  await page.getByLabel("Description")
+  await page.getByLabel("Description", { exact: true })
     .fill("A night of independent soul music.");
   await page.getByLabel("Date and time")
     .fill("2027-02-14T19:00");
@@ -1380,7 +1495,7 @@ test("bands can filter gigs and apply for a slot", async ({
   }).click();
   await page.getByLabel("Event title")
     .fill("Lantern Room Jazz Night");
-  await page.getByLabel("Description")
+  await page.getByLabel("Description", { exact: true })
     .fill("A night of live jazz in Peckham.");
   await page.getByLabel("Date and time")
     .fill("2027-03-16T19:00");

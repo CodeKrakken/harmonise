@@ -13,3 +13,8 @@
 - "!include public_reviews.yaml"
 - "!include public_review_reputation.yaml"
 - "!include public_completed_event_history.yaml"
+- "!include public_ticket_types.yaml"
+- "!include public_ticketing_grants.yaml"
+- "!include public_ticket_reservations.yaml"
+- "!include public_ticket_reservation_receipts.yaml"
+- "!include public_ticket_availability.yaml"

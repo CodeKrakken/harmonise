@@ -25,6 +25,7 @@ type NewTicketType = {
   event: LiveEvent;
   promoter: LocalAccount;
   name: string;
+  description?: string;
   pricePence: number;
   quantity: number;
 };
@@ -101,6 +102,7 @@ function readTypes(storage: TicketOrderStorage): TicketType[] {
     isObject(value) && typeof value.id === "string" && value.id.length > 0 &&
     typeof value.eventId === "string" && value.eventId.length > 0 &&
     typeof value.name === "string" && value.name.trim().length > 0 &&
+    (value.description === undefined || typeof value.description === "string") &&
     typeof value.pricePence === "number" && Number.isSafeInteger(value.pricePence) &&
     value.pricePence >= 0 && value.pricePence <= 2_147_483_647 &&
     typeof value.quantity === "number" && Number.isSafeInteger(value.quantity) &&
@@ -165,7 +167,7 @@ function createTicketOrderStore(
     return readTypes(storage).filter((type) => type.eventId === eventId);
   }
 
-  function createType({ event, promoter, name, pricePence, quantity }: NewTicketType): TicketType {
+  function createType({ event, promoter, name, description, pricePence, quantity }: NewTicketType): TicketType {
     if (promoter.accountType !== "promoter" || promoter.id !== event.promoterId) {
       throw new Error("Only the event promoter can create ticket types.");
     }
@@ -179,7 +181,8 @@ function createTicketOrderStore(
       throw new Error("Enter a ticket name, non-negative price and positive quantity.");
     }
     const types = readTypes(storage);
-    const type: TicketType = { id: crypto.randomUUID(), eventId: event.id, name: name.trim(), pricePence, quantity };
+    const type: TicketType = { id: crypto.randomUUID(), eventId: event.id, name: name.trim(),
+      description: description?.trim() ?? "", pricePence, quantity };
     storage.setItem(TYPE_STORAGE_KEY, JSON.stringify([...types, type]));
     return type;
   }

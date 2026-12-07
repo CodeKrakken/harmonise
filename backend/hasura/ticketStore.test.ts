@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { HasuraClient } from "./hasuraClient";
 import { createSharedTicketStore } from "./ticketStore";
 
-const ticketType = { id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 };
+const ticketType = { id: "type", event_id: "event", name: "General", description: "Standing room",
+  price_pence: 1200, quantity: 50 };
 const availability = { ticket_type_id: "type", event_id: "event", reserved_quantity: "2", remaining: "48" };
 const receipt = {
   id: "order", event_id: "event", ticket_type_id: "type", quantity: 2,
@@ -21,7 +22,8 @@ describe("shared ticket store", () => {
   it("reads ticket types and capacity-limited availability for an event", async () => {
     const { client, request } = clientFor({ ticket_types: [ticketType], ticket_availability: [availability] });
     await expect(createSharedTicketStore(client).getInventory("event")).resolves.toEqual([{
-      id: "type", eventId: "event", name: "General", pricePence: 1200, quantity: 50,
+      id: "type", eventId: "event", name: "General", description: "Standing room",
+      pricePence: 1200, quantity: 50,
       reservedQuantity: 2, remaining: 48,
     }]);
     expect(request.mock.calls[0][1]).toEqual({ eventId: "event" });
@@ -34,6 +36,8 @@ describe("shared ticket store", () => {
       { ticket_types: [ticketType], ticket_availability: [availability, availability] },
       { ticket_types: [ticketType, ticketType], ticket_availability: [availability] },
       { ticket_types: [{ ...ticketType, event_id: "other" }], ticket_availability: [availability] },
+      { ticket_types: [{ ...ticketType, description: undefined }], ticket_availability: [availability] },
+      { ticket_types: [{ ...ticketType, description: null }], ticket_availability: [availability] },
       { ticket_types: [ticketType], ticket_availability: [{ ...availability, event_id: "other" }] },
       { ticket_types: [ticketType], ticket_availability: [{ ...availability, remaining: 51 }] },
       { ticket_types: [{ ...ticketType, price_pence: -1 }], ticket_availability: [availability] },
@@ -100,10 +104,10 @@ describe("shared ticket store", () => {
 
   it("creates a type with a caller-generated identifier and reports uncertain responses", async () => {
     const { client, request } = clientFor({ create_ticket_type: [{ id: "type" }] });
-    await createSharedTicketStore(client).createType("type", "event", "General", 1200, 50);
+    await createSharedTicketStore(client).createType("type", "event", "General", 1200, 50, "Advance entry");
     expect(request.mock.calls[0][1]).toEqual({ args: {
       requested_type_id: "type", requested_event_id: "event", ticket_name: "General",
-      ticket_price: 1200, ticket_quantity: 50,
+      ticket_price: 1200, ticket_quantity: 50, ticket_description: "Advance entry",
     } });
     await expect(createSharedTicketStore(clientFor({ create_ticket_type: [] }).client)
       .createType("type", "event", "General", 1200, 50)).rejects.toThrow("may have succeeded");

@@ -81,7 +81,8 @@ describe("SharedDashboard", () => {
 
   it("shows each promoter event's shared reservation totals when ticketing is enabled", async () => {
     const client = clientFor(async (query) => query.includes("TicketInventory") ? {
-      ticket_types: [{ id: "type", event_id: eventRow.id, name: "General", price_pence: 1200, quantity: 50 }],
+      ticket_types: [{ id: "type", event_id: eventRow.id, name: "General", description: "",
+        price_pence: 1200, quantity: 50 }],
       ticket_availability: [{ ticket_type_id: "type", event_id: eventRow.id, reserved_quantity: 3, remaining: 47 }],
     } : result(query));
     render(<MemoryRouter><SharedDashboard account={promoter} client={client} ticketsEnabled /></MemoryRouter>);
@@ -96,7 +97,8 @@ describe("SharedDashboard", () => {
       if (query.includes("TicketInventory")) {
         if (unavailable) throw new Error("Ticket totals unavailable.");
         return {
-          ticket_types: [{ id: "type", event_id: eventRow.id, name: "General", price_pence: 1200, quantity: 50 }],
+          ticket_types: [{ id: "type", event_id: eventRow.id, name: "General", description: "",
+            price_pence: 1200, quantity: 50 }],
           ticket_availability: [{ ticket_type_id: "type", event_id: eventRow.id, reserved_quantity: 1, remaining: 49 }],
         };
       }

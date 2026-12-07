@@ -12,7 +12,8 @@ const event: LiveEvent = {
 };
 const promoter: LocalAccount = { id: "promoter", username: "Promoter", email: "p@example.test", accountType: "promoter" };
 const band: LocalAccount = { id: "band", username: "Band", email: "b@example.test", accountType: "band" };
-const type = { id: "type", event_id: "event", name: "General", price_pence: 1200, quantity: 50 };
+const type = { id: "type", event_id: "event", name: "General", description: "Standing room",
+  price_pence: 1200, quantity: 50 };
 const availability = { ticket_type_id: "type", event_id: "event", reserved_quantity: 2, remaining: 48 };
 
 function clientFor(handler: (query: string, variables?: Record<string, unknown>) => Promise<unknown>): HasuraClient {
@@ -139,6 +140,15 @@ describe("SharedTickets", () => {
     expect(screen.queryByRole("form", { name: "Reserve General" })).not.toBeInTheDocument();
   });
 
+  it("omits an empty optional ticket description", async () => {
+    const client = clientFor(async (query) => query.includes("TicketInventory") ? {
+      ticket_types: [{ ...type, description: "" }], ticket_availability: [availability],
+    } : data(query));
+    mount(client);
+    expect(await screen.findByText("General")).toBeInTheDocument();
+    expect(screen.queryByText("Standing room")).not.toBeInTheDocument();
+  });
+
   it("does not display an old account's result after a pending ticket-type creation", async () => {
     const user = userEvent.setup();
     let finish: (result: unknown) => void = () => {};
@@ -186,11 +196,16 @@ describe("SharedTickets", () => {
   it("lets a promoter create a ticket type and view private reservations", async () => {
     const user = userEvent.setup();
     let created = false;
+    let createdDescription = "";
     const client = clientFor(async (query, variables) => {
       if (query.includes("create_ticket_type")) {
         created = true;
         const args = variables?.args;
         if (typeof args !== "object" || args === null || !("requested_type_id" in args)) throw new Error("Missing id");
+        if (!("ticket_description" in args) || typeof args.ticket_description !== "string") {
+          throw new Error("Missing ticket description");
+        }
+        createdDescription = args.ticket_description;
         return { create_ticket_type: [{ id: args.requested_type_id }] };
       }
       if (query.includes("TicketReservations")) return { ticket_reservations: [{
@@ -203,12 +218,41 @@ describe("SharedTickets", () => {
 
     mount(client, promoter);
     expect(await screen.findByText(/Alice.*alice@example.test/)).toBeInTheDocument();
+    expect(await screen.findByText("Standing room")).toBeInTheDocument();
     const form = screen.getByRole("form", { name: "Create ticket type" });
     await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(form).getByLabelText("Ticket description"), "Advance entry");
     await user.type(within(form).getByLabelText("Price (£)"), "10");
     await user.type(within(form).getByLabelText("Quantity available"), "20");
     await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
     expect(created).toBe(true);
+    expect(createdDescription).toBe("Advance entry");
+  });
+
+  it("submits an empty description when the optional field is omitted", async () => {
+    const user = userEvent.setup();
+    let description: unknown;
+    const client = clientFor(async (query, variables) => {
+      if (query.includes("create_ticket_type")) {
+        const args = variables?.args;
+        if (typeof args !== "object" || args === null || !("ticket_description" in args) ||
+          !("requested_type_id" in args)) {
+          throw new Error("Missing ticket description.");
+        }
+        description = args.ticket_description;
+        return { create_ticket_type: [{ id: args.requested_type_id }] };
+      }
+      return data(query);
+    });
+    mount(client, promoter);
+    const form = await screen.findByRole("form", { name: "Create ticket type" });
+    within(form).getByLabelText("Ticket description").setAttribute("disabled", "");
+    await user.type(within(form).getByLabelText("Ticket name"), "Early bird");
+    await user.type(within(form).getByLabelText("Price (£)"), "10");
+    await user.type(within(form).getByLabelText("Quantity available"), "2");
+    await user.click(within(form).getByRole("button", { name: "Create ticket type" }));
+    await screen.findByText("Ticket type created.");
+    expect(description).toBe("");
   });
 
   it("shows retained totals without attendee details after anonymisation", async () => {

@@ -18972,3 +18972,75 @@ The build emitted existing dependency directive and large-chunk warnings.
 The migration has not been applied to or verified against a live Hasura/Neon instance. Playwright mocks GraphQL, and schema tests use PGlite; therefore live Hasura permission enforcement remains unverified.
 
 Task 5 is complete. I’ll stop here and wait for approval before proceeding.
+
+TASK 6
+
+## Task 6 of 8 — Migrate ticketing to Hasura
+Tasks 1–5 are complete. Implement Task 6 only.
+
+### Objective
+Move ticket types, prices, quantities and ticket sales/reservations from localStorage to Hasura GraphQL, preserving existing functionality and business rules.
+
+### Scope
+
+1. Inspect the existing ticketing implementation, including types, stores, components and tests.
+2. Implement the necessary Hasura database tables, relationships, permissions and metadata.
+3. Migrate ticket types, including:
+
+- Ticket names and descriptions.
+- Prices.
+- Available quantities.
+4. Migrate ticket reservations and sales records.
+5. Ensure promoters can create and manage ticket types for their events.
+6. Ensure users can view available tickets and remaining quantities.
+7. Ensure ticket reservations/sales correctly reduce available quantities.
+8. Prevent sales or reservations from exceeding available event capacity or ticket quantities, including when multiple users attempt to purchase simultaneously.
+9. Ensure ticket records are associated with the correct event and promoter.
+10. Replace localStorage persistence for these features with Hasura.
+**Payment processing is explicitly excluded.** Do not integrate payment providers or collect payment details.
+
+### Testing requirements
+
+- Follow strict TDD: write failing tests before implementation.
+- Add unit tests for ticket validation, availability and quantity calculations.
+- Add Hasura integration tests for persistence, relationships, permissions and capacity enforcement.
+- Add Playwright tests covering ticket creation, availability and reservations/sales using separate accounts.
+- Test sold-out tickets, insufficient quantities, duplicate submissions, concurrent reservations and unauthorised actions.
+- Maintain the 100% coverage target.
+- Run the full existing test suite and production build.
+
+### Restrictions
+
+- Do not modify Tasks 1–5 unless a genuine integration defect prevents this task from working.
+- Do not start Task 7.
+- Do not add payment processing.
+- Do not change existing business rules or introduce new features.
+- Do not migrate unrelated localStorage data.
+- Do not redesign the database or authentication architecture.
+- Do not introduce unnecessary dependencies or abstractions.
+- Do not use TypeScript `any`.
+- Do not expand the agreed roadmap.
+
+### Completion report
+When finished, report:
+
+1. Database tables, relationships and permissions created or changed.
+2. Ticketing functionality migrated.
+3. How ticket quantities and capacity are protected against overselling.
+4. Files changed.
+5. Tests run and results.
+6. Any outstanding problems.
+Stop after reporting. Wait for approval before proceeding to Task 7.
+
+Task 6 — Ticketing migration complete
+Database: Added the active ticketing migration for ticket types, reservations, ticketing grants, availability, and receipt views. Added Hasura relationships and permissions: ticket availability is public, attendee details are restricted to promoters and authorized participants, and writes go through guarded functions.
+Functionality: Ticket types and reservations now use Hasura in the shared app, including optional descriptions. Promoters can manage ticket types; users can view availability and reserve tickets. Payment processing was not added.
+Overselling protection: Reservation writes lock the event row and check event capacity, ticket quantity, and the existing per-email limit in the same transaction. Capacity reductions are prevented when they would put existing reservations over capacity.
+Files changed:
+README.md, shared.types.ts;
+ticketOrderStore.ts, ticketOrderStore.test.ts, ticketStore.ts, ticketStore.test.ts, ticketMetadata.test.ts, ticketRetentionSchema.test.ts, ticketSchema.test.ts;
+RemoteApp.tsx, RemoteApp.test.tsx, EventsPage.tsx, EventsPage.test.tsx, SharedDashboard.test.tsx, SharedTickets.tsx, SharedTickets.test.tsx, TicketOrderForm.tsx, TicketOrderForm.test.tsx, profiles.spec.ts;
+functions.yaml, tables.yaml, public_create_ticket_type.yaml, public_reserve_tickets.yaml, public_set_ticketing_access.yaml, public_ticket_availability.yaml, public_ticket_reservation_receipts.yaml, public_ticket_reservations.yaml, public_ticket_types.yaml, public_ticketing_grants.yaml; ticketing migration.
+Validation: Full Vitest coverage suite passed: 920 tests passed, 3 skipped; statements, branches, functions, and lines are all 100%. Playwright passed 28/28. Focused UI tests passed 110/110. Production build passed, and git diff --check passed.
+Outstanding: The migration and permissions were tested locally with schema tests, but have not been applied to or verified against a live Hasura/Neon instance.
+Task 6 is complete.

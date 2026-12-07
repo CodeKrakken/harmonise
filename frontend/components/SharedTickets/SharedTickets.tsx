@@ -11,7 +11,7 @@ type State = { status: "loading" } | { status: "error"; identity: Identity; mess
   { status: "loaded"; identity: Identity; inventory: TicketInventory[]; orders: SharedTicketReservation[];
     grants: TicketingGrant[]; participants: { id: string; name: string }[]; canManage: boolean };
 type PendingReservation = { id: string; typeId: string; quantity: number; name: string; email: string };
-type PendingType = { id: string; name: string; pricePence: number; quantity: number };
+type PendingType = { id: string; name: string; description: string; pricePence: number; quantity: number };
 
 function reservationRecoveryKey(eventId: string, account?: LocalAccount, scope?: string) {
   const identity = [eventId, account?.id ?? null, account?.accountType ?? null];
@@ -143,7 +143,7 @@ function SharedTickets({ client, event, account }: Props) {
     setPendingType(request);
     try {
       await createSharedTicketStore(client).createType(
-        request.id, event.id, request.name, request.pricePence, request.quantity,
+        request.id, event.id, request.name, request.pricePence, request.quantity, request.description,
       );
       if (sameIdentity()) {
         setPendingType(undefined);
@@ -228,7 +228,7 @@ function SharedTickets({ client, event, account }: Props) {
   const recoveryReady = recoveryIdentity === identity.current;
   return <section aria-label={`Tickets for ${event.title}`}>
     <h3>Tickets for {event.title}</h3>
-    <p>Experimental shared reservations. No payment is collected.</p>
+    <p>Shared reservations. No payment is collected.</p>
     <p>Maximum four tickets per email per event.</p>
     {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     {!recoveryReady && <p role="status">Checking reservation recovery…</p>}
@@ -269,6 +269,7 @@ function SharedTickets({ client, event, account }: Props) {
     {state.inventory.length === 0 && <p>No ticket types yet.</p>}
     {state.inventory.map((ticket) => <article key={ticket.id}>
       <h4>{ticket.name}</h4>
+      {ticket.description && <p>{ticket.description}</p>}
       <p>£{(ticket.pricePence / 100).toFixed(2)} · {ticket.remaining} remaining</p>
       {open && ticket.remaining > 0 && recoveryReady && recoveryKey && !pendingReservation && !recoveryReference && !recoveryError ? <form aria-label={`Reserve ${ticket.name}`}
         onSubmit={(submission) => {
@@ -311,10 +312,12 @@ function SharedTickets({ client, event, account }: Props) {
         submission.preventDefault();
         const data = new FormData(submission.currentTarget);
         void createType({ id: crypto.randomUUID(), name: String(data.get("name") ?? ""),
+          description: String(data.get("description") ?? ""),
           pricePence: Math.round(Number(data.get("price")) * 100), quantity: Number(data.get("quantity")) });
       }}>
         <h4>Create ticket type</h4>
         <label>Ticket name<input name="name" required disabled={busy} /></label>
+        <label>Ticket description<textarea name="description" rows={3} disabled={busy} /></label>
         <label>Price (£)<input name="price" type="number" min="0" max="21474836.47"
           step="0.01" required disabled={busy} /></label>
         <label>Quantity available<input name="quantity" type="number" min="1" max="2147483647"

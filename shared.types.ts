@@ -137,6 +137,7 @@ export type TicketType = {
   id: string;
   eventId: string;
   name: string;
+  description?: string;
   pricePence: number;
   quantity: number;
 };

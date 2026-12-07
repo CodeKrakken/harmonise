@@ -57,6 +57,15 @@ describe("TicketOrderStore", () => {
     expect(createTicketOrderStore(localStorage).getTypesForEvent(show.id)).toEqual([type]);
   });
 
+  it("normalizes and stores optional ticket descriptions", () => {
+    const type = createTicketOrderStore(localStorage).createType({
+      event, promoter, name: "Standing", description: "  Front standing area  ",
+      pricePence: 1500, quantity: 10,
+    });
+    expect(type.description).toBe("Front standing area");
+    expect(createTicketOrderStore(localStorage).getTypesForEvent(event.id)).toEqual([type]);
+  });
+
   it("shares capacity and the per-email limit across ticket types", () => {
     const store = createTicketOrderStore(localStorage);
     const show = { ...event, capacity: 5 };

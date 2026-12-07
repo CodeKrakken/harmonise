@@ -76,7 +76,9 @@ function TicketOrderForm({
             <select id={`ticket-type-${event.id}`} value={selectedId} onChange={(change) => setSelectedId(change.target.value)}>
               <option value="">General admission</option>
               {selectedMissing && <option value={selectedId} disabled>Unavailable ticket type</option>}
-              {ticketTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+              {ticketTypes.map((type) => <option key={type.id} value={type.id}>
+                {type.name}{type.description ? ` - ${type.description}` : ""}
+              </option>)}
             </select>
           </>}
           <label htmlFor={`ticket-name-${event.id}`}>

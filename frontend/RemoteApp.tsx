@@ -550,8 +550,7 @@ function RemoteApplication({
                   <SharedDashboard key={userId} client={bookingClient} account={currentAccount}
                     profiles={profiles} profilesLoading={profilesLoading} profilesError={profilesError}
                     reviewsEnabled={sharedPreview}
-                    ticketsEnabled={import.meta.env.VITE_SHARED_BOOKINGS_WRITE_PREVIEW === "true" &&
-                      import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"} />
+                    ticketsEnabled={sharedPreview} />
                 )
               ) : (
                 <Dashboard
@@ -599,8 +598,7 @@ function RemoteApplication({
                     sharedPreview
                   }
                   ticketsEnabled={
-                    sharedPreview &&
-                    import.meta.env.VITE_SHARED_TICKETS_PREVIEW === "true"
+                    sharedPreview
                   }
                   currentAccount={
                     isSignedIn && !accountLoading &&

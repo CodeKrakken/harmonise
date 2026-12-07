@@ -17,10 +17,10 @@ const guest = JSON.stringify({ "x-hasura-role": "anonymous" });
 
 async function createType(
   id = type, eventId = event, actor = user("promoter"),
-  name = " General admission ", price = 1200, quantity = 3,
+  name = " General admission ", price = 1200, quantity = 3, description = "",
 ) {
-  return db.query(`SELECT * FROM public.create_ticket_type($1, $2, $3, $4, $5, $6::json)`,
-    [id, eventId, name, price, quantity, actor]);
+  return db.query(`SELECT * FROM public.create_ticket_type($1, $2, $3, $4, $5, $6, $7::json)`,
+    [id, eventId, name, price, quantity, description, actor]);
 }
 async function reserve(
   id = order, ticketType = type, quantity = 1,
@@ -31,13 +31,15 @@ async function reserve(
     [id, ticketType, quantity, name, email, actor]);
 }
 
-describe("draft ticket database rules", () => {
+describe("active ticket database rules", () => {
   beforeAll(async () => {
     for (const path of [
       "hasura/migrations/default/001_accounts_and_profiles/up.sql",
       "hasura/migrations/default/1796574701235_events_and_performance_slots/up.sql",
-      "hasura/drafts/003_events_and_bookings/up.sql",
-      "hasura/drafts/005_ticketing/up.sql",
+      "hasura/migrations/default/1796590000000_applications_and_bookings/up.sql",
+      "hasura/migrations/default/1796600000000_venue_availability_and_bookings/up.sql",
+      "hasura/migrations/default/1796610000000_reviews_and_event_history/up.sql",
+      "hasura/migrations/default/1796620000000_ticketing/up.sql",
     ]) await db.exec(await readFile(path, "utf8"));
   }, 30_000);
   beforeEach(async () => {
@@ -68,9 +70,10 @@ describe("draft ticket database rules", () => {
     await expect(createType(type, event, user("promoter"), " \t ")).rejects.toThrow();
     await expect(createType(type, event, user("promoter"), "General", -1)).rejects.toThrow();
     await expect(createType(type, event, user("promoter"), "General", 0, 0)).rejects.toThrow();
-    const result = await createType();
+    const result = await createType(type, event, user("promoter"), " General admission ", 1200, 3,
+      "Standing room only");
     expect(result.rows).toMatchObject([{ id: type, event_id: event, name: "General admission",
-      price_pence: 1200, quantity: 3 }]);
+      description: "Standing room only", price_pence: 1200, quantity: 3 }]);
   });
 
   it("allows only the promoter to grant and revoke ticketing access for confirmed participants", async () => {
@@ -161,6 +164,32 @@ describe("draft ticket database rules", () => {
     ]);
   });
 
+  it("serializes simultaneous reservations so event and ticket quantities cannot be oversold", async () => {
+    await createType(type, event, user("promoter"), "General", 1200, 3);
+    const results = await Promise.allSettled([
+      reserve(order, type, 2, "Alice", "alice@example.test"),
+      reserve(otherOrder, type, 2, "Bea", "bea@example.test"),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const totals = await db.query(`
+      SELECT COALESCE(sum(quantity), 0)::int AS reserved,
+        (SELECT remaining::int FROM public.ticket_availability WHERE ticket_type_id = $1) AS remaining
+      FROM public.ticket_reservations WHERE event_id = $2
+    `, [type, event]);
+    expect(totals.rows).toEqual([{ reserved: 2, remaining: 1 }]);
+  });
+
+  it("prevents reducing event capacity below existing reservations", async () => {
+    await createType();
+    await reserve(order, type, 2);
+    await expect(db.query(
+      "UPDATE public.events SET capacity = 1 WHERE id = $1", [event],
+    )).rejects.toThrow("reserved tickets");
+    const result = await db.query("SELECT capacity FROM public.events WHERE id = $1", [event]);
+    expect(result.rows).toEqual([{ capacity: 3 }]);
+  });
+
   it("retries the same reservation id without double-booking, including after sales close", async () => {
     await createType();
     await reserve(order, type, 2);
@@ -236,8 +265,8 @@ describe("draft ticket database rules", () => {
   });
 
   it("rolls the draft back without removing events", async () => {
-    const down = await readFile("hasura/drafts/005_ticketing/down.sql", "utf8");
-    const up = await readFile("hasura/drafts/005_ticketing/up.sql", "utf8");
+    const down = await readFile("hasura/migrations/default/1796620000000_ticketing/down.sql", "utf8");
+    const up = await readFile("hasura/migrations/default/1796620000000_ticketing/up.sql", "utf8");
     await db.exec(down);
     try {
       const result = await db.query(`SELECT to_regclass('public.ticket_reservations')::text AS tickets,

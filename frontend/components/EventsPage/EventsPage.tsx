@@ -329,6 +329,7 @@ function EventsPage({
     try {
       ticketOrderStore.createType({
         event, promoter, name: String(data.get("name") ?? ""),
+        description: String(data.get("description") ?? ""),
         pricePence: Math.round(Number(data.get("price")) * 100),
         quantity: Number(data.get("quantity")),
       });
@@ -737,8 +738,11 @@ function EventsPage({
                       {ticketTypes.types.filter((type) => type.eventId === event.id).map((type) => {
                         const typeReserved = eventOrders.filter((order) => order.ticketTypeId === type.id)
                           .reduce((total, order) => total + order.quantity, 0);
-                        return <li key={type.id}>{type.name} · £{(type.pricePence / 100).toFixed(2)} ·{" "}
-                          {Math.max(0, Math.min(type.quantity - typeReserved, event.capacity - reservedQuantity))} remaining</li>;
+                        return <li key={type.id}>
+                          {type.name} · £{(type.pricePence / 100).toFixed(2)} ·{" "}
+                          {Math.max(0, Math.min(type.quantity - typeReserved, event.capacity - reservedQuantity))} remaining
+                          {type.description && <p>{type.description}</p>}
+                        </li>;
                       })}
                     </ul>}
                     {ticketTypes.status === "loaded" && event.status === "open" &&
@@ -746,6 +750,7 @@ function EventsPage({
                         aria-label={`Create ticket type for ${event.title}`}
                         onSubmit={(submission) => createTicketType(submission, event, currentAccount)}>
                         <label>Ticket name<input name="name" required /></label>
+                        <label>Ticket description<textarea name="description" rows={3} /></label>
                         <label>Price (£)<input name="price" type="number" min="0" max="21474836.47" step="0.01" required /></label>
                         <label>Quantity available<input name="quantity" type="number" min="1" max="2147483647" step="1" required /></label>
                         <button type="submit">Create ticket type</button>

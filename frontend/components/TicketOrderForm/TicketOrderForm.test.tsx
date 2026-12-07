@@ -87,8 +87,10 @@ describe("TicketOrderForm", () => {
   it("allows choosing general admission when a selected type disappears", async () => {
     const user = userEvent.setup();
     const onReserve = vi.fn();
-    const type = { id: "early", eventId: event.id, name: "Early", pricePence: 700, quantity: 1 };
+    const type = { id: "early", eventId: event.id, name: "Early", description: "Advance entry",
+      pricePence: 700, quantity: 1 };
     const page = render(<TicketOrderForm event={event} reservedQuantity={0} ticketTypes={[type]} onReserve={onReserve} />);
+    expect(screen.getByRole("option", { name: "Early - Advance entry" })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Ticket type"), "early");
     page.rerender(<TicketOrderForm event={event} reservedQuantity={0} ticketTypes={[]} onReserve={onReserve} />);
     expect(screen.getByRole("alert")).toHaveTextContent("selected ticket type is unavailable");
