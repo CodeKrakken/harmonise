@@ -1,0 +1,17 @@
+DROP FUNCTION public.respond_to_venue_request(uuid, text, json);
+DROP FUNCTION public.request_venue(uuid, uuid, text, json);
+DROP FUNCTION public.assert_venue_available(text, date);
+DROP FUNCTION public.save_venue_availability(boolean, date[], json);
+DROP FUNCTION public.decline_applications(uuid[], json);
+DROP FUNCTION public.respond_to_invitation(uuid, text, json);
+DROP FUNCTION public.invite_application(uuid, json);
+DROP FUNCTION public.apply_to_slot(uuid, uuid, text, json);
+DROP TRIGGER protect_confirmed_booking ON public.confirmed_bookings;
+DROP FUNCTION public.protect_confirmed_booking();
+DROP TRIGGER protect_offered_terms ON public.performance_slots;
+DROP FUNCTION public.protect_offered_terms();
+DROP TABLE public.confirmed_bookings;
+DROP VIEW public.accepted_event_venues;
+DROP TABLE public.venue_booking_requests;
+DROP TABLE public.venue_availability;
+DROP TABLE public.gig_applications;

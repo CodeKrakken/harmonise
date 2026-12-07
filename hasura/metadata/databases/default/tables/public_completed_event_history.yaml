@@ -1,0 +1,20 @@
+table:
+  name: completed_event_history
+  schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - profile_id
+        - event_id
+        - title
+        - starts_at
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - profile_id
+        - event_id
+        - title
+        - starts_at
+      filter: {}

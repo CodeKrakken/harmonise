@@ -1,44 +1,50 @@
 {
-  "name": "harmonise",
-  "version": "0.1.0",
+  "name": "live-music-platform",
   "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build": "tsc -b && vite build --config vite.config.ts",
+    "test": "vitest run --config vitest.config.ts",
+    "test:watch": "vitest --config vitest.config.ts",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
+    "e2e": "playwright test",
+    "e2e:live": "playwright test --config playwright.live.config.ts",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "native": "npm --prefix native run start",
+    "native:android": "npm --prefix native run android",
+    "native:ios": "npm --prefix native run ios",
+    "native:typecheck": "npm --prefix native run typecheck",
+    "ticket-retention": "node --input-type=module -e 'import { runTicketRetentionCli } from \"./backend/hasura/ticketRetention.ts\"; process.exitCode = await runTicketRetentionCli(process.env, console);'"
+  },
   "dependencies": {
-    "@testing-library/dom": "^10.4.1",
+    "@clerk/react": "^6.20.1",
+    "pg": "^8.16.3",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-native-web": "^0.21.1",
+    "react-router-dom": "^7.9.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@playwright/test": "1.56.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
-    "@testing-library/user-event": "^13.5.0",
-    "@types/jest": "^27.5.2",
-    "@types/node": "^16.18.126",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-scripts": "5.0.1",
-    "typescript": "^4.9.5",
-    "web-vitals": "^2.1.4"
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.15.6",
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitest/coverage-v8": "5.1.2",
+    "jsdom": "^27.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.12",
+    "vitest": "5.1.2"
   },
-  "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+  "overrides": {
+    "@babel/helper-string-parser": "7.29.7",
+    "@babel/helper-validator-identifier": "7.29.7",
+    "@babel/parser": "7.29.7",
+    "@babel/types": "7.29.7"
   }
 }

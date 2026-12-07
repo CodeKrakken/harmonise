@@ -1,0 +1,13 @@
+DROP FUNCTION public.reserve_tickets(uuid, uuid, integer, text, text, json);
+DROP FUNCTION public.create_ticket_type(uuid, uuid, text, integer, integer, json);
+DROP FUNCTION public.set_ticketing_access(uuid, text, boolean, json);
+DROP FUNCTION public.anonymise_expired_ticket_reservations();
+DROP VIEW public.ticket_availability;
+DROP VIEW public.ticket_reservation_receipts;
+DROP TRIGGER protect_ticket_reservation ON public.ticket_reservations;
+DROP FUNCTION public.protect_ticket_reservation();
+DROP TRIGGER protect_ticket_type ON public.ticket_types;
+DROP FUNCTION public.protect_ticket_data();
+DROP TABLE public.ticket_reservations;
+DROP TABLE public.ticketing_grants;
+DROP TABLE public.ticket_types;

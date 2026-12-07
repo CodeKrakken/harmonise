@@ -1,0 +1,26 @@
+table:
+  name: user_accounts
+  schema: public
+insert_permissions:
+  - role: user
+    permission:
+      check:
+        id:
+          _eq: X-Hasura-User-Id
+      set:
+        id: x-hasura-user-id
+      columns:
+        - account_type
+        - email
+        - name
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - account_type
+        - email
+        - id
+        - name
+      filter:
+        id:
+          _eq: X-Hasura-User-Id

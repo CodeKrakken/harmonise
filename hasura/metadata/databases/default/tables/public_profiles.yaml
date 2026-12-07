@@ -1,0 +1,104 @@
+table:
+  name: profiles
+  schema: public
+object_relationships:
+  - name: user_account
+    using:
+      foreign_key_constraint_on: id
+array_relationships:
+  - name: band_profile
+    using:
+      foreign_key_constraint_on:
+        column: profile_id
+        table:
+          name: band_profiles
+          schema: public
+  - name: promoter_profile
+    using:
+      foreign_key_constraint_on:
+        column: profile_id
+        table:
+          name: promoter_profiles
+          schema: public
+  - name: venue_profile
+    using:
+      foreign_key_constraint_on:
+        column: profile_id
+        table:
+          name: venue_profiles
+          schema: public
+insert_permissions:
+  - role: user
+    permission:
+      check:
+        id:
+          _eq: X-Hasura-User-Id
+      set:
+        id: x-hasura-user-id
+      columns:
+        - account_type
+        - additional_info
+        - contact_email
+        - contact_phone
+        - description
+        - genre
+        - is_basic
+        - location
+        - name
+        - profile_image
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - account_type
+        - additional_info
+        - completed_events
+        - contact_email
+        - contact_phone
+        - description
+        - genre
+        - id
+        - is_basic
+        - location
+        - name
+        - profile_image
+        - reputation_average
+        - review_count
+      filter: {}
+  - role: user
+    permission:
+      columns:
+        - account_type
+        - additional_info
+        - completed_events
+        - contact_email
+        - contact_phone
+        - description
+        - genre
+        - id
+        - is_basic
+        - location
+        - name
+        - profile_image
+        - reputation_average
+        - review_count
+      filter: {}
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - additional_info
+        - contact_email
+        - contact_phone
+        - description
+        - genre
+        - is_basic
+        - location
+        - name
+        - profile_image
+      filter:
+        id:
+          _eq: X-Hasura-User-Id
+      check:
+        id:
+          _eq: X-Hasura-User-Id

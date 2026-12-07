@@ -1,0 +1,8 @@
+function:
+  name: respond_to_venue_request
+  schema: public
+configuration:
+  exposed_as: mutation
+  session_argument: hasura_session
+permissions:
+  - role: user

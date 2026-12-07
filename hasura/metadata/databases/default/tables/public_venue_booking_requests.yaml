@@ -1,0 +1,32 @@
+table:
+  name: venue_booking_requests
+  schema: public
+object_relationships:
+  - name: event
+    using:
+      manual_configuration:
+        remote_table:
+          name: events
+          schema: public
+        column_mapping:
+          event_id: id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - event_id
+        - event_title
+        - event_date
+        - venue_id
+        - promoter_name
+        - status
+        - requested_at
+        - responded_at
+      filter:
+        _or:
+          - venue_id:
+              _eq: X-Hasura-User-Id
+          - event:
+              promoter_id:
+                _eq: X-Hasura-User-Id

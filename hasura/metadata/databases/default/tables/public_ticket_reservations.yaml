@@ -1,0 +1,52 @@
+table:
+  name: ticket_reservations
+  schema: public
+object_relationships:
+  - name: event
+    using:
+      manual_configuration:
+        remote_table:
+          schema: public
+          name: events
+        column_mapping:
+          event_id: id
+  - name: ticket_type
+    using:
+      manual_configuration:
+        remote_table:
+          schema: public
+          name: ticket_types
+        column_mapping:
+          ticket_type_id: id
+array_relationships:
+  - name: ticketing_grants
+    using:
+      manual_configuration:
+        remote_table:
+          schema: public
+          name: ticketing_grants
+        column_mapping:
+          event_id: event_id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - event_id
+        - ticket_type_id
+        - attendee_name
+        - attendee_email
+        - quantity
+        - unit_price_pence
+        - total_pence
+        - created_at
+      filter:
+        _or:
+          - event:
+              promoter_id:
+                _eq: X-Hasura-User-Id
+          - ticketing_grants:
+              profile_id:
+                _eq: X-Hasura-User-Id
+              active:
+                _eq: true
