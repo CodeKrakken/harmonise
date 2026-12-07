@@ -19223,3 +19223,145 @@ Provide a verified disposable Hasura/Neon environment and test identities/JWTs f
 Reconcile the documented historical user_accounts.name/username schema-migration mismatch before applying migrations.
 Decide whether to enable preview-gated remote writes/profile editing after permissions are verified.
 Production connectivity, production browser-console checks, and deployed workflows remain untested.
+
+TEST DATABASE SETUP
+
+Step 5 — Configure isolated test infrastructure
+Configure the project so that live integration tests can run against a completely separate Neon/Hasura test environment, using the existing Clerk Development instance.
+
+1. Inspect the existing project
+Before making changes, inspect:
+
+Existing .env.local and .env.test.local configuration
+.gitignore
+Neon and Hasura connection configuration
+Clerk authentication and JWT configuration
+Hasura migrations and metadata
+Existing unit, integration and end-to-end test scripts
+Existing live Hasura tests and their environment-variable requirements
+Do not assume the existing configuration is correct. Identify any inconsistencies, particularly the historical name/username database schema mismatch.
+2. Environment separation
+I have created .env.test.local containing:
+
+VITE_CLERK_PUBLISHABLE_KEY — Clerk Development publishable key
+VITE_HASURA_GRAPHQL_ENDPOINT — Hasura test project GraphQL endpoint
+These are the only values I have supplied so far.
+Determine exactly which additional credentials are required for:
+
+Connecting directly to the test Neon database
+
+Applying Hasura migrations and metadata
+
+Running privileged Hasura integration tests, if necessary
+
+Clerk API access, if necessary
+For each missing credential, tell me:
+
+The exact environment-variable name expected by the project
+
+Where to obtain it
+
+Whether it is a secret or public value
+Do not invent credentials or assume that every service requires an administrative key.
+
+Keep all test credentials separate from production credentials. Never use production database credentials or production service endpoints in integration tests.
+
+Ensure .env.local and .env.test.local are excluded from Git. Check whether either file has previously been committed. Do not remove or rewrite Git history without my explicit approval.
+
+Never expose secret credentials through VITE_ variables, frontend code, logs, test output or committed files.
+
+3. Test database configuration
+Use the separate Neon test database and Hasura test project I have created.
+
+Inspect the existing migrations and metadata before applying anything.
+
+Determine whether the test database is empty and whether the existing migrations and metadata can be applied cleanly.
+
+Resolve the historical name/username schema mismatch safely. Do not delete or modify production data or production schema.
+
+Do not silently change application schema or data models to work around migration problems.
+
+4. Clerk configuration
+Use the existing Clerk Development instance, not a production instance.
+
+Check that the test configuration uses the correct publishable key and that the Clerk JWT configuration is compatible with the Hasura test project.
+
+Determine whether Clerk's secret key is actually needed for the proposed tests. If it is, explain why and request it before proceeding.
+
+Use Clerk's supported development test-email and verification-code facilities where appropriate. Do not depend on real email delivery for automated tests.
+
+5. Live integration tests
+Inspect the existing tests and implement or adapt live integration tests to verify:
+
+Account provisioning after registration
+Email verification and authenticated sessions
+Profile creation, retrieval and editing
+Correct account types: band, promoter and venue
+Access restrictions between different accounts
+Hasura permissions and row-level data isolation
+Persistence after signing out and signing back in
+Persistence across separate browser sessions
+Correct handling of unauthenticated requests
+Correct handling of unauthorised GraphQL operations
+Use separate test identities for different account types.
+Test permissions through actual authenticated GraphQL requests, not just mocked responses.
+
+Keep ordinary unit tests and demo-mode Playwright tests independent of live services.
+
+6. Safety safeguards
+Before running any command that connects to a remote service, verify that it targets the test environment.
+
+Add safeguards so that live integration tests refuse to run if the configured endpoint or database connection appears to point to production.
+
+Do not allow test setup or teardown to delete production data.
+
+Do not enable remote writes or profile editing in the production application merely because the test environment works. Only change application behaviour when the relevant permissions have been tested and proven safe.
+
+7. Testing and reporting
+Preserve the existing strict TypeScript and TDD approach.
+
+Maintain the existing unit-test coverage thresholds.
+
+Provide separate commands for:
+
+Existing unit tests
+Existing demo-mode end-to-end tests
+New live integration tests
+Run the existing unit tests and build after any code changes.
+Do not claim that live integration tests have passed unless they have actually connected to the separate test services and executed successfully.
+
+8. Stop and report
+First complete the inspection and report:
+
+What is already configured correctly.
+What is missing.
+Which additional credentials I need to supply, if any.
+Any schema or migration problems found.
+The exact changes you propose to make.
+Stop and wait for my approval before applying migrations, changing remote configuration or connecting to the test database.
+After I approve and supply any required credentials, proceed with the configuration and tests.
+
+Inspection
+frontend/.env.test.local contains the two public settings. Its Clerk key has development-key format and matches the local key; its Hasura endpoint differs from the local endpoint. Neither service’s identity or configuration is verified.
+Both env files are ignored. frontend/.env.local was previously committed; reachable history shows only the two public-variable names. No history was changed.
+Existing live tests are opt-in, but their guard accepts only loopback URLs; it cannot use the configured remote test endpoint directly. The tests do not cover the complete Clerk/browser workflows.
+The current account migration, metadata and adapter expect user_accounts.name. A removed historical migration renamed it to username. The test database’s actual schema and migration history remain unknown.
+The active Hasura project and a separate nested Hasura project both exist; the former contains the active migrations.
+Missing configuration
+Please provide values through ignored files or a secure environment mechanism, not in chat:
+
+Variable	Needed for	Where to obtain it	Classification
+HASURA_GRAPHQL_DATABASE_URL	Hasura’s test database source	Neon test project connection details; configure on the test Hasura server	Secret
+HASURA_GRAPHQL_ADMIN_SECRET	Applying migrations/metadata if admin authentication is enabled	Test Hasura project configuration	Secret
+HARMONISE_ISOLATED_*_USER_ID and HARMONISE_ISOLATED_*_USER_JWT	Existing profile probes for band, promoter and venue	Disposable Clerk Development identities and their Hasura-template session tokens	IDs are identifiers; JWTs are secrets
+A direct database connection is needed for independent schema inspection. There is no existing project variable dedicated to that inspection; I propose a separately named test-only secret rather than implying one already exists. The existing probes also require confirmation variables and a verified endpoint, documented in README.md.
+
+A Clerk secret key is not currently required for the existing GraphQL probes; browser registration using supported Clerk development verification may avoid one too. JWT template, JWKS and Hasura claims compatibility still need verification. We also need confirmation that the Hasura project and Neon database are disposable test resources.
+
+Proposed changes after approval
+Verify test-service identities and inspect the database and migration history read-only before deciding whether any reconciliation is needed.
+Add fail-closed test-target safeguards, isolated configuration and separate live-test commands; prevent production endpoints, redirects and credentials from being used.
+Extend live authenticated GraphQL and browser tests for the requested account, permission and persistence workflows, using three disposable identities and Clerk development verification.
+Keep production feature flags unchanged; run unit tests and the build, then report actual live results separately.
+Existing commands are npm test and npm run e2e. The new live command will be defined after approval. No remote connections, migrations, configuration changes or tests were performed.
+
