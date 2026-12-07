@@ -7,6 +7,6 @@ dist/
 playwright-report/
 test-results/
 *.tsbuildinfo
-.env.local
+*/.env.local
 .env.local.hidden
 .env.test.local
