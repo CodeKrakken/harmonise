@@ -205,3 +205,12 @@ Configure Metro's project root and watch folders appropriately. Do not move or d
 
 Do not run tests, builds, type checks or Expo commands. Report the files changed and the manual command needed to restart Expo.
 
+RESPONSE
+========
+
+Created metro.config.js.
+
+Restart Expo from the repository root:
+
+
+Not verified, as requested.
