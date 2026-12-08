@@ -13,7 +13,7 @@ REACT NATIVE MIGRATION
 
 ==================================
 
-1. Expo project configuration.
+MILESTONE 1 - Expo project configuration.
 
 PROMPT a
 ======
@@ -87,7 +87,7 @@ No tests, builds, type checks or Expo commands were run, as requested. Startup a
 
 ==================================
 
-2. Native authentication.
+MILESTONE 2 - Native authentication.
 
 This is Milestone 2. The focus is replacing Clerk's web integration without changing the authentication behaviour already established in Task 8A.
 
@@ -905,3 +905,189 @@ Restart Expo from the repository root:
 
 
 Not verified, as requested.
+
+===============================
+
+MILESTONE 3 - Navigation.
+
+PROMPT
+======
+
+# Harmonise — Milestone 3: Native navigation
+
+Implement the native navigation infrastructure for the Harmonise Expo application.
+
+## 1. First inspect the existing implementation
+
+- Inspect the `native/` application structure.
+- Inspect the existing Clerk authentication implementation and its tests.
+- Identify the current screen components and existing shared application logic.
+- Inspect existing dependencies before adding anything.
+- Do not perform a broad analysis of the entire repository.
+
+## 2. Navigation implementation
+
+Use React Navigation with Expo-compatible dependencies.
+
+Create a navigation structure supporting:
+
+- Authentication: sign-in and registration.
+- Main application: authenticated landing/dashboard.
+- Profiles.
+- Events.
+- Bookings.
+
+Use native React Native navigation components. Do not use React Router, browser history or web navigation APIs.
+
+Keep the navigation structure extensible for all three account types:
+
+- Band
+- Promoter
+- Venue
+
+Do not implement the actual profile, event or booking functionality in this milestone. Navigation destinations can be simple, clearly labelled placeholder screens where corresponding native screens do not yet exist.
+
+## 3. Authentication integration
+
+Connect navigation to the existing Clerk authentication state.
+
+Requirements:
+
+- Signed-out users see authentication screens.
+- Signed-in users see the authenticated application.
+- Signing out returns users to authentication screens.
+- Authenticated screens must not remain accessible through the navigation back button after signing out.
+- Preserve Clerk session persistence.
+- Preserve the existing Hasura account provisioning implementation.
+- Do not introduce a second authentication or account-provisioning mechanism.
+
+Use the existing authentication implementation rather than rewriting it.
+
+## 4. Testing
+
+Add focused tests covering:
+
+- Signed-out navigation.
+- Signed-in navigation.
+- Authentication state transitions.
+- Signing out and preventing navigation back into authenticated screens.
+- Navigation between the main application destinations.
+
+Follow the existing native testing conventions. Avoid unnecessary test infrastructure or dependencies.
+
+## 5. Strict implementation constraints
+
+- Do not modify the Hasura schema, migrations, metadata or permissions.
+- Do not modify the existing web application.
+- Do not convert existing web components in this milestone.
+- Do not redesign the application's visual styling.
+- Do not change authentication behaviour unless strictly necessary for navigation integration.
+- Do not introduce unnecessary abstractions, dependencies or duplicated logic.
+- Do not use TypeScript `any`.
+- Keep changes limited to the native application and directly necessary configuration.
+- Preserve all existing functionality.
+
+## 6. Copilot usage and cost control
+
+- Use the cheapest capable model available.
+- Do not use premium reasoning models for routine implementation.
+- Do not scan or analyse the entire repository.
+- Do not repeatedly inspect files that have already been examined.
+- Do not run tests, coverage, builds, type checks, Expo commands or other verification commands. I will run these manually.
+- Do not spend credits fixing unrelated issues.
+- If you encounter an issue outside this milestone, report it rather than expanding the task.
+
+## 7. Completion report
+
+When implementation is complete, report:
+
+1. Files created and modified.
+2. Dependencies added or changed.
+3. Navigation structure and available destinations.
+4. How Clerk authentication controls navigation.
+5. Tests added.
+6. Any known limitations or assumptions.
+7. Exact manual commands I should run to verify the implementation.
+
+Do not claim that tests or builds pass because you have not run them.
+
+Stop after completing Milestone 3. Do not begin Milestone 4.
+
+RESPONSE
+========
+
+Implemented native stack navigation in App.tsx. Clerk state switches between sign-in/registration and Dashboard, Profiles, Events and Bookings; the latter three are placeholders. Signing out discards the authenticated navigation tree.
+
+Changed App.test.tsx, package.json and package-lock.json. Added React Navigation native/native-stack, safe-area-context and screens.
+
+Tests cover navigation and auth transitions using a mocked navigator. No tests or verification commands were run. Verify on a device or emulator, including the hardware back button:
+
+
+Use a supported Node version, such as Node 24.3 or later.
+
+======
+
+PROMPT
+======
+
+# Fix native authentication tests after navigation changes
+
+The native Harmonise application is working manually:
+- Registration works.
+- Sign-in works.
+- Sign-out works.
+- Navigation correctly switches between authenticated and unauthenticated screens.
+- Android hardware back navigation behaves correctly.
+- `npm run native:typecheck` passes.
+
+However, four tests in `native/App.test.tsx` fail.
+
+## Failure details
+
+The failing tests are:
+- Registers a band and sends an email code.
+- Registers a promoter and sends an email code.
+- Registers a venue and sends an email code.
+- Reports an invalid email code, resends it, and finalizes a corrected code.
+
+All four fail because the test helper cannot find the input with:
+
+`accessibilityLabel: "Username"`
+
+The other seven tests pass.
+
+## Task
+
+1. Inspect `native/App.tsx` and `native/App.test.tsx`.
+2. Identify why the tests cannot find the Username input.
+3. Correct the tests to reflect the actual native authentication UI and navigation structure.
+4. Preserve the original registration, email verification and error-handling test coverage.
+5. Do not weaken assertions or remove tests simply to make the suite pass.
+6. Do not change working authentication or navigation behaviour unless you identify a genuine application defect.
+
+## Cost and scope constraints
+
+- Use the cheapest capable model available.
+- This is a narrowly scoped test correction. Do not perform broad repository analysis.
+- Do not upgrade dependencies.
+- Do not change Clerk configuration, Hasura configuration or database code.
+- Do not modify unrelated files.
+- Do not run tests, builds, type checks or Expo commands. I will run verification manually.
+- Do not use TypeScript `any`.
+
+## Completion report
+
+List the files changed, explain the cause of the failures and provide the exact manual test command.
+
+Stop after fixing these tests.
+
+========
+RESPONSE
+=========
+
+Changed App.test.tsx. The navigator mock reused the same screen instance across routes, retaining sign-in state. It now keys screens by route. I also moved the navigation tests out of a registration test so they can be collected.
+
+No tests were run. Verify with:
+
+npm exec -- vitest run --root native App.test.tsx
+

@@ -1,5 +1,8 @@
 import { ClerkProvider, useAuth, useSignIn, useSignUp, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
+import { NavigationContainer } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,6 +22,21 @@ import { checkResult, register, sendCode, signInWithPassword, verifyCode } from 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
 
+type AuthRoutes = {
+  SignIn: undefined;
+  Register: undefined;
+};
+
+type MainRoutes = {
+  Dashboard: undefined;
+  Profiles: undefined;
+  Events: undefined;
+  Bookings: undefined;
+};
+
+const AuthStack = createNativeStackNavigator<AuthRoutes>();
+const MainStack = createNativeStackNavigator<MainRoutes>();
+
 function errorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "longMessage" in error &&
       typeof error.longMessage === "string" && error.longMessage) {
@@ -27,10 +45,12 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The request could not be completed.";
 }
 
-function AuthScreen() {
+function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
-  const [mode, setMode] = useState<"signin" | "register" | "email" | "device">("signin");
+  const [mode, setMode] = useState<"signin" | "register" | "email" | "device">(
+    route.name === "Register" ? "register" : "signin",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -111,6 +131,7 @@ function AuthScreen() {
       setCode("");
       setPassword("");
       setMode("signin");
+      if (route.name === "Register") navigation.replace("SignIn");
     });
   }
 
@@ -177,7 +198,11 @@ function AuthScreen() {
             onPress={() => {
               setMessage("");
               setPassword("");
-              setMode(mode === "register" ? "signin" : "register");
+              if (mode === "register") {
+                navigation.replace("SignIn");
+              } else {
+                navigation.replace("Register");
+              }
             }}
           />
         </>
@@ -185,6 +210,26 @@ function AuthScreen() {
       {busy && <ActivityIndicator accessibilityLabel="Loading" />}
       {!!message && <Text accessibilityLiveRegion="polite">{message}</Text>}
     </ScrollView>
+  );
+}
+
+function DashboardScreen({ navigation }: NativeStackScreenProps<MainRoutes, "Dashboard">) {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Dashboard</Text>
+      <Button title="Profiles" onPress={() => navigation.navigate("Profiles")} />
+      <Button title="Events" onPress={() => navigation.navigate("Events")} />
+      <Button title="Bookings" onPress={() => navigation.navigate("Bookings")} />
+    </View>
+  );
+}
+
+function PlaceholderScreen({ route }: NativeStackScreenProps<MainRoutes>) {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>{route.name}</Text>
+      <Text>This screen is not available yet.</Text>
+    </View>
   );
 }
 
@@ -258,13 +303,20 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Harmonise</Text>
-      {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
-      {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
-      {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-      {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
-      <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+    <View style={styles.app}>
+      <View>
+        {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
+        {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
+        {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+        {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
+        <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+      </View>
+      <MainStack.Navigator>
+        <MainStack.Screen name="Dashboard" component={DashboardScreen} />
+        <MainStack.Screen name="Profiles" component={PlaceholderScreen} />
+        <MainStack.Screen name="Events" component={PlaceholderScreen} />
+        <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
+      </MainStack.Navigator>
     </View>
   );
 }
@@ -275,12 +327,23 @@ function AuthenticatedApp({ endpoint }: { endpoint: string }) {
     return <View style={styles.container}><ActivityIndicator accessibilityLabel="Loading authentication" /></View>;
   }
   if (isSignedIn && userId) {
-    return <SignedInAccount key={`${userId}:${sessionId}`} endpoint={endpoint} userId={userId} />;
+    return (
+      <NavigationContainer key={`${userId}:${sessionId}`}>
+        <SignedInAccount endpoint={endpoint} userId={userId} />
+      </NavigationContainer>
+    );
   }
   if (isSignedIn) {
     return <View style={styles.container}><Text>Could not identify your signed-in account.</Text></View>;
   }
-  return <AuthScreen />;
+  return (
+    <NavigationContainer key="signed-out">
+      <AuthStack.Navigator>
+        <AuthStack.Screen name="SignIn" component={AuthScreen} options={{ title: "Sign in" }} />
+        <AuthStack.Screen name="Register" component={AuthScreen} options={{ title: "Register" }} />
+      </AuthStack.Navigator>
+    </NavigationContainer>
+  );
 }
 
 export default function App() {
@@ -299,6 +362,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  app: { flex: 1 },
   container: { flexGrow: 1, padding: 24, paddingTop: 64, gap: 12, justifyContent: "center" },
   title: { fontSize: 24, fontWeight: "bold" },
   input: { borderWidth: 1, borderColor: "#888", borderRadius: 4, padding: 10 },

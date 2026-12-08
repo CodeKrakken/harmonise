@@ -51,6 +51,35 @@ vi.mock("@clerk/expo", () => ({
   }),
 }));
 vi.mock("@clerk/expo/token-cache", () => ({ tokenCache: {} }));
+vi.mock("@react-navigation/native", () => ({
+  NavigationContainer: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@react-navigation/native-stack", () => ({
+  createNativeStackNavigator: () => ({
+    Screen: () => null,
+    Navigator: ({ children }: { children: React.ReactNode }) => {
+      const screens = React.Children.toArray(children) as React.ReactElement<{
+        name: string;
+        component: React.ElementType;
+      }>[];
+      const [history, setHistory] = React.useState([screens[0].props.name]);
+      const name = history[history.length - 1];
+      const screen = screens.find((item) => item.props.name === name);
+      if (!screen) throw new Error(`Unknown screen: ${name}`);
+      const navigation = {
+        navigate: (next: string) => setHistory((previous) => [...previous, next]),
+        replace: (next: string) => setHistory((previous) => [...previous.slice(0, -1), next]),
+        goBack: () => setHistory((previous) => previous.length > 1 ? previous.slice(0, -1) : previous),
+      };
+      return React.createElement(
+        React.Fragment,
+        null,
+        React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
+        React.createElement(screen.props.component, { key: name, route: { name }, navigation }),
+      );
+    },
+  }),
+}));
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
@@ -132,8 +161,60 @@ describe("native Clerk authentication", () => {
       firstName: "Artist",
       unsafeMetadata: { username: "Artist", accountType: role },
     });
+
     expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalledOnce();
     expect(mocks.loadAccount).not.toHaveBeenCalled();
+  });
+
+  describe("native navigation", () => {
+    it("shows sign-in and registration when signed out", async () => {
+      await renderApp();
+      expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
+      await press("Create an account");
+      expect(renderer.root.findByProps({ title: "Join" })).toBeDefined();
+      await press("Already registered? Sign in");
+      expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
+    });
+
+    it("switches to the authenticated dashboard when Clerk signs in", async () => {
+      await renderApp();
+      mocks.auth.isSignedIn = true;
+      await act(async () => { renderer.update(<App />); });
+      expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ title: "Create an account" })).toHaveLength(0);
+      expect(mocks.loadAccount).toHaveBeenCalledOnce();
+    });
+
+    it.each(["Profiles", "Events", "Bookings"])(
+      "navigates to %s and back to the dashboard",
+      async (destination) => {
+        mocks.auth.isSignedIn = true;
+        await renderApp();
+        await press(destination);
+        expect(JSON.stringify(renderer.toJSON())).toContain("This screen is not available yet.");
+        expect(JSON.stringify(renderer.toJSON())).toContain(destination);
+        await act(async () => {
+          renderer.root.findByType("MockNavigationBack").props.onPress();
+        });
+        expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
+      },
+    );
+
+    it("discards authenticated navigation history after sign-out", async () => {
+      mocks.auth.isSignedIn = true;
+      mocks.auth.signOut.mockImplementationOnce(async () => { mocks.auth.isSignedIn = false; });
+      await renderApp();
+      await press("Events");
+      await press("Sign out");
+      await act(async () => { renderer.update(<App />); });
+      await act(async () => {
+        renderer.root.findByType("MockNavigationBack").props.onPress();
+      });
+      expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
+      expect(JSON.stringify(renderer.toJSON())).not.toContain("This screen is not available yet.");
+    });
   });
 
   it("reports an invalid email code, resends it, and finalizes a corrected code", async () => {
