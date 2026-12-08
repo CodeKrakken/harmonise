@@ -193,3 +193,15 @@ Provide:
 5. Any known limitations or unfinished functionality.
 
 Stop when implementation is complete.
+
+======
+
+PROMPT
+======
+
+Fix the Expo Metro configuration so the native app can import shared project code outside the native/ directory, including backend/hasura/hasuraClient.ts and shared.types.ts.
+
+Configure Metro's project root and watch folders appropriately. Do not move or duplicate shared code, change import paths, or modify application logic.
+
+Do not run tests, builds, type checks or Expo commands. Report the files changed and the manual command needed to restart Expo.
+
