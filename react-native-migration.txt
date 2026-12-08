@@ -196,6 +196,697 @@ Stop when implementation is complete.
 
 ======
 
+RESPONSE
+========
+
+I’ll trace the existing Clerk and account-provisioning flows first, then implement the native screens without changing the web or backend code. I won’t run tests or verification commands.
+
+Find files matching `**/RemoteAuthPage*`
+
+Find files matching `**/*{Auth,auth,clerk,Clerk,account,Account}*`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/package.json"
+}
+
+Ran terminal command: git status --short; ls -a native
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/App.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/main.tsx"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/components/RemoteAuthPage/RemoteAuthPage.tsx"
+}
+
+Read , lines 1 to 250
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    1,
+    250
+  ]
+}
+
+Read , lines 1 to 240
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/components/RemoteAuthPage/RemoteAuthPage.test.tsx",
+  "view_range": [
+    1,
+    240
+  ]
+}
+
+Read , lines 1 to 200
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.test.tsx",
+  "view_range": [
+    1,
+    200
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/package.json"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/tsconfig.json"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/app.json"
+}
+
+Search for `provision|createAccount|createProfile|ensureAccount|CLERK|HASURA`
+
+Read , lines 1 to 130
+Completed with input: {
+  "path": "/home/pea/code/harmonise/shared.types.ts",
+  "view_range": [
+    1,
+    130
+  ]
+}
+
+Read , lines 300 to 460
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    300,
+    460
+  ]
+}
+
+Read , lines 610 to 720
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    610,
+    720
+  ]
+}
+
+Read , lines 1 to 240
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/accountProfileStore.ts",
+  "view_range": [
+    1,
+    240
+  ]
+}
+
+Read , line 240 to the end
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/components/RemoteAuthPage/RemoteAuthPage.test.tsx",
+  "view_range": [
+    240,
+    -1
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/hasuraClient.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/components/AuthForm/AuthForm.tsx"
+}
+
+Read , lines 1100 to 1260
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.test.tsx",
+  "view_range": [
+    1100,
+    1260
+  ]
+}
+
+Search for `clerk|Clerk|HASURA_GRAPHQL|jwt|JWT`
+
+Fetched [https://clerk.com/docs/expo/getting-started/quickstart](https://clerk.com/docs/expo/getting-started/quickstart)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/getting-started/quickstart",
+  "max_length": 12000
+}
+
+Fetched [https://clerk.com/docs/expo/guides/development/custom-flows/authentication/em...](https://clerk.com/docs/expo/guides/development/custom-flows/authentication/email-password)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/guides/development/custom-flows/authentication/email-password",
+  "max_length": 16000
+}
+
+Fetched [https://clerk.com/docs/guides/development/custom-flows/authentication/email-p...](https://clerk.com/docs/guides/development/custom-flows/authentication/email-password)
+Completed with input: {
+  "url": "https://clerk.com/docs/guides/development/custom-flows/authentication/email-password",
+  "max_length": 16000
+}
+
+Fetching [https://clerk.com/docs/guides/development/custom-flows/authentication/device-...](https://clerk.com/docs/guides/development/custom-flows/authentication/device-verification)
+Completed with input: {
+  "url": "https://clerk.com/docs/guides/development/custom-flows/authentication/device-verification",
+  "max_length": 16000
+}
+Tool execution failed: Error: Failed to fetch https://clerk.com/docs/guides/development/custom-flows/authentication/device-verification - status code 404
+
+Fetched [https://registry.npmjs.org/@clerk%2Fexpo/latest](https://registry.npmjs.org/@clerk%2Fexpo/latest)
+Completed with input: {
+  "url": "https://registry.npmjs.org/@clerk%2Fexpo/latest",
+  "max_length": 6000
+}
+
+Search for `provisionAccount|on_conflict|createBasicProfile`
+
+Read , lines 1 to 170
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/components/profileStore/profileStore.ts",
+  "view_range": [
+    1,
+    170
+  ]
+}
+
+Read , lines 197 to 245
+Completed with input: {
+  "path": "/home/pea/code/harmonise/README.md",
+  "view_range": [
+    197,
+    245
+  ]
+}
+
+Read , lines 365 to 458
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/accountProfileStore.ts",
+  "view_range": [
+    365,
+    458
+  ]
+}
+
+Read , lines 1 to 70
+Completed with input: {
+  "path": "/home/pea/code/harmonise/shared.functions.ts",
+  "view_range": [
+    1,
+    70
+  ]
+}
+
+Fetched [https://docs.expo.dev/guides/monorepos/](https://docs.expo.dev/guides/monorepos/)
+Completed with input: {
+  "url": "https://docs.expo.dev/guides/monorepos/",
+  "max_length": 8000
+}
+
+Fetching [https://clerk.com/docs/expo/reference/token-cache](https://clerk.com/docs/expo/reference/token-cache)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/token-cache",
+  "max_length": 5000
+}
+Tool execution failed: Error: Failed to fetch https://clerk.com/docs/expo/reference/token-cache - status code 404
+
+Fetched [https://registry.npmjs.org/vitest/5.1.2](https://registry.npmjs.org/vitest/5.1.2)
+Completed with input: {
+  "url": "https://registry.npmjs.org/vitest/5.1.2",
+  "max_length": 4000
+}
+
+Fetched [https://clerk.com/docs/guides/development/custom-flows/authentication/device-...](https://clerk.com/docs/guides/development/custom-flows/authentication/device-trust?ask=expo)
+Completed with input: {
+  "url": "https://clerk.com/docs/guides/development/custom-flows/authentication/device-trust?ask=expo",
+  "max_length": 12000
+}
+
+Fetched [https://clerk.com/docs/expo/reference/objects/sign-up-future](https://clerk.com/docs/expo/reference/objects/sign-up-future)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/objects/sign-up-future",
+  "max_length": 16000
+}
+
+Fetched [https://clerk.com/docs/expo/reference/objects/sign-in-future](https://clerk.com/docs/expo/reference/objects/sign-in-future)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/objects/sign-in-future",
+  "max_length": 16000
+}
+
+Fetched [https://docs.expo.dev/guides/customizing-metro/](https://docs.expo.dev/guides/customizing-metro/)
+Completed with input: {
+  "url": "https://docs.expo.dev/guides/customizing-metro/",
+  "max_length": 10000
+}
+
+Fetching [https://raw.githubusercontent.com/clerk/javascript/main/packages/expo/src/cac...](https://raw.githubusercontent.com/clerk/javascript/main/packages/expo/src/cache/tokenCache.ts)
+Completed with input: {
+  "url": "https://raw.githubusercontent.com/clerk/javascript/main/packages/expo/src/cache/tokenCache.ts",
+  "max_length": 4000
+}
+Tool execution failed: Error: Failed to fetch https://raw.githubusercontent.com/clerk/javascript/main/packages/expo/src/cache/tokenCache.ts - status code 404
+
+Fetched [https://clerk.com/docs/expo/reference/objects/sign-up-future.md](https://clerk.com/docs/expo/reference/objects/sign-up-future.md)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/objects/sign-up-future.md",
+  "max_length": 18000,
+  "start_index": 17000
+}
+
+Fetched [https://clerk.com/docs/expo/reference/objects/sign-up-future.md](https://clerk.com/docs/expo/reference/objects/sign-up-future.md)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/objects/sign-up-future.md",
+  "max_length": 18000,
+  "start_index": 35000
+}
+
+Fetched [https://clerk.com/docs/expo/reference/objects/sign-in-future.md](https://clerk.com/docs/expo/reference/objects/sign-in-future.md)
+Completed with input: {
+  "url": "https://clerk.com/docs/expo/reference/objects/sign-in-future.md",
+  "max_length": 16000,
+  "start_index": 22000
+}
+
+The web flow stores the account type and username in Clerk metadata, then uses the existing Hasura store with the `hasura` JWT template. Native provisioning will run only after authentication, through one recovery-capable path.
+
+Edit , , , 
+
+Ran terminal command: npm install --prefix native --no-audit --no-fund
+
+Read , lines 1 to 160
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/index.d.ts",
+  "view_range": [
+    1,
+    160
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/expo/tsconfig.base.json"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/token-cache/index.d.ts"
+}
+
+Search for `useSignUp|useSignIn`
+Tool execution failed: Search paths do not exist: /home/pea/code/harmonise/native/node_modules/@clerk/react/dist
+
+Read , lines 1 to 160
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/package.json",
+  "view_range": [
+    1,
+    160
+  ]
+}
+
+Search for `type SignUpFuturePasswordParams|interface SignUpFuturePasswordParams|SignUpFu...`
+
+Read , lines 1 to 160
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/signUpFuture.d.ts",
+  "view_range": [
+    1,
+    160
+  ]
+}
+
+Read , lines 300 to 525
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/signUpFuture.d.ts",
+  "view_range": [
+    300,
+    525
+  ]
+}
+
+Read , lines 300 to 380
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/signInFuture.d.ts",
+  "view_range": [
+    300,
+    380
+  ]
+}
+
+Read , lines 390 to 640
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/signInFuture.d.ts",
+  "view_range": [
+    390,
+    640
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/hooks/index.d.ts"
+}
+
+Read , lines 1 to 180
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/token-cache/index.js",
+  "view_range": [
+    1,
+    180
+  ]
+}
+
+Find files matching `**/@clerk/react/package.json`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/provider/ClerkProvider.d.ts"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/react/package.json"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/errors/clerkError.d.ts"
+}
+
+Read , lines 50 to 100
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/signInFuture.d.ts",
+  "view_range": [
+    50,
+    100
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/cache/types.d.ts"
+}
+
+Search for `getToken|EXPO_PUBLIC|expo-constants`
+
+Read , lines 1 to 120
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/react/dist/index.d.mts",
+  "view_range": [
+    1,
+    120
+  ]
+}
+
+Read , lines 1 to 80
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/react-dom/package.json",
+  "view_range": [
+    1,
+    80
+  ]
+}
+
+Read , lines 1 to 45
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/react/package.json",
+  "view_range": [
+    1,
+    45
+  ]
+}
+Tool execution failed: Path does not exist
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/app.plugin.js"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/index.ts"
+}
+
+Search for `function useSignIn|declare.*useSignIn|function useSignUp|declare.*useSignUp`
+
+Edit , 
+
+Ran terminal command: npm install --prefix native --no-audit --no-fund
+
+Search for `type SignInSignalValue|type SignUpSignalValue|type SetActiveNavigate|interfac...`
+
+Search for `useSignIn\s*=|useSignUp\s*=`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/hooks/useAuth.d.ts"
+}
+
+Read , lines 1 to 120
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/provider/ClerkProvider.js",
+  "view_range": [
+    1,
+    120
+  ]
+}
+
+Read , lines 1 to 70
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/token-cache/index.js",
+  "view_range": [
+    1,
+    70
+  ]
+}
+
+Read , lines 150 to 180
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/clerk.d.ts",
+  "view_range": [
+    150,
+    180
+  ]
+}
+
+Read , lines 115 to 185
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/types/state.d.ts",
+  "view_range": [
+    115,
+    185
+  ]
+}
+
+Read , lines 1300 to 1345
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/react/dist/hooks-B7JhscjH.mjs",
+  "view_range": [
+    1300,
+    1345
+  ]
+}
+
+Read , lines 1 to 100
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/provider/singleton/createClerkInstance.js",
+  "view_range": [
+    1,
+    100
+  ]
+}
+
+Fetched [https://registry.npmjs.org/@testing-library%2Freact-native/latest](https://registry.npmjs.org/@testing-library%2Freact-native/latest)
+Completed with input: {
+  "url": "https://registry.npmjs.org/@testing-library%2Freact-native/latest",
+  "max_length": 6000
+}
+
+Fetched [https://registry.npmjs.org/react-test-renderer/19.3.0](https://registry.npmjs.org/react-test-renderer/19.3.0)
+Completed with input: {
+  "url": "https://registry.npmjs.org/react-test-renderer/19.3.0",
+  "max_length": 2000
+}
+
+Read , lines 1250 to 1302
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/react/dist/hooks-B7JhscjH.mjs",
+  "view_range": [
+    1250,
+    1302
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/dist/components/index.d.ts"
+}
+
+Read , lines 1 to 50
+Completed with input: {
+  "path": "/home/pea/code/harmonise/README.md",
+  "view_range": [
+    1,
+    50
+  ]
+}
+
+Search for `declare (const|var) process|interface ProcessEnv`
+
+Edit , , , 
+
+Edit 
+
+Edit 
+
+Read , lines 1 to 100
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/expo-secure-store/plugin/build/withSecureStore.js",
+  "view_range": [
+    1,
+    100
+  ]
+}
+
+Search for `class SignInFuture|class SignUpFuture|SignUpFuture\s*=|SignInFuture\s*=`
+
+Search for `SignUpFuture|class SignInFuture`
+
+Ran terminal command: npm install --prefix native --no-audit --no-fund
+
+The native flow now separates Clerk authentication from Hasura account recovery. I’m adding focused mocked tests and documenting the required Clerk and public endpoint settings; the existing backend cannot guarantee cross-device exactly-once provisioning without server-side idempotency.
+
+Edit , 
+
+Search for `class SignInFuture|class SignUpFuture|SignUpFuture|SignInFuture`
+
+Search for `useClerkSignal`
+
+Search for `user\.unsafeMetadata|createAccountProfileStore|getToken`
+
+Fetched [https://docs.expo.dev/versions/latest/sdk/securestore/](https://docs.expo.dev/versions/latest/sdk/securestore/)
+Completed with input: {
+  "url": "https://docs.expo.dev/versions/latest/sdk/securestore/",
+  "max_length": 7000
+}
+
+Read , lines 3855 to 3905
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/shared/dist/react/index.mjs",
+  "view_range": [
+    3855,
+    3905
+  ]
+}
+
+Fetching [https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src...](https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignUpFuture.ts)
+Completed with input: {
+  "url": "https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignUpFuture.ts",
+  "max_length": 6000
+}
+Tool execution failed: Error: Failed to fetch https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignUpFuture.ts - status code 404
+
+Fetching [https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src...](https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignInFuture.ts)
+Completed with input: {
+  "url": "https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignInFuture.ts",
+  "max_length": 6000
+}
+Tool execution failed: Error: Failed to fetch https://raw.githubusercontent.com/clerk/javascript/main/packages/clerk-js/src/core/resources/SignInFuture.ts - status code 404
+
+Fetched [https://docs.expo.dev/guides/environment-variables/](https://docs.expo.dev/guides/environment-variables/)
+Completed with input: {
+  "url": "https://docs.expo.dev/guides/environment-variables/",
+  "max_length": 4000
+}
+
+Edit , , 
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/clerk-js"
+}
+
+Read , lines 350 to 385
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/react/dist/index.d.mts",
+  "view_range": [
+    350,
+    385
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/expo/node_modules/@clerk/shared"
+}
+Tool execution failed: Path does not exist
+
+Read , lines 1 to 30
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/expo/node_modules/react-native/package.json",
+  "view_range": [
+    1,
+    30
+  ]
+}
+Tool execution failed: Path does not exist
+
+Search for `interface SignUpFutureFinalizeParams|navigate\??:`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/node_modules/@clerk/clerk-js/dist"
+}
+
+Search for `signUpSignal|signInSignal`
+
+Edit , , 
+
+Implemented native Clerk authentication and added focused tests. **No tests or verification commands were run.**
+
+**Files:** `App.tsx`, `authFlow.ts`, `account.ts`, `App.test.tsx`, `account.test.ts`, `app.json`, `tsconfig.json`, `package.json`, `package-lock.json`, `.env.example`, `.gitignore`, and `README.md`.
+
+**Dependencies added:** Clerk Expo, Expo SecureStore, React DOM, Node types, and React Test Renderer.
+
+**Your setup:** Copy `.env.example` to `native/.env.local`; supply the Clerk publishable key and reachable Hasura endpoint. Enable Clerk Native API, email/password authentication, email-code verification and Device Trust. Use the existing `hasura` JWT template.
+
+**Run manually from the repository root:**
+
+```sh
+npm ci
+npm ci --prefix native
+npm run native:typecheck
+npm exec -- vitest run --root native
+npm test
+npm run build
+npm run native
+```
+
+Open the app in Expo Go and exercise registration, verification, sign-in, restart persistence and sign-out.
+
+**Limitations:** MFA and other Clerk session tasks are not implemented. Provisioning is deduplicated within one native process, but exactly-once provisioning across devices requires server-side coordination. Live integration remains unverified.
+
+
 PROMPT
 ======
 
