@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocalStoreAccess } from "./storage";
 
 const mocks = vi.hoisted(() => {
   const signUp = {
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => {
       signOut: vi.fn(),
     },
     loadAccount: vi.fn(),
+    storageProbe: null as React.ComponentType | null,
   };
 });
 
@@ -51,6 +53,9 @@ vi.mock("@clerk/expo", () => ({
   }),
 }));
 vi.mock("@clerk/expo/token-cache", () => ({ tokenCache: {} }));
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined) },
+}));
 vi.mock("@react-navigation/native", () => ({
   NavigationContainer: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -76,6 +81,7 @@ vi.mock("@react-navigation/native-stack", () => ({
         null,
         React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
         React.createElement(screen.props.component, { key: name, route: { name }, navigation }),
+        name === "Dashboard" && mocks.storageProbe ? React.createElement(mocks.storageProbe) : null,
       );
     },
   }),
@@ -104,6 +110,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.isSignedIn = false;
+  mocks.storageProbe = null;
   mocks.signUp.status = "missing_requirements";
   mocks.signIn.status = "complete";
   mocks.signIn.supportedSecondFactors = [{ strategy: "email_code" }];
@@ -214,6 +221,24 @@ describe("native Clerk authentication", () => {
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
       expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
       expect(JSON.stringify(renderer.toJSON())).not.toContain("This screen is not available yet.");
+    });
+
+    it("revokes local store access provided to the signed-in navigation on sign-out", async () => {
+      const { useLocalStores } = await import("./storageContext");
+      let access: LocalStoreAccess | undefined;
+      mocks.storageProbe = () => {
+        access = useLocalStores();
+        return null;
+      };
+      mocks.auth.isSignedIn = true;
+      mocks.auth.signOut.mockImplementationOnce(async () => { mocks.auth.isSignedIn = false; });
+      await renderApp();
+      if (!access) throw new Error("Local storage context was not provided.");
+      await expect(access(({ events }) => events.getAll())).resolves.toEqual([]);
+
+      await press("Sign out");
+      await act(async () => { renderer.update(<App />); });
+      await expect(access(({ events }) => events.getAll())).rejects.toThrow("Your session changed.");
     });
   });
 

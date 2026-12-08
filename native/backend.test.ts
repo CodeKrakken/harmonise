@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from "vitest";
+import { createBasicProfile } from "../backend/components/profileStore/profileStore";
+import { createNativeBackend } from "./backend";
+
+const identity = {
+  id: "user-1",
+  email: "artist@example.com",
+  firstName: "Artist",
+  metadata: { username: "Artist", accountType: "band" },
+};
+
+const account = {
+  id: "user-1",
+  username: "Artist",
+  email: "artist@example.com",
+  accountType: "band" as const,
+};
+
+function response(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), { status });
+}
+
+describe("native authenticated backend", () => {
+  it("loads the current account and reads and saves its profile using fresh Clerk tokens", async () => {
+    const getToken = vi.fn().mockResolvedValue("session-token");
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string; variables: Record<string, unknown> } = JSON.parse(String(init?.body));
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer session-token");
+      if (request.query.includes("AccountById")) {
+        expect(request.variables.id).toBe(identity.id);
+        return response({ data: { user_accounts_by_pk: {
+          id: identity.id, name: "Artist", email: identity.email, account_type: "band",
+        } } });
+      }
+      if (request.query.includes("query Profiles")) {
+        expect(request.variables.where).toEqual({ id: { _eq: identity.id } });
+        return response({ data: { profiles: [{
+          id: identity.id, name: "Artist", account_type: "band", location: "", description: "",
+          genre: "", profile_image: "", contact_email: identity.email, contact_phone: null,
+          reputation_average: 0, review_count: 0, completed_events: [], additional_info: "",
+          is_basic: true,
+          band_profile: [{ website: "", social_links: [], media_links: [], technical_details: "" }],
+        }] } });
+      }
+      expect(request.query).toContain("mutation SaveProfile");
+      expect(request.variables.profile).toMatchObject({ name: "Artist", account_type: "band" });
+      return response({ data: {
+        insert_profiles_one: { id: identity.id },
+        insert_band_profiles_one: { profile_id: identity.id },
+      } });
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id, getToken,
+      isSessionActive: () => true, fetcher,
+    });
+
+    await expect(backend.loadAccount(identity)).resolves.toEqual(account);
+    const profile = await backend.getOwnProfile();
+    expect(profile).toMatchObject({ id: identity.id, accountType: "band" });
+    if (!profile) throw new Error("Profile missing.");
+    await backend.saveOwnProfile(profile);
+    expect(getToken).toHaveBeenCalledTimes(3);
+    expect(getToken).toHaveBeenCalledWith({ template: "hasura" });
+  });
+
+  it("uses the existing account provisioning path for a missing account", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string } = JSON.parse(String(init?.body));
+      if (request.query.includes("AccountById")) return response({ data: { user_accounts_by_pk: null } });
+      expect(request.query).toContain("mutation ProvisionAccount");
+      return response({ data: {
+        insert_user_accounts_one: { id: identity.id },
+        insert_profiles_one: { id: identity.id },
+        insert_band_profiles_one: { profile_id: identity.id },
+      } });
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => "token", isSessionActive: () => true, fetcher,
+    });
+    await expect(backend.loadAccount(identity)).resolves.toEqual(account);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects account and profile writes for a different user", () => {
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => "token", isSessionActive: () => true,
+    });
+    expect(() => backend.loadAccount({ ...identity, id: "other" })).toThrow(/signed-in user/);
+    expect(() => backend.saveOwnProfile(createBasicProfile({ ...account, id: "other" })))
+      .toThrow(/signed-in user/);
+  });
+
+  it("does not send requests without a token or after the session changes", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    let active = true;
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => null, isSessionActive: () => active, fetcher,
+    });
+    await expect(backend.getOwnAccount()).rejects.toThrow("Sign in to access the backend.");
+    active = false;
+    await expect(backend.getOwnAccount()).rejects.toThrow("Your session changed.");
+    expect(fetcher).not.toHaveBeenCalled();
+
+    active = true;
+    const changed = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => { active = false; return "token"; },
+      isSessionActive: () => active, fetcher,
+    });
+    await expect(changed.getOwnProfile()).rejects.toThrow("Your session changed.");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("propagates HTTP, GraphQL and token errors", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response({}, 503))
+      .mockResolvedValueOnce(response({ errors: [{ message: "permission denied" }] }));
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => "token", isSessionActive: () => true, fetcher,
+    });
+    await expect(backend.getOwnAccount()).rejects.toThrow("Hasura request failed (503).");
+    await expect(backend.getOwnProfile()).rejects.toThrow("permission denied");
+
+    const expired = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => { throw new Error("Session expired."); },
+      isSessionActive: () => true, fetcher,
+    });
+    await expect(expired.getOwnAccount()).rejects.toThrow("Session expired.");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});

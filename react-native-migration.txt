@@ -1091,3 +1091,228 @@ No tests were run. Verify with:
 
 npm exec -- vitest run --root native App.test.tsx
 
+================
+
+MILESTONE 4 - Shared storage and backend integration. 
+
+The objective is to make the existing application data layer work in React Native without duplicating business logic or rebuilding the backend.
+
+Use the cheapest capable Copilot model. This is an integration task, not an architectural redesign.
+
+PROMPT
+======
+
+# Harmonise — Milestone 4: Shared storage and backend integration
+
+Implement the shared data and persistence layer required by the native Expo application.
+
+## 1. Inspect the relevant existing code
+
+Inspect only the files needed to understand:
+- The native Clerk authentication and Hasura integration.
+- `backend/hasura/hasuraClient.ts`.
+- Existing account and profile stores.
+- Existing shared types and business logic.
+- Existing persistence interfaces and any uses of `window.localStorage` or browser APIs in stores that the native application needs.
+
+Do not perform a broad repository analysis.
+
+## 2. Native storage
+
+React Native does not provide browser `localStorage`.
+
+Implement a native persistence adapter using Expo-compatible storage:
+
+- Use AsyncStorage for ordinary application data.
+- Continue using Clerk's existing SecureStore integration for authentication sessions and credentials.
+- Do not store secrets, authentication tokens or sensitive credentials in AsyncStorage.
+- Keep the storage interface separate from business logic.
+- Ensure stored data survives closing and restarting the app.
+- Preserve existing web storage behaviour; do not break the Vite application.
+
+Do not introduce unnecessary storage abstractions or duplicate existing store logic.
+
+## 3. Hasura and backend integration
+
+Reuse the existing Hasura/Neon backend and GraphQL implementation.
+
+Requirements:
+- Reuse `createHasuraClient` and existing GraphQL operations.
+- Use the authenticated Clerk session and existing `hasura` JWT template when making authenticated Hasura requests.
+- Ensure the current Clerk user ID is used consistently for account and profile operations.
+- Reuse the existing account and profile stores.
+- Preserve existing account provisioning and registration behaviour.
+- Handle expired or unavailable authentication sessions cleanly.
+- Handle GraphQL errors without silently treating failed requests as successful.
+- Do not expose Clerk secret keys, Hasura admin secrets or database connection strings in the native application.
+
+Do not create a second backend client or a duplicate account provisioning mechanism.
+
+## 4. Existing application data
+
+Make the shared storage and backend layer usable by subsequent native milestones.
+
+Respect the existing division between remotely persisted data and locally persisted data. Do not migrate event, application, booking, ticket or review data to Hasura as part of this milestone unless the existing implementation already requires it.
+
+Do not implement the profile, event, booking, dashboard or ticketing screens here.
+
+## 5. Tests
+
+Add focused tests for:
+- Native storage reads and writes.
+- Persistence across store reloads.
+- Storage errors.
+- Hasura authentication and request handling.
+- Account and profile store integration.
+- Handling unauthenticated and failed backend requests.
+
+Use the existing test conventions. Do not weaken existing tests or remove coverage.
+
+## 6. Constraints and cost control
+
+- Use the cheapest capable Copilot model available.
+- Do not use premium reasoning models for routine implementation.
+- Do not scan the entire repository.
+- Do not upgrade unrelated dependencies.
+- Do not modify Hasura schemas, migrations, metadata or permissions.
+- Do not modify production configuration or production data.
+- Use only the existing test Hasura endpoint for development.
+- Do not modify the working Clerk authentication or native navigation unnecessarily.
+- Do not modify the web application's behaviour.
+- Avoid unnecessary abstractions and dependencies.
+- Do not use TypeScript `any`.
+- Do not run tests, builds, type checks or Expo commands. I will run these manually.
+- Do not fix unrelated issues or expand the scope.
+
+## 7. Completion report
+
+When finished, report:
+1. Files created and modified.
+2. Dependencies added or changed.
+3. How native storage works.
+4. How authenticated Hasura requests work.
+5. Which existing stores and business logic are reused.
+6. Which data remains local and which is remote.
+7. Tests added.
+8. Any known limitations.
+9. Exact manual commands I should run to verify the milestone.
+
+Do not claim tests or builds pass because you have not run them.
+
+Stop after completing Milestone 4. Do not begin Milestone 5.
+
+==========
+
+RESPONSE
+========
+
+Implemented the native data layer.
+
+Added storage.ts, backend.ts, focused tests and README.md.
+Modified App.tsx, tsconfig.json, package.json and package-lock.json.
+Added Expo-compatible AsyncStorage. It persists serialized local-store operations; Clerk sessions remain in SecureStore.
+Reused the Hasura client and account/profile stores with fresh Clerk hasura tokens. Accounts and profiles remain remote; the existing local event, application, booking, review and ticket stores remain local.
+Limitations: Local data is unencrypted, device-local and shared between users of that device. Native crypto.randomUUID() support for existing business logic still needs verification.
+
+No tests, builds or type checks were run. To verify manually:
+
+npm run native:typecheck
+npm exec -- vitest run --root native
+npm run native
+
+=============
+
+PROMPT
+=======
+
+Harmonise — Milestone 4 follow-up: Native data isolation and UUID support
+
+Address two outstanding issues in the native data layer.
+
+1. Isolate local data by account
+
+Currently AsyncStorage data is shared between users on the same device.
+
+Change the native storage implementation so that:
+
+Each signed-in Clerk user has a separate local data namespace.
+
+All local application stores use the current authenticated user's namespace.
+
+Signing out does not expose the previous user's data.
+
+Signing in as another user cannot access the previous user's local data.
+
+Signing back into the original account restores that account's local data.
+
+Existing web storage behaviour remains unchanged.
+
+Authentication credentials and tokens remain in Clerk SecureStore, not AsyncStorage.
+
+Do not delete or overwrite existing data unnecessarily.
+
+2. Verify and resolve UUID support
+
+Inspect existing business logic for crypto.randomUUID() usage.
+
+Ensure UUID generation works reliably in the Expo React Native runtime.
+
+Use an Expo-compatible solution if necessary, without introducing unnecessary dependencies or changing existing business logic.
+
+3. Tests
+
+Add focused tests covering:
+
+Two users having separate local data.
+
+Switching accounts and restoring the correct data.
+
+Signing out and preventing access to the previous user's data.
+
+UUID generation in the native environment.
+
+Do not weaken or remove existing tests.
+
+Constraints
+
+Use the cheapest capable Copilot model available.
+
+Keep changes tightly scoped.
+
+Do not modify Hasura schemas, migrations, metadata or permissions.
+
+Do not modify production configuration or data.
+
+Preserve existing Clerk authentication and navigation.
+
+Preserve the existing web application.
+
+Do not use TypeScript any.
+
+Do not run tests, builds, type checks or Expo commands. I will run these manually.
+
+Do not fix unrelated issues.
+
+Completion report
+
+List changed files, dependencies, explain the account-isolation approach and UUID solution, and provide exact manual verification commands.
+
+Stop after completing this task.
+
+
+RESPONSE
+=========
+
+Implemented account-scoped native storage and Expo UUID support.
+
+Changed storage.ts, App.tsx, their tests, index.ts, tsconfig.json, README.md, package.json and package-lock.json.
+Added storageContext.ts, crypto.ts and crypto.test.ts.
+Each Clerk user now has a separate local snapshot; sign-out revokes session access. The old unscoped snapshot is preserved but not automatically migrated.
+Added expo-crypto for randomUUID when the runtime lacks it.
+No verification was run. Manually run:
+
+npm run native:typecheck
+npm exec -- vitest run --root native
+npm run native
+
+Also check globalThis.crypto.randomUUID() in the native debugger on a device.

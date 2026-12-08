@@ -3,7 +3,7 @@ import { tokenCache } from "@clerk/expo/token-cache";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Button,
@@ -14,10 +14,11 @@ import {
   View,
 } from "react-native";
 
-import { createHasuraClient } from "../backend/hasura/hasuraClient";
 import type { AccountType, LocalAccount } from "../shared.types";
-import { loadAccount } from "./account";
+import { createNativeBackend } from "./backend";
 import { checkResult, register, sendCode, signInWithPassword, verifyCode } from "./authFlow";
+import { createLocalStoreAccess } from "./storage";
+import { LocalStoresContext } from "./storageContext";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -243,6 +244,10 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const [attempt, setAttempt] = useState(0);
   const getTokenRef = useRef(getToken);
   const sessionActive = useRef(false);
+  const localStores = useMemo(
+    () => createLocalStoreAccess(userId, () => sessionActive.current),
+    [userId],
+  );
   getTokenRef.current = getToken;
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
   const firstName = user?.firstName ?? null;
@@ -261,16 +266,13 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     sessionActive.current = true;
     setLoading(true);
     setError("");
-    const client = createHasuraClient({
+    const backend = createNativeBackend({
       endpoint,
-      getAccessToken: async () => {
-        if (!sessionActive.current) throw new Error("Your session changed. Sign in again.");
-        const token = await getTokenRef.current({ template: "hasura" });
-        if (!sessionActive.current) throw new Error("Your session changed. Sign in again.");
-        return token;
-      },
+      userId,
+      getToken: (options) => getTokenRef.current(options),
+      isSessionActive: () => sessionActive.current,
     });
-    void loadAccount(client, endpoint, {
+    void backend.loadAccount({
       id: userId,
       email,
       firstName,
@@ -303,21 +305,23 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   }
 
   return (
-    <View style={styles.app}>
-      <View>
-        {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
-        {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
-        {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-        {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
-        <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+    <LocalStoresContext.Provider value={localStores}>
+      <View style={styles.app}>
+        <View>
+          {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
+          {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
+          {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+          {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
+          <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+        </View>
+        <MainStack.Navigator>
+          <MainStack.Screen name="Dashboard" component={DashboardScreen} />
+          <MainStack.Screen name="Profiles" component={PlaceholderScreen} />
+          <MainStack.Screen name="Events" component={PlaceholderScreen} />
+          <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
+        </MainStack.Navigator>
       </View>
-      <MainStack.Navigator>
-        <MainStack.Screen name="Dashboard" component={DashboardScreen} />
-        <MainStack.Screen name="Profiles" component={PlaceholderScreen} />
-        <MainStack.Screen name="Events" component={PlaceholderScreen} />
-        <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
-      </MainStack.Navigator>
-    </View>
+    </LocalStoresContext.Provider>
   );
 }
 
