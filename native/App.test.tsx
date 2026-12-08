@@ -59,6 +59,10 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 vi.mock("@react-navigation/native", () => ({
   NavigationContainer: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock("./ProfileScreen", () => ({
+  ProfileContext: React.createContext(null),
+  ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
+}));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
     Screen: () => null,
@@ -193,7 +197,18 @@ describe("native Clerk authentication", () => {
       expect(mocks.loadAccount).toHaveBeenCalledOnce();
     });
 
-    it.each(["Profiles", "Events", "Bookings"])(
+    it("navigates to the profile screen and back", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press("Profiles");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
+      await act(async () => {
+        renderer.root.findByType("MockNavigationBack").props.onPress();
+      });
+      expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
+    });
+
+    it.each(["Events", "Bookings"])(
       "navigates to %s and back to the dashboard",
       async (destination) => {
         mocks.auth.isSignedIn = true;

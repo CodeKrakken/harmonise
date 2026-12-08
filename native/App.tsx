@@ -19,6 +19,7 @@ import { createNativeBackend } from "./backend";
 import { checkResult, register, sendCode, signInWithPassword, verifyCode } from "./authFlow";
 import { createLocalStoreAccess } from "./storage";
 import { LocalStoresContext } from "./storageContext";
+import { ProfileContext, ProfileScreen } from "./ProfileScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -248,6 +249,12 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     () => createLocalStoreAccess(userId, () => sessionActive.current),
     [userId],
   );
+  const backend = useMemo(() => createNativeBackend({
+    endpoint,
+    userId,
+    getToken: (options) => getTokenRef.current(options),
+    isSessionActive: () => sessionActive.current,
+  }), [endpoint, userId]);
   getTokenRef.current = getToken;
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
   const firstName = user?.firstName ?? null;
@@ -266,12 +273,6 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     sessionActive.current = true;
     setLoading(true);
     setError("");
-    const backend = createNativeBackend({
-      endpoint,
-      userId,
-      getToken: (options) => getTokenRef.current(options),
-      isSessionActive: () => sessionActive.current,
-    });
     void backend.loadAccount({
       id: userId,
       email,
@@ -288,7 +289,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
       active = false;
       sessionActive.current = false;
     };
-  }, [endpoint, userId, isLoaded, user?.id, email, firstName, metadataType, metadataUsername, metadataName, attempt]);
+  }, [backend, userId, isLoaded, user?.id, email, firstName, metadataType, metadataUsername, metadataName, attempt]);
 
   async function logout(): Promise<void> {
     sessionActive.current = false;
@@ -306,21 +307,23 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
 
   return (
     <LocalStoresContext.Provider value={localStores}>
-      <View style={styles.app}>
-        <View>
-          {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
-          {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
-          {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-          {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
-          <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+      <ProfileContext.Provider value={{ backend, account }}>
+        <View style={styles.app}>
+          <View>
+            {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
+            {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
+            {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+            {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
+            <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+          </View>
+          <MainStack.Navigator>
+            <MainStack.Screen name="Dashboard" component={DashboardScreen} />
+            <MainStack.Screen name="Profiles" component={ProfileScreen} />
+            <MainStack.Screen name="Events" component={PlaceholderScreen} />
+            <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
+          </MainStack.Navigator>
         </View>
-        <MainStack.Navigator>
-          <MainStack.Screen name="Dashboard" component={DashboardScreen} />
-          <MainStack.Screen name="Profiles" component={PlaceholderScreen} />
-          <MainStack.Screen name="Events" component={PlaceholderScreen} />
-          <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
-        </MainStack.Navigator>
-      </View>
+      </ProfileContext.Provider>
     </LocalStoresContext.Provider>
   );
 }

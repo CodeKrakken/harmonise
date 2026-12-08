@@ -4,5 +4,5 @@
     "strict": true,
     "types": ["react", "node"]
   },
-  "include": ["App.tsx", "index.ts", "authFlow.ts", "account.ts", "backend.ts", "storage.ts", "storageContext.ts", "crypto.ts"]
+  "include": ["App.tsx", "ProfileScreen.tsx", "index.ts", "authFlow.ts", "account.ts", "backend.ts", "storage.ts", "storageContext.ts", "crypto.ts"]
 }

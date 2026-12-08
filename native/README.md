@@ -7,6 +7,11 @@ account/profile store. Account loading still goes through `loadAccount`; profile
 writes are limited to the signed-in user's ID. Callers must surface rejected
 requests and session errors. Use the existing test Hasura endpoint for development.
 
+The Dashboard's Profiles destination loads and edits the signed-in user's
+remote profile. Profile images are supplied as URLs; image uploads are not
+implemented. Website, social and media links are available for bands only,
+as those fields do not exist on promoter or venue profiles.
+
 `useLocalStores` in `storageContext.ts` provides the existing local event,
 application, venue-booking, review and ticket-order stores to signed-in screens.
 Its callback must be synchronous, and the returned promise must be awaited:

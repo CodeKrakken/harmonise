@@ -1316,3 +1316,143 @@ npm exec -- vitest run --root native
 npm run native
 
 Also check globalThis.crypto.randomUUID() in the native debugger on a device.
+
+===================
+
+MILESTONE 5 - Native profile components
+
+This milestone converts the existing profile functionality into native React Native components; it is not a redesign.
+
+PROMPT
+======
+
+# Harmonise — Milestone 5: Native profile components
+
+Convert the existing profile functionality into working React Native components for the Expo application.
+
+## 1. Inspect existing profile functionality
+
+Inspect only the files relevant to:
+- Existing profile components and screens.
+- Shared profile types and validation.
+- Account and profile stores.
+- Band, promoter and venue profile data structures.
+- Existing profile tests.
+
+Reuse existing business logic, validation and data stores wherever possible.
+
+Do not perform a broad repository analysis.
+
+## 2. Native profile screens
+
+Implement native profile viewing and editing for all three account types:
+
+**Band profiles**
+- Name and location.
+- Description and genre.
+- Profile image.
+- Contact details.
+- Website and social links.
+- Media links.
+- Technical details.
+
+**Promoter profiles**
+- Name and location.
+- Description.
+- Profile image.
+- Contact details.
+- Website and social links.
+- Relevant promoter-specific information.
+
+**Venue profiles**
+- Name and location.
+- Description.
+- Profile image.
+- Contact details.
+- Website and social links.
+- Relevant venue-specific information.
+
+Use the existing profile data structures as the source of truth. Do not invent new profile fields or change the database schema.
+
+## 3. Native UI requirements
+
+- Use React Native components throughout.
+- Support viewing and editing profiles.
+- Provide appropriate native text inputs, buttons and scrolling.
+- Support saving and loading profile data through the existing stores.
+- Display validation errors clearly.
+- Show loading and error states.
+- Support appropriate keyboard behaviour.
+- Ensure layouts work on both phones and Android emulators.
+- Preserve the existing Harmonise visual identity where practical.
+
+Do not use HTML elements, CSS stylesheets, browser APIs or React Router.
+
+## 4. Navigation integration
+
+Connect the profile screens to the existing native navigation structure.
+
+- Users should access their own profile.
+- The appropriate profile fields should appear for their account type.
+- Preserve existing authentication and account isolation.
+- Do not expose another user's private profile data through local storage.
+
+## 5. Tests
+
+Add focused tests covering:
+- Rendering each account type's profile.
+- Loading existing profile data.
+- Editing and saving profile changes.
+- Validation errors.
+- Failed storage/backend operations.
+- Navigation to and from profile screens.
+
+Reuse existing test conventions. Do not weaken or remove existing tests.
+
+## 6. Constraints and cost control
+
+- Use the cheapest capable Copilot model available.
+- Do not use premium reasoning models for routine implementation.
+- Keep repository inspection limited to relevant profile files.
+- Do not upgrade unrelated dependencies.
+- Do not modify Hasura schemas, migrations, metadata or permissions.
+- Do not modify production configuration or data.
+- Preserve the existing web application.
+- Preserve Clerk authentication, native navigation and account-scoped storage.
+- Avoid unnecessary abstractions and dependencies.
+- Do not use TypeScript `any`.
+- Do not implement event, booking, ticketing or review functionality in this milestone.
+- Do not run tests, builds, type checks or Expo commands. I will run these manually.
+- Report unrelated problems rather than expanding the task.
+
+## 7. Completion report
+
+When finished, report:
+1. Files created and modified.
+2. Dependencies added or changed.
+3. Profile functionality implemented for each account type.
+4. How profile data is loaded and saved.
+5. How navigation connects to the profile screens.
+6. Tests added.
+7. Any known limitations.
+8. Exact manual commands I should run to verify the milestone.
+
+Do not claim tests or builds pass because you have not run them.
+
+Stop after completing Milestone 5. Do not begin Milestone 6.
+
+RESPONSE
+========
+
+Implemented native profile viewing and editing.
+
+Added ProfileScreen.tsx and ProfileScreen.test.tsx.
+Updated App.tsx, App.test.tsx, tsconfig.json and README.md. No dependencies changed.
+Dashboard → Profiles loads and saves the signed-in user’s profile through the existing authenticated Hasura store. The screens include role-specific fields, validation, loading and error states.
+Promoter and venue profiles have no website or social-link fields in the existing model; image uploads are not implemented.
+Added tests for all three roles, editing, validation, failures and navigation. No tests or type checks were run.
+Verify manually, using the test Hasura endpoint:
+
+npm run native:typecheck
+npm exec -- vitest run --root native
+npm run native
