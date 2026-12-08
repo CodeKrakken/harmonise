@@ -32,7 +32,7 @@ async function routeVenueWorkflow(
     location: "Camden",
     ticket_price_pence: 1200,
     capacity: 100,
-    status: "open",
+    status: "open", cancelled_at: null, status_before_cancellation: null,
     performance_slots: [],
   }, {
     id: "22222222-2222-4222-8222-222222222222",
@@ -43,7 +43,7 @@ async function routeVenueWorkflow(
     location: "Camden",
     ticket_price_pence: 1200,
     capacity: 100,
-    status: "open",
+    status: "open", cancelled_at: null, status_before_cancellation: null,
     performance_slots: [],
   }];
   await page.route("**/__shared-test-graphql", async (route) => {
@@ -78,7 +78,7 @@ async function routeVenueWorkflow(
         promoter_name: "Test promoter",
         status: request.status,
         requested_at: request.requestedAt,
-        responded_at: request.respondedAt,
+        responded_at: request.respondedAt, status_before_cancellation: null,
         event: { promoter_id: "promoter" },
       })) } } });
       return;
@@ -175,7 +175,7 @@ async function routeApplicationWorkflow(
     location: "Camden",
     ticket_price_pence: 1200,
     capacity: 100,
-    status: "open",
+    status: "open", cancelled_at: null, status_before_cancellation: null,
     performance_slots: [{
       id: "22222222-2222-4222-8222-222222222222",
       title: "Opening act",
@@ -213,7 +213,7 @@ async function routeApplicationWorkflow(
               status: application.status,
               created_at: "2100-01-01T10:00:00Z",
               invited_at: application.status === "pending" ? null : "2100-01-02T10:00:00Z",
-              responded_at: application.status === "accepted" ? "2100-01-03T10:00:00Z" : null,
+              responded_at: application.status === "accepted" ? "2100-01-03T10:00:00Z" : null, status_before_cancellation: null,
               confirmed_bookings: application.status === "accepted" ? [{
                 id: "33333333-3333-4333-8333-333333333333",
                 application_id: application.id,
@@ -227,6 +227,8 @@ async function routeApplicationWorkflow(
                 starts_at: event.starts_at,
                 financial_terms: event.performance_slots[0].financial_terms,
                 confirmed_at: "2100-01-03T10:00:00Z",
+                status: "confirmed",
+                cancelled_venue_id: null,
                 event: { accepted_event_venues: [] },
               }] : [],
             }] : [],
@@ -310,7 +312,7 @@ test("shared gig preview retries backend errors without local fallback", async (
           location: "Camden",
           ticket_price_pence: 1200,
           capacity: 100,
-          status: "open",
+          status: "open", cancelled_at: null, status_before_cancellation: null,
           performance_slots: [{
             id: "22222222-2222-4222-8222-222222222222",
             title: "Opening act",
@@ -424,7 +426,7 @@ test("separate accounts submit reciprocal reviews and update public reputation",
       await route.fulfill({ json: { data: { events: [{
         id: "event", promoter_id: "promoter", title: "Past night", description: "Live",
         starts_at: "2000-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
-        capacity: 100, status: "completed", performance_slots: [],
+        capacity: 100, status: "completed", cancelled_at: null, status_before_cancellation: null, performance_slots: [],
         accepted_event_venues: [{ venue_id: venueId }],
       }] } } });
     } else if (body.query.includes("BookingApplications")) {
@@ -435,6 +437,7 @@ test("separate accounts submit reciprocal reviews and update public reputation",
         slot_id: "slot", slot_title: "Opening", promoter_id: "promoter", band_id: "band",
         band_name: "Test band", starts_at: "2000-01-01T19:00:00Z",
         financial_terms: { type: "no_guarantee" }, confirmed_at: "2000-01-01T10:00:00Z",
+        status: "confirmed", cancelled_venue_id: null,
         event: { accepted_event_venues: [{ venue_id: venueId }] },
       }] } } });
     } else if (body.query.includes("SubmittedReviews")) {
@@ -558,7 +561,7 @@ test("guests reserve a shared ticket type without payment", async ({ page }) => 
       await route.fulfill({ json: { data: { events: [{
         id: "event", promoter_id: "promoter", title: "Future show", description: "Live",
         starts_at: "2100-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
-        capacity: 100, status: "open", performance_slots: [], accepted_event_venues: [],
+        capacity: 100, status: "open", cancelled_at: null, status_before_cancellation: null, performance_slots: [], accepted_event_venues: [],
       }] } } });
     } else if (body.query.includes("TicketInventory")) {
       await route.fulfill({ json: { data: {
@@ -597,7 +600,7 @@ test("guests recover an uncertain shared reservation after a reload", async ({ p
       await route.fulfill({ json: { data: { events: [{
         id: "event", promoter_id: "promoter", title: "Future show", description: "Live",
         starts_at: "2100-01-01T19:00:00Z", location: "London", ticket_price_pence: 0,
-        capacity: 100, status: "open", performance_slots: [], accepted_event_venues: [],
+        capacity: 100, status: "open", cancelled_at: null, status_before_cancellation: null, performance_slots: [], accepted_event_venues: [],
       }] } } });
     } else if (body.query.includes("TicketInventory")) {
       await route.fulfill({ json: { data: {
@@ -652,7 +655,7 @@ test("a promoter creates a shared ticket type and a separate guest reserves it",
   const event = {
     id: eventId, promoter_id: "promoter", title: "Shared ticket night",
     description: "Independent music", starts_at: "2100-07-14T18:00:00Z",
-    location: "Camden", ticket_price_pence: 0, capacity: 2, status: "open",
+    location: "Camden", ticket_price_pence: 0, capacity: 2, status: "open", cancelled_at: null, status_before_cancellation: null,
     performance_slots: [], accepted_event_venues: [],
   };
   const promoterContext = await browser.newContext();
@@ -782,7 +785,7 @@ test("experimental publishing writes to the shared backend", async ({ page }) =>
         location: "Camden",
         ticket_price_pence: 1200,
         capacity: 100,
-        status: "open",
+        status: "open", cancelled_at: null, status_before_cancellation: null,
         performance_slots: [{
           id: "22222222-2222-4222-8222-222222222222",
           title: "Opening act",
@@ -853,7 +856,7 @@ test("bands apply for a shared gig through the experimental backend", async ({ p
           status: declined ? "declined" : invited ? "invited" : "pending",
           created_at: "2027-01-01T10:00:00Z",
           invited_at: invited ? "2027-01-02T10:00:00Z" : null,
-          responded_at: declined ? "2027-01-03T10:00:00Z" : null,
+          responded_at: declined ? "2027-01-03T10:00:00Z" : null, status_before_cancellation: null,
           confirmed_bookings: [],
         }] : [],
       } } });
@@ -868,7 +871,7 @@ test("bands apply for a shared gig through the experimental backend", async ({ p
       location: "Camden",
       ticket_price_pence: 1200,
       capacity: 100,
-      status: "open",
+      status: "open", cancelled_at: null, status_before_cancellation: null,
       performance_slots: [{
         id: slotId,
         title: "Opening act",
@@ -918,7 +921,7 @@ test("promoters request a venue through the experimental backend", async ({ page
         promoter_name: "Test promoter",
         status: "pending",
         requested_at: "2027-01-01T10:00:00Z",
-        responded_at: null,
+        responded_at: null, status_before_cancellation: null,
         event: { promoter_id: "promoter" },
       }] : [] } } });
       return;
@@ -936,7 +939,7 @@ test("promoters request a venue through the experimental backend", async ({ page
       location: "Camden",
       ticket_price_pence: 1200,
       capacity: 100,
-      status: "open",
+      status: "open", cancelled_at: null, status_before_cancellation: null,
       performance_slots: [{
         id: "22222222-2222-4222-8222-222222222222",
         title: "Opening act",
@@ -966,7 +969,7 @@ test("shared dashboards read account activity from the backend", async ({ page }
       id: "11111111-1111-4111-8111-111111111111",
       promoter_id: "promoter", title: "Shared soul night", description: "Live",
       starts_at: "2027-07-14T18:00:00Z", location: "Camden",
-      ticket_price_pence: 1200, capacity: 100, status: "open",
+      ticket_price_pence: 1200, capacity: 100, status: "open", cancelled_at: null, status_before_cancellation: null,
       performance_slots: [{
         id: "22222222-2222-4222-8222-222222222222", title: "Opening act",
         genre: "Soul", start_time: "19:30:00", duration_minutes: 45,
@@ -978,6 +981,7 @@ test("shared dashboards read account activity from the backend", async ({ page }
       slot_id: "22222222-2222-4222-8222-222222222222",
       band_id: "band", band_name: "Test band", message: "", status: "pending",
       created_at: "2027-01-01T10:00:00Z", invited_at: null, responded_at: null,
+      status_before_cancellation: null,
       confirmed_bookings: [],
     }] } : body.query.includes("ReviewReputation") ? { review_reputation: [] }
       : body.query.includes("ProfileReviews") ? { reviews: [] }
@@ -1005,7 +1009,7 @@ test("separate band, promoter and venue dashboards show Hasura activity", async 
     location: "Camden",
     ticket_price_pence: 1200,
     capacity: 100,
-    status: "open",
+    status: "open", cancelled_at: null, status_before_cancellation: null,
     performance_slots: [{
       id: slotId,
       title: "Opening act",
@@ -1027,7 +1031,7 @@ test("separate band, promoter and venue dashboards show Hasura activity", async 
     status: "invited",
     created_at: "2100-01-01T10:00:00Z",
     invited_at: "2100-01-02T10:00:00Z",
-    responded_at: null,
+    responded_at: null, status_before_cancellation: null,
     confirmed_bookings: [],
   };
   const request = {
@@ -1038,7 +1042,7 @@ test("separate band, promoter and venue dashboards show Hasura activity", async 
     promoter_name: "Dashboard promoter",
     status: "accepted",
     requested_at: "2100-01-01T10:00:00Z",
-    responded_at: "2100-01-02T10:00:00Z",
+    responded_at: "2100-01-02T10:00:00Z", status_before_cancellation: null,
     event: { promoter_id: "promoter" },
   };
   let dashboardUpdated = false;

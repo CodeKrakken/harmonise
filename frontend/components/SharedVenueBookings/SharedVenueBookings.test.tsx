@@ -40,6 +40,7 @@ const requestRow = {
   venue_id: venue.id,
   promoter_name: promoter.username,
   status: "pending",
+  status_before_cancellation: null,
   requested_at: "2027-01-01T10:00:00Z",
   responded_at: null,
   event: { promoter_id: promoter.id },
@@ -375,6 +376,20 @@ describe("SharedVenueBookings", () => {
     expect(screen.queryByText(/Event details unavailable/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Accept venue request for Soul night" }))
       .toBeDisabled();
+  });
+
+  it("shows a cancelled venue request distinctly from a rejection", async () => {
+    const request = vi.fn(async (query: string) => query.includes("VenueAvailability")
+      ? { venue_availability_by_pk: null }
+      : { venue_booking_requests: [{
+        ...requestRow, status: "cancelled", status_before_cancellation: "pending",
+      }] });
+    render(
+      <SharedVenueBookings client={clientFor(request)} account={venue} events={[event]}
+        profiles={[]} onEventsChanged={vi.fn()} />,
+    );
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(screen.queryByText("Rejected")).not.toBeInTheDocument();
   });
 
   it("shows a confirmed venue by identifier when its profile is unavailable", async () => {

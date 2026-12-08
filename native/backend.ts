@@ -1,4 +1,5 @@
 import { createAccountProfileStore } from "../backend/hasura/accountProfileStore";
+import { createEventBookingStore } from "../backend/hasura/eventBookingStore";
 import { createHasuraClient } from "../backend/hasura/hasuraClient";
 import type { Profile } from "../shared.types";
 import { loadAccount } from "./account";
@@ -26,6 +27,7 @@ function createNativeBackend({ endpoint, userId, getToken, isSessionActive, fetc
   const profiles = createAccountProfileStore(client);
 
   return {
+    marketplace: createEventBookingStore(client),
     loadAccount(identity: AccountIdentity) {
       if (identity.id !== userId) throw new Error("Account does not match the signed-in user.");
       return loadAccount(client, endpoint, identity);

@@ -18,8 +18,14 @@ select_permissions:
         - status
       filter:
         event:
-          status:
-            _neq: draft
+          _or:
+            - status:
+                _nin: [draft, cancelled]
+            - _and:
+                - status:
+                    _eq: cancelled
+                - status_before_cancellation:
+                    _eq: open
   - role: user
     permission:
       columns:
@@ -34,6 +40,11 @@ select_permissions:
         event:
           _or:
             - status:
-                _neq: draft
+                _nin: [draft, cancelled]
+            - _and:
+                - status:
+                    _eq: cancelled
+                - status_before_cancellation:
+                    _eq: open
             - promoter_id:
                 _eq: X-Hasura-User-Id

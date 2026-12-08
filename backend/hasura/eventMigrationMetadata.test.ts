@@ -15,6 +15,7 @@ let slots: string;
 let publish: string;
 let edit: string;
 let complete: string;
+let cancel: string;
 
 describe("active event Hasura metadata", () => {
   beforeAll(async () => {
@@ -27,6 +28,7 @@ describe("active event Hasura metadata", () => {
       publish,
       edit,
       complete,
+      cancel,
     ] = await Promise.all([
       readFile("hasura/metadata/databases/databases.yaml", "utf8"),
       readFile("hasura/metadata/databases/default/tables/tables.yaml", "utf8"),
@@ -36,6 +38,7 @@ describe("active event Hasura metadata", () => {
       readFile("hasura/metadata/databases/default/functions/public_publish_event.yaml", "utf8"),
       readFile("hasura/metadata/databases/default/functions/public_edit_event.yaml", "utf8"),
       readFile("hasura/metadata/databases/default/functions/public_complete_event.yaml", "utf8"),
+      readFile("hasura/metadata/databases/default/functions/public_cancel_event.yaml", "utf8"),
     ]);
   });
 
@@ -48,8 +51,9 @@ describe("active event Hasura metadata", () => {
     expect(functionIndex).toContain('"!include public_publish_event.yaml"');
     expect(functionIndex).toContain('"!include public_edit_event.yaml"');
     expect(functionIndex).toContain('"!include public_complete_event.yaml"');
+    expect(functionIndex).toContain('"!include public_cancel_event.yaml"');
 
-    for (const metadata of [publish, edit, complete]) {
+    for (const metadata of [publish, edit, complete, cancel]) {
       expect(metadata).toContain("exposed_as: mutation");
       expect(metadata).toContain("session_argument: hasura_session");
       expect(metadata).toContain("role: user");
@@ -59,11 +63,15 @@ describe("active event Hasura metadata", () => {
   it("limits event and slot reads to public events or the event owner", () => {
     expect(events).toContain("- role: anonymous");
     expect(events).toContain("- role: user");
-    expect(events).toContain("_neq: draft");
+    expect(events).toContain("_nin: [draft, cancelled]");
+    expect(events).toContain("status_before_cancellation:");
+    expect(events).toContain("_eq: open");
     expect(events).toContain("_eq: X-Hasura-User-Id");
     expect(events).toContain("name: performance_slots");
     expect(slots).toContain("name: event");
-    expect(slots).toContain("_neq: draft");
+    expect(slots).toContain("_nin: [draft, cancelled]");
+    expect(slots).toContain("status_before_cancellation:");
+    expect(slots).toContain("_eq: open");
     expect(slots).toContain("_eq: X-Hasura-User-Id");
 
     for (const metadata of [events, slots]) {

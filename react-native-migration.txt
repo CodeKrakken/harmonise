@@ -1456,3 +1456,1043 @@ Verify manually, using the test Hasura endpoint:
 npm run native:typecheck
 npm exec -- vitest run --root native
 npm run native
+
+================
+
+MILESTONE 6 - Native event and booking components
+
+Milestone 6 covers native event and booking workflows. This prompt keeps the work within the existing data model and local storage architecture.
+
+PROMPT
+======
+
+# Milestone 6 — Native event and booking components
+
+Implement the native event and booking screens for Harmonise in the existing `native/` Expo React Native app.
+
+## Working constraints
+
+- Use the cheapest capable Copilot model available.
+- Inspect only the files relevant to this milestone: existing event, application and booking stores; shared types; native navigation; and existing native screen patterns.
+- Do not perform a broad repository analysis.
+- Do not run tests, builds, typechecks, Expo commands or other verification commands. I will run these manually.
+- Do not modify the web application.
+- Do not modify Hasura schemas, migrations, metadata, permissions or backend configuration.
+- Do not modify production configuration or data.
+- Preserve existing Clerk authentication, React Navigation, account-scoped AsyncStorage and backend integration.
+- Reuse existing stores, types, validation and business logic. Do not invent new data fields or duplicate business logic.
+- Avoid unnecessary abstractions and dependencies. Do not use TypeScript `any`.
+- Do not implement ticketing, payments or reviews; those belong to a later milestone.
+
+## 1. Events screen
+
+Implement the existing Events navigation destination as a functional React Native screen.
+
+Support the workflows appropriate to each account type:
+
+**Promoters**
+- View their events.
+- Create events using the existing event model.
+- Edit and delete their own events where supported by the existing store.
+- Manage performance slots using existing functionality and types.
+- View applications for their events.
+- Accept or reject applications using existing application and booking operations.
+
+**Bands**
+- Browse available events and performance slots.
+- View event details.
+- Apply for available slots using the existing application model.
+- See the status of their applications and any resulting bookings.
+- Prevent duplicate applications where the existing business logic supports this.
+
+**Venues**
+- Browse relevant events.
+- Support venue availability or booking-request workflows only where these are already represented in the existing types and stores.
+- Do not invent a separate venue booking system.
+
+## 2. Bookings screen
+
+Implement the existing Bookings navigation destination as a functional React Native screen.
+
+- Show bookings relevant to the signed-in account.
+- Display event, slot, band, promoter and venue information where available in the existing model.
+- Display booking status clearly.
+- Support existing booking actions and status transitions appropriate to the account type.
+- Prevent users from modifying bookings they do not own or manage.
+
+## 3. User experience
+
+- Use native React Native components throughout. No HTML elements, browser APIs, CSS files or React Router.
+- Follow the visual and navigation patterns established by `ProfileScreen`.
+- Include loading, empty, validation and error states.
+- Use accessible labels and controls.
+- Ensure forms work with the mobile keyboard and smaller screens.
+- Confirm destructive actions before deleting records.
+- Keep the interface straightforward; do not introduce unnecessary UI libraries.
+
+## 4. Data and persistence
+
+- Use the existing event, application and booking stores.
+- Preserve account-scoped local persistence through the existing storage implementation.
+- Do not migrate these records to Hasura in this milestone.
+- Ensure changes persist across app restarts.
+- Respect existing account ownership and role restrictions.
+- Do not change the underlying data model unless an essential incompatibility makes it unavoidable. If one does, stop and report the issue rather than making an unapproved schema change.
+
+## 5. Tests
+
+Add focused tests following the existing native testing conventions. Cover:
+
+- Event creation, editing and deletion.
+- Event and slot visibility by account type.
+- Application submission and status changes.
+- Booking visibility and status transitions.
+- Ownership and role restrictions.
+- Validation, loading, empty and error states.
+- Persistence through the existing storage layer.
+- Navigation to and from Events and Bookings.
+
+Keep tests focused on individual behaviours. Do not rewrite unrelated tests.
+
+## 6. Completion report
+
+Stop when this milestone is implemented. Do not start ticketing, reviews or later milestones.
+
+Report:
+1. Files changed.
+2. Dependencies added or changed, if any.
+3. Functionality implemented for each account type.
+4. Any limitations caused by existing stores or data models.
+5. Tests added, without running them.
+6. Exact commands I should run manually to verify the implementation.
+
+Do not claim that tests, builds or manual checks have passed.
+
+==========
+RESPONSE
+==========
+
+I found an essential incompatibility: each Clerk user has a separate local snapshot, so a band cannot see a promoter’s event, and a promoter cannot see or act on the band’s application. Venue requests have the same problem. There is also no event-delete operation in the existing event store. Meeting the requested cross-account workflows requires a shared, access-controlled data design, which conflicts with the instruction to keep these records account-scoped and not migrate them to Hasura. No files have been changed. How would you like to proceed?
+
+A - Stop Milestone 6 and resolve the shared-data design first?
+B - Implement only feasible account-local screens, explicitly leaving cross-account workflows unavailable?
+
+=======
+PROMPT
+=======
+
+Stop Milestone 6 for now.
+
+We need to resolve the shared-data architecture before implementing these screens. The core marketplace requires users to see and act on records created by other accounts.
+
+The intended direction is to use Hasura as the authoritative shared store for events, performance slots, applications, bookings and venue requests, with Clerk authentication and Hasura permissions enforcing access control.
+
+AsyncStorage can remain for account-scoped local data and caching, but cannot be the authoritative store for shared marketplace records.
+
+Do not change any files yet. Inspect the existing models, stores, Hasura migrations and metadata relevant to these domains. Then propose a minimal migration plan covering database tables, relationships, permissions, GraphQL operations and integration with the existing native app.
+
+Preserve the existing Clerk authentication and profile integration. Do not modify production configuration or data.
+
+Also identify how event deletion should work within the existing data model. Report the proposed design and any decisions requiring my approval before implementation.
+
+========
+RESPONSE
+========
+
+Findings
+The repository already has most of the proposed shared backend: event, slot, application, booking and venue-request tables, plus an event booking GraphQL store. The native app currently exposes only account/profile operations, while its local storage is isolated per user.
+
+Minimal migration plan
+Tables and relationships: reuse the existing migrations and metadata rather than create duplicate tables. Events own slots; applications link bands to slots; confirmed bookings link applications to events; venue requests link venues to events.
+Permissions: retain the existing authenticated user role and server-side ownership checks. Published events are broadly readable; applications are visible to their band and event promoter; bookings are visible to their participants and accepted venue. Verify these permissions with real test identities before enabling native writes.
+GraphQL: reuse eventBookingStore.ts for publishing and editing events, applying, inviting, responding, and venue availability and requests. The existing flow is promoter invites, then band accepts—not immediate promoter acceptance.
+Native integration: expose that store through backend.ts, using its existing Clerk-token client. Native screens would read and write Hasura; AsyncStorage would remain account-scoped and non-authoritative.
+Verification: add focused native and GraphQL tests, then test cross-account permissions, transitions and concurrency against the isolated test services only. Existing marketplace permissions have not been established as live-verified by this inspection.
+One adapter gap: confirmed-booking queries currently omit the accepted-venue relationship, so venueId is not populated by those queries. The shared store should request it if the booking screen needs it.
+
+Event deletion
+There is no existing delete or cancel operation. Slots cascade on event deletion, but applications, bookings, venue requests, reviews and ticket records can prevent deletion; confirmed bookings are explicitly protected from deletion.
+
+I recommend preserving events with related history and designing an explicit cancellation operation rather than cascading deletes. The existing cancelled status alone does not define what happens to invitations, bookings or venue requests. Whether an event with no related records may be hard-deleted also needs a decision.
+
+Approval decisions
+Cancellation versus hard deletion, and which related records or statuses must change.
+Whether cancelled events remain publicly visible; current metadata exposes all non-draft events.
+Whether any existing account-scoped local marketplace records should be migrated. Their ownership and cross-account completeness cannot be assumed.
+No files or services were changed, and no verification commands were run.
+
+========
+PROMPT
+=======
+
+# Shared marketplace backend — implementation
+
+Implement the migration of the native Harmonise app's event and booking workflows to the existing shared Hasura backend.
+
+## Working constraints
+
+- Use the cheapest capable Copilot model available.
+- Inspect only files relevant to the existing event/booking GraphQL store, Hasura migrations and metadata, native backend integration, shared types and tests.
+- Reuse the existing database tables, migrations, metadata and `eventBookingStore.ts`. Do not create duplicate tables or redesign the backend.
+- Preserve existing Clerk authentication, JWT configuration and profile integration.
+- Use the existing authenticated Hasura client and Clerk tokens.
+- Do not modify the web application.
+- Do not modify production configuration or data. All verification and testing must use the isolated test services.
+- Do not run tests, builds, typechecks, Expo commands or other verification commands. I will run these manually.
+- Avoid unnecessary abstractions and dependencies. Do not use TypeScript `any`.
+- Do not begin implementing native event or booking screens in this task.
+
+## 1. Shared backend integration
+
+Expose the existing `eventBookingStore.ts` functionality through the native `backend.ts` integration.
+
+The native app must use Hasura as the authoritative shared store for:
+
+- Events and performance slots.
+- Applications and invitations.
+- Confirmed bookings.
+- Venue availability and venue booking requests.
+
+Use the existing Clerk-authenticated Hasura client. Ensure each operation obtains the current authenticated user's token rather than using an admin secret or browser-side privileged credentials.
+
+Preserve the existing business logic and workflow. In particular, the existing application process is promoter invitation followed by band acceptance. Do not change this to immediate promoter acceptance.
+
+## 2. Data access and permissions
+
+Inspect the existing Hasura metadata and permissions before changing anything.
+
+The intended access rules are:
+
+- Published events are readable by authenticated users.
+- Draft events are visible only to their owners.
+- Promoters can manage their own events and slots.
+- Bands can submit applications for eligible slots and see their own applications.
+- Promoters can see applications and invitations relating to their events.
+- Bands can accept or decline invitations addressed to them.
+- Bookings are visible to their relevant participants and accepted venue.
+- Venues can manage their own availability and see and respond to relevant venue requests.
+
+Do not assume these permissions are already correct or live-verified.
+
+If permissions or metadata need changing, make only the minimum necessary changes. Do not weaken access controls to make queries work. Report any permission issue that cannot be resolved safely without a separate decision.
+
+## 3. Booking venue relationship
+
+Fix the existing adapter gap: confirmed-booking queries must request the accepted-venue relationship so the returned booking correctly populates `venueId`, where that relationship exists in the existing schema.
+
+Add a focused regression test.
+
+## 4. Event cancellation
+
+Implement event cancellation using the existing data model and status fields where possible.
+
+Decisions:
+
+- Events must not be hard-deleted, even when they have no related records.
+- Preserve cancelled events and their history.
+- Cancelled events must not accept new applications or invitations.
+- Keep cancelled events visible in relevant history, clearly marked as cancelled.
+- Existing pending applications, invitations, confirmed bookings and venue requests must not remain actionable after cancellation.
+- Do not silently delete historical records.
+- Define explicit, consistent status transitions for related records using existing status fields where possible.
+- If the existing schema cannot represent a necessary transition, stop and report the precise incompatibility rather than changing the schema without approval.
+
+Ensure cancellation is authorised for the event's promoter and is enforced server-side, not just in the UI.
+
+## 5. Local data
+
+Do not migrate existing account-scoped local marketplace records to Hasura. Their ownership and cross-account completeness cannot be assumed.
+
+New marketplace operations must use Hasura as the source of truth. AsyncStorage may remain for unrelated account-scoped data and non-authoritative caching, but must not make shared marketplace records appear private to one user.
+
+## 6. Tests
+
+Add focused tests for the native backend integration and relevant GraphQL store behaviour.
+
+Cover:
+
+- Shared event reads across accounts.
+- Event ownership and role restrictions.
+- Application and invitation transitions.
+- Booking visibility and status transitions.
+- Venue availability and requests.
+- Accepted venue ID being returned for confirmed bookings.
+- Event cancellation and related-record status handling.
+- Rejection of unauthorised operations.
+- Error handling and authenticated token use.
+
+Use existing test infrastructure. Do not introduce broad test rewrites.
+
+## 7. Completion report
+
+Stop after the shared backend integration is implemented. Do not implement native screens yet.
+
+Report:
+
+1. Files changed.
+2. Database migrations or metadata changes, if any.
+3. GraphQL operations reused or added.
+4. How authentication and permissions are enforced.
+5. How cancellation affects related records.
+6. Any limitations or unresolved schema/permission issues.
+7. Tests added, without running them.
+8. Exact commands I should run manually to verify the work.
+
+Clearly distinguish implementation from verification. Do not claim that permissions or cross-account workflows have been verified unless the relevant tests have actually been run against the isolated test services.
+
+
+RESPONSE
+========
+
+I stopped before implementation because cancellation cannot be represented consistently with the current schema. Confirmed bookings have no status column and cannot be updated; venue requests permit only pending/accepted/rejected, and accepted requests still reserve the venue date. Applications have no cancelled status. Marking these records declined or rejected would incorrectly imply a participant made that decision. How should cancellation be represented?
+
+1 - Approve a new migration adding cancellation states and transactional cancellation
+2 - Keep records unchanged and derive cancellation from the event, with necessary safeguards
+3 - Discuss the design before approving changes
+
+======
+PROMPT
+======
+
+# Event cancellation — schema and transaction design proposal
+
+Investigate and propose the database changes needed to support consistent event cancellation in Harmonise.
+
+**This is a design-only task. Do not implement anything or modify any files, migrations, metadata, database services or configuration.**
+
+## Working constraints
+
+- Use the cheapest capable Copilot model available.
+- Inspect only the relevant existing Hasura migrations, metadata, event/booking GraphQL store, shared types and tests.
+- Do not perform a broad repository analysis.
+- Do not run tests, builds, typechecks, database commands or other verification commands.
+- Do not modify production or test services.
+- Do not introduce new dependencies.
+- Do not assume existing permissions are correct or live-verified.
+
+## 1. Cancellation requirements
+
+Event cancellation must be a distinct system-driven action, not a disguised participant decision.
+
+The design must:
+
+- Preserve the event and its history.
+- Preserve the distinction between a band declining an invitation and an event being cancelled.
+- Preserve the distinction between a venue rejecting a request and an event being cancelled.
+- Ensure confirmed bookings and accepted venue requests no longer reserve dates after cancellation.
+- Prevent new applications, invitations and venue requests for cancelled events.
+- Preserve historical records and participant decisions.
+- Ensure users can identify that records were cancelled because the event was cancelled.
+
+## 2. Proposed schema changes
+
+Investigate the existing schema and propose the minimum changes needed.
+
+Consider:
+
+- Adding a `cancelled` status to applications.
+- Adding a `cancelled` status to venue requests.
+- Adding a booking status column, with at least `confirmed` and `cancelled` states.
+- Whether existing booking records can be migrated safely to `confirmed`.
+- Whether a cancellation timestamp or cancellation reason should be recorded.
+- Whether cancellation should be represented on related records as well as derived from the parent event.
+
+Do not assume these are the final choices. Explain the trade-offs and recommend a specific design.
+
+## 3. Transactional cancellation
+
+Propose a single server-side cancellation operation that:
+
+1. Verifies the caller is authorised to cancel the event.
+2. Marks the event as cancelled.
+3. Cancels all affected applications and invitations.
+4. Cancels all affected confirmed bookings.
+5. Cancels all affected venue requests, including accepted requests.
+6. Records cancellation information consistently.
+7. Commits all changes atomically, or rolls everything back if any operation fails.
+
+Explain how the operation will prevent partial cancellation and concurrent booking or application operations from creating new active records during cancellation.
+
+Consider an appropriate PostgreSQL function and Hasura integration, using the existing architecture where possible.
+
+## 4. Status transitions
+
+Provide a clear transition table for:
+
+- Events.
+- Applications and invitations.
+- Bookings.
+- Venue requests.
+
+Show the existing states, proposed new states, permitted transitions and which actor or system operation causes each transition.
+
+Ensure cancellation cannot overwrite or misrepresent an earlier participant decision.
+
+## 5. Permissions and safeguards
+
+Explain how Hasura permissions and server-side checks will ensure:
+
+- Only the event owner can cancel an event.
+- Ordinary users cannot directly set cancellation states on related records.
+- Cancelled events cannot receive new applications, invitations, bookings or venue requests.
+- Cancelled bookings and accepted venue requests do not reserve dates.
+- Other users can still read relevant cancellation history.
+
+## 6. Testing strategy
+
+Propose focused tests for:
+
+- Successful cancellation.
+- Rollback when any part of cancellation fails.
+- Cancellation with pending and accepted applications.
+- Cancellation with confirmed bookings.
+- Cancellation with accepted venue requests.
+- Concurrent cancellation and new booking/application attempts.
+- Unauthorised cancellation attempts.
+- Preservation of historical participant decisions.
+- Date availability after cancellation.
+
+Identify which tests can be automated against the isolated test database and which require additional integration testing.
+
+## 7. Required report
+
+Return a design proposal, not code changes.
+
+Include:
+
+1. Exact existing tables and fields affected.
+2. Proposed migration changes.
+3. Proposed status transition table.
+4. Transaction implementation approach.
+5. Permission and concurrency safeguards.
+6. Backwards-compatibility considerations for existing records.
+7. Testing strategy.
+8. Any decisions that still require my approval.
+
+Make a clear recommendation for the smallest safe design. Stop and wait for approval before implementing anything.
+
+========
+RESPONSE
+========
+
+Cancellation design proposal
+Recommendation: add explicit cancellation states and cancel affected records in one owner-authorized PostgreSQL transaction. Preserve each prior participant decision rather than recasting cancellation as a decline or rejection.
+
+No files or services were changed. No tests or database commands were run.
+
+Existing limitations
+gig_applications has no cancelled state.
+confirmed_bookings has no status column, and a trigger prevents updates or deletion.
+venue_booking_requests has no cancelled state; accepted requests reserve a venue date.
+eventBookingStore.ts assumes every booking is confirmed and rejects unknown application or request states.
+Proposed migration
+Add one new migration; do not rewrite existing migrations.
+
+Table	Change
+events	Add nullable cancelled_at; retain existing cancelled status. Use one timestamp as the authoritative cancellation time.
+gig_applications	Add cancelled status and nullable status_before_cancellation (pending, invited, or accepted). Preserve invitation, response and offered-terms fields.
+confirmed_bookings	Add status (confirmed or cancelled), defaulting existing rows to confirmed; retain all booking details. Permit only the controlled transition in the protective trigger.
+venue_booking_requests	Add cancelled status and nullable status_before_cancellation (pending or accepted). Preserve responded_at.
+Update constraints to validate the previous state and its existing timestamps. Declined applications and rejected venue requests remain unchanged. A cancellation reason is not recommended initially: a timestamp and the system-driven status establish what happened without introducing an optional policy field.
+
+The existing partial venue-date index excludes cancelled, so changing an accepted request to cancelled releases its date. Before migration, inspect any already-cancelled events in the isolated database: blindly defaulting their bookings to confirmed could misrepresent legacy data.
+
+Preserving venue history
+The existing accepted-venue view removes a venue once its request becomes cancelled. That would also remove the venue’s current permission to read associated bookings. The migration must add a narrowly permissioned historical relationship or booking venue snapshot, preserving access for the formerly accepted venue without exposing unrelated requests. I recommend a booking venue snapshot on cancellation, with a participant-only booking permission; its exact metadata and backfill need isolated verification.
+
+Transitions
+Record	Transition	Actor
+Event	open → cancelled	Owning promoter
+Event	cancelled remains cancelled; completed cannot be cancelled	System
+Application	pending → invited or declined	Owning promoter
+Application	invited → accepted or declined	Invited band
+Application	pending / invited / accepted → cancelled	Event cancellation; preserve prior state
+Application	declined remains declined	System
+Booking	confirmed → cancelled	Event cancellation
+Venue request	pending → accepted or rejected	Requested venue
+Venue request	pending / accepted → cancelled	Event cancellation; preserve prior state
+Venue request	rejected remains rejected	System
+Whether draft events can be cancelled also needs approval; the current publishing operation creates open events.
+
+Atomic operation and safeguards
+Add a tracked cancel_event mutation following the existing Hasura session-argument pattern:
+
+Lock the event row; verify the Clerk user is its promoter and the event is eligible.
+Lock affected slots, applications, bookings and venue requests in a consistent order, including the relevant venue lock.
+Record one cancellation timestamp; preserve prior statuses and any accepted venue snapshot.
+Transition affected records and the event in the same transaction. Any error rolls back all changes.
+Reject further changes to cancelled events. Update existing invitation-decline paths too: not every current decline path checks event status.
+Existing application and venue operations lock the event before acting. The cancellation function must follow compatible lock ordering and recheck state after acquiring locks, so concurrent operations either complete before cancellation and are included, or see the cancelled event and fail. Real concurrent-transaction tests are essential.
+
+Hasura should expose the function to the authenticated role but continue to deny direct table updates. The function itself must verify ownership; database-role grants must also prevent untrusted direct SQL from bypassing that boundary. Existing row-read permissions must retain relevant participant history without broadening access.
+
+Compatibility and tests
+Update shared types, GraphQL selections and parsers together: old clients currently reject new statuses or report every booking as confirmed. Deploy the migration, metadata and compatible clients in a coordinated sequence after inspecting existing test data. Do not migrate account-local records.
+
+Proposed tests:
+
+Local schema/adapter tests: transitions, preserved prior decisions, unauthorized callers, rollback on injected failure, parsing and error handling.
+Isolated PostgreSQL integration: concurrent cancellation versus application, invitation acceptance and venue acceptance; venue-date release; atomic rollback.
+Isolated Hasura integration: real Clerk identities, row visibility before and after cancellation, mutation authorization and rejection of direct writes.
+Decisions for approval
+Approve the new statuses, prior-state fields and cancellation timestamp.
+Approve the historical venue snapshot and participant-only access approach.
+Decide draft cancellation and how to handle any pre-existing cancelled events.
+Confirm whether cancellation reasons or participant notifications are required now.
+
+======
+PROMPT
+======
+
+# Implement shared marketplace backend and transactional event cancellation
+
+Implement the approved shared-data architecture and event cancellation design for Harmonise.
+
+## Working constraints
+
+- Use the cheapest capable Copilot model available.
+- Inspect only files relevant to the existing event/booking GraphQL store, Hasura migrations and metadata, native backend integration, shared types and tests.
+- Do not perform a broad repository analysis.
+- Do not run tests, builds, typechecks, database commands or Expo commands. I will run these manually.
+- All database and Hasura changes must target the isolated test services only.
+- Never modify production configuration, database, migrations or metadata.
+- Preserve existing Clerk authentication, JWT configuration and profile integration.
+- Do not modify the web application.
+- Do not migrate existing account-scoped local marketplace records.
+- Reuse existing tables, relationships and GraphQL operations wherever possible.
+- Avoid unnecessary abstractions and dependencies. Do not use TypeScript `any`.
+- Do not implement native event or booking screens in this task.
+
+## 1. Shared backend integration
+
+Expose the existing `eventBookingStore.ts` functionality through the native `backend.ts` integration.
+
+Hasura must become the authoritative shared store for:
+
+- Events and performance slots.
+- Applications and invitations.
+- Confirmed bookings.
+- Venue availability and venue booking requests.
+
+Use the existing Clerk-authenticated Hasura client and obtain the current user's token for each operation.
+
+Preserve the existing workflow: promoters invite bands, then bands accept or decline invitations. Do not change this to immediate promoter acceptance.
+
+AsyncStorage remains account-scoped and may support unrelated local data or non-authoritative caching. It must not be the source of truth for shared marketplace records.
+
+## 2. Approved cancellation schema
+
+Create one new migration. Do not rewrite existing migrations.
+
+Implement the following approved changes:
+
+**Events**
+- Add nullable `cancelled_at`.
+- Retain the existing `cancelled` status.
+- Permit the owning promoter to cancel both draft and open events.
+- Do not permit cancellation of completed events.
+- Cancellation is permanent.
+
+**gig_applications**
+- Add `cancelled` status.
+- Add nullable `status_before_cancellation`, restricted to `pending`, `invited` or `accepted`.
+- Preserve all existing invitation, response and offered-terms fields.
+- Leave previously declined applications unchanged.
+
+**confirmed_bookings**
+- Add `status`, restricted to `confirmed` or `cancelled`.
+- Existing records default to `confirmed`, but first inspect the isolated test database for already-cancelled events. Do not blindly misrepresent historical records.
+- Preserve all booking details.
+- Retain the protective trigger. Modify it only as necessary to permit the controlled `confirmed` → `cancelled` transition through the authorised cancellation operation.
+- Do not grant ordinary users direct booking update or delete permissions.
+
+**venue_booking_requests**
+- Add `cancelled` status.
+- Add nullable `status_before_cancellation`, restricted to `pending` or `accepted`.
+- Preserve `responded_at`.
+- Leave previously rejected requests unchanged.
+- Ensure cancelled requests no longer reserve venue dates.
+
+Do not add cancellation reasons or participant notifications in this migration.
+
+## 3. Historical venue access
+
+Implement the approved historical venue snapshot approach.
+
+When an event is cancelled, preserve the identity of the formerly accepted venue on the associated booking so it can retain participant-level access to booking history after the venue request becomes cancelled.
+
+- Use the minimum necessary schema and metadata changes.
+- Do not expose unrelated venue requests or bookings.
+- Ensure the snapshot cannot be manipulated by ordinary users.
+- Preserve existing accepted-venue access before cancellation.
+
+## 4. Transactional cancellation operation
+
+Implement a tracked Hasura `cancel_event` mutation backed by a PostgreSQL function.
+
+The function must:
+
+1. Verify the authenticated Clerk user is the event's owning promoter.
+2. Allow cancellation of draft and open events only.
+3. Reject completed or already-cancelled events.
+4. Acquire locks in an order compatible with existing application and venue operations.
+5. Recheck event state after acquiring locks.
+6. Record one consistent cancellation timestamp.
+7. Preserve prior application and venue-request statuses.
+8. Cancel pending, invited and accepted applications.
+9. Cancel confirmed bookings.
+10. Cancel pending and accepted venue requests.
+11. Preserve the historical accepted-venue relationship on affected bookings.
+12. Commit everything atomically or roll back everything on failure.
+
+Ensure cancelled events cannot receive new applications, invitations, bookings or venue requests.
+
+Review existing invitation-decline and other relevant mutation paths. Ensure they also check event status after acquiring the appropriate lock.
+
+The function must enforce ownership server-side. Do not rely on client-side checks.
+
+Ensure database-role grants prevent untrusted direct SQL or GraphQL table operations from bypassing the cancellation rules.
+
+## 5. Hasura permissions and metadata
+
+Inspect existing permissions before changing them.
+
+Maintain these access rules:
+
+- Published events are readable by authenticated users.
+- Draft events are visible only to their owners.
+- Promoters manage their own events and slots.
+- Bands see their own applications and invitations.
+- Promoters see applications relating to their events.
+- Bands can respond to invitations addressed to them.
+- Bookings are visible to their relevant participants and accepted venue, including historical venue access after cancellation.
+- Venues manage their own availability and relevant booking requests.
+
+Expose the cancellation function to the authenticated role using the existing Hasura session-argument conventions.
+
+Do not grant direct user access to cancellation-state updates.
+
+Do not weaken existing permissions to make queries or mutations work.
+
+## 6. Native store and type compatibility
+
+Update the existing shared types, `eventBookingStore.ts`, GraphQL selections, parsers and native backend integration.
+
+Ensure:
+
+- All new statuses are represented correctly.
+- Cancelled bookings are not treated as confirmed.
+- `status_before_cancellation` is parsed and preserved.
+- Confirmed-booking queries retrieve the accepted venue relationship and populate `venueId`.
+- Cancelled records remain readable as historical records.
+- Existing authenticated operations continue to work.
+- No stale local snapshot is treated as authoritative shared marketplace data.
+
+## 7. Tests
+
+Add focused tests, without running them.
+
+Cover:
+
+- Event cancellation by the owner.
+- Rejection of unauthorised cancellation.
+- Draft and open event cancellation.
+- Rejection of completed and already-cancelled events.
+- Correct status transitions for applications, bookings and venue requests.
+- Preservation of previous participant decisions.
+- Historical venue access.
+- Release of venue-date reservations.
+- Rejection of new applications, invitations and venue requests for cancelled events.
+- Rollback on failure.
+- Protection against direct updates to cancellation states.
+- Correct parsing of new statuses and booking venue IDs.
+
+Include isolated PostgreSQL integration tests for transaction rollback and concurrency between cancellation and application, invitation acceptance and venue acceptance.
+
+Include isolated Hasura integration tests using real Clerk test identities for permissions, cross-account visibility and mutation authorisation.
+
+Do not use production identities, endpoints or data.
+
+## 8. Migration safety
+
+Before applying the migration, inspect the isolated test database for events already marked cancelled and their associated records.
+
+Report what you find. Handle historical records explicitly rather than assuming all existing bookings belong to active events.
+
+Keep the migration additive and reversible where practical. Do not silently discard historical data.
+
+## 9. Completion report
+
+Stop after implementing the shared backend integration and cancellation functionality.
+
+Report:
+
+1. Every file changed.
+2. Exact migration and metadata changes.
+3. Any historical-data handling required.
+4. The cancellation transaction and its safeguards.
+5. Permission changes.
+6. Native store and type changes.
+7. Tests added, without running them.
+8. Exact commands I should run manually, in the correct order, to apply and verify the migration against the isolated test services.
+
+Clearly distinguish implementation from verification. Do not claim that migrations, permissions, tests or cross-account workflows have been verified unless they have actually been run against the isolated test services.
+
+=========
+RESPONSE
+==========
+
+QUESTION - The existing Hasura database role needs table privileges for several invoker-mode functions, while those functions accept a session JSON argument. Anyone with direct SQL access using that same role could forge the session; grants cannot distinguish that SQL from Hasura. For the isolated test environment, what database-role boundary should the migration assume? Please don’t share credentials or connection strings.
+
+1 - Only trusted Hasura services/operators can use its database role; untrusted users have no direct SQL access
+2 - Untrusted users have separate database roles that must be restricted
+3 - Unknown - help me inspect the test role grants
+
+======
+PROMPT
+======
+
+# Implement shared marketplace backend and transactional event cancellation
+
+Proceed with the approved implementation, using the following database-role security boundary.
+
+## Database security assumption
+
+For the isolated test environment, assume:
+
+- Only trusted Hasura services and trusted operators can use the Hasura database role.
+- Untrusted application users have no direct SQL access and no access to database credentials.
+- The Hasura database role is a trusted service boundary, not an end-user identity boundary.
+- End-user authorisation must be enforced through Hasura permissions and server-side function checks.
+- Session JSON arguments supplied to invoker-mode functions are trusted only because calls arrive through the trusted Hasura service boundary. Do not treat arbitrary direct SQL callers as authenticated users.
+- Do not create additional database roles unless the existing configuration demonstrates that they are necessary.
+
+Grant the Hasura database role only the minimum table and function privileges required. Do not expose database credentials or connection strings.
+
+## Implementation instructions
+
+Implement the approved shared marketplace backend and transactional event cancellation design from the previous prompt.
+
+In particular:
+
+1. Reuse existing Hasura tables, relationships and `eventBookingStore.ts`.
+2. Add the approved cancellation statuses, prior-state fields and event cancellation timestamp in one additive migration.
+3. Inspect existing cancelled events and related records in the isolated test database before deciding how to initialise historical booking statuses.
+4. Implement the owner-authorised PostgreSQL `cancel_event` function as a tracked Hasura mutation.
+5. Preserve the existing protective booking trigger, permitting only the controlled cancellation transition.
+6. Preserve historical accepted-venue access through the approved booking venue snapshot.
+7. Ensure cancellation atomically updates events, applications, bookings and venue requests.
+8. Prevent new applications, invitations and venue requests for cancelled events.
+9. Update Hasura metadata, permissions, shared types, GraphQL operations and native backend integration.
+10. Preserve Clerk authentication and the existing profile integration.
+
+## Security requirements
+
+- Enforce event ownership inside the database function.
+- Use the existing Hasura session-argument conventions.
+- Keep direct user permissions separate from the trusted Hasura database role.
+- Do not grant ordinary users direct updates to cancellation states or confirmed bookings.
+- Ensure database privileges are no broader than required.
+- Do not weaken row-level permissions to make operations work.
+- Do not modify production configuration, credentials, database or metadata.
+
+## Testing and completion
+
+Add focused unit, PostgreSQL integration and Hasura integration tests covering cancellation, rollback, concurrency, cross-account visibility, venue-date release and unauthorised operations.
+
+Use only isolated test services.
+
+Do not run tests, builds, typechecks, database commands or Expo commands. I will run these manually.
+
+At completion, report:
+- Files changed.
+- Migration and metadata changes.
+- Database grants and security assumptions.
+- Historical-data handling.
+- Transaction and concurrency safeguards.
+- Tests added.
+- Exact manual verification commands in execution order.
+
+Do not claim anything has been verified unless it has actually been tested. Stop after this implementation; do not build native screens or begin another milestone.
+
+========
+RESPONSE
+========
+
+I found a privacy issue requiring one additional schema field: cancelling a draft changes its status to cancelled, and the existing Hasura rule makes every non-draft event visible to other users. To keep cancelled drafts private while retaining published-event history, I propose adding events.status_before_cancellation (draft or open) and using it in event and slot read permissions. May I add that field?
+
+========
+PROMPT
+=========
+
+Approve the additional events.status_before_cancellation field, restricted to draft or open.
+
+The permission rules should be:
+- Cancelled draft: visible only to its owning promoter.
+- Cancelled published event: remains visible to authenticated users as historical information.
+- Slots: inherit the same visibility rules as their parent event.
+- Other event statuses: retain their existing visibility rules.
+Ensure the field is populated atomically during cancellation and cannot be modified directly by ordinary users.
+
+======
+RESPONSE
+=======
+
+The shared adapter is also used by the existing web previews. Two web views currently display every non-pending/non-accepted venue request as “Rejected,” so they would misrepresent a cancelled request; existing web test fixtures also omit the new GraphQL fields. Preserving correct web behavior requires narrowly updating those views and their affected test fixtures, despite your instruction not to modify the web application. May I make those compatibility-only changes?
+
+1 - Allow the minimal cancellation-display and test-fixture changes
+2 - Keep the web unchanged and stop with the incompatibility reported
+
+======
+PROMPT
+======
+
+1 — Allow the minimal compatibility changes.
+
+Permit only:
+- Updating the two web views to display Cancelled distinctly from Rejected.
+- Updating affected web test fixtures to include the new GraphQL fields.
+- Adding or adjusting focused tests for cancellation display.
+Do not change web workflows, business logic, navigation, styling beyond what is necessary, or unrelated components. Keep the native app and shared backend as the primary scope.
+
+=======
+RESPONSE
+=======
+
+One more existing dashboard label has the same issue: a cancelled band application currently falls through to “Application pending.” This is separate from the venue-request labels you approved. May I correct that one display label as well, with a focused test?
+
+1 - Allow the one-label correction and focused test
+2 - Leave it unchanged and report the limitation
+
+=======
+PROMPT
+=======
+
+1 — Allow the one-label correction and focused test.
+
+Display cancelled applications as “Application cancelled”, distinctly from pending, accepted or declined applications. No other web changes are authorised.
+
+========
+RESPONSE
+========
+
+Implemented locally; not verified or applied. Your test-database query reported zero cancelled events. The migration rechecks this before proceeding.
+
+Cancellation is transactional and owner-authorized; it preserves prior states and the accepted venue snapshot.
+Native marketplace operations reuse the authenticated Hasura store. Legacy local snapshots remain untouched.
+No dependencies were added. Existing database-role grants still need an independent least-privilege audit; no production service was changed.
+Tests were added but not run. Ticket notifications and refunds are not implemented.
+Changed files
+shared.types.ts, README.md
+native/backend.ts, backend.test.ts, native/README.md
+eventBookingStore.ts, eventBookingStore.test.ts, eventCancellationSchema.test.ts, marketplaceCancellation.live.ts, eventMigrationMetadata.test.ts, applicationBookingMetadata.test.ts
+up.sql, down.sql
+Metadata: functions.yaml, public_cancel_event.yaml, public_events.yaml, public_performance_slots.yaml, public_confirmed_bookings.yaml, public_gig_applications.yaml, public_venue_booking_requests.yaml, public_ticket_types.yaml
+Web compatibility and fixtures: SharedDashboard.tsx, SharedDashboard.test.tsx, SharedVenueBookings.tsx, SharedVenueBookings.test.tsx, SharedEventsPage.test.tsx, SharedReviews.test.tsx, SharedTickets.test.tsx, Dashboard.test.tsx, RemoteApp.test.tsx, profiles.spec.ts
+Manual verification
+First confirm the test Hasura source points to the isolated Neon database, audit its role grants, and configure the test credentials described in README.md. Then run, in order:
+
+hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate apply --database-name default --version 1796630000000
+hasura --project hasura --endpoint https://harmonise-test.hasura.app metadata apply --disallow-inconsistent-metadata
+npm test
+npm run test:coverage
+npm run build
+npm run native:typecheck
+npm exec -- vitest run --root native backend.test.ts
+npm run e2e
+npm run test:live
+
+The live tests create persistent test history. Migrations, permissions, concurrency and cross-account workflows remain unverified until you run them.
+
+========
+PROMPT
+======
+
+Audit the database-role privileges for the isolated Harmonise test environment before its new event-cancellation migration is applied.
+
+Inspect the existing Hasura configuration, Neon database configuration references, migration SQL and PostgreSQL functions.
+
+Check:
+
+1. Which PostgreSQL role Hasura connects as.
+2. Which schemas, tables, sequences and functions that role can access.
+3. Whether it has unnecessary INSERT, UPDATE, DELETE, TRUNCATE or schema-creation privileges.
+4. Whether the new cancellation function has the minimum required privileges.
+5. Whether ordinary application users can bypass Hasura permissions through direct database access.
+6. Whether invoker-mode functions and session JSON arguments rely on the documented trusted-Hasura-only database boundary.
+
+Use only read-only inspection. Do not print credentials, connection strings, passwords, tokens or secret values. Do not modify files, grants, database objects or services. Do not connect to production.
+
+If database access is needed, use the isolated test credentials already configured locally without displaying them.
+
+Report the exact grants that are necessary, unnecessary or potentially unsafe. Recommend the minimum safe changes, but do not apply them.
+
+========
+RESPONSE
+========
+
+Findings
+The test Hasura source connects as neondb_owner, a database-owning role with substantially more privilege than normal request handling requires. The cancellation migration is not applied.
+
+The audit used read-only queries through the confirmed test Hasura source. No grants, files, database objects or services were changed.
+
+Current privileges
+neondb_owner owns the database and all 21 application relations. It has CREATEROLE, CREATEDB, BYPASSRLS, and inherited neon_superuser privileges, including pg_read_all_data and pg_write_all_data.
+In the non-system schema public, it has USAGE and CREATE. It has effective SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER privileges on every application relation; six are views, so not every write is necessarily supported. There are no non-system sequences.
+PUBLIC has database CONNECT and TEMPORARY, schema USAGE, and no explicit application-table privileges. It has EXECUTE on all 22 existing public functions except anonymise_expired_ticket_reservations. All existing functions are invoker-mode.
+The other login roles observed were cloud_admin and neon_service; both can connect and update events. Their presence does not establish that ordinary application users possess their credentials.
+cloud_admin has public-schema default grants to neon_superuser for new tables and sequences. This applies to objects created by that owner, not necessarily every creator.
+Normal runtime operations need some writes: for example, edit_event deletes obsolete slots, and invitation acceptance inserts bookings. Database ownership, TRUNCATE, schema creation, role creation and provider-wide read/write privileges are not necessary merely to serve those requests. Migration and provider operations have separate requirements.
+
+Cancellation requirements
+The proposed cancel_event function is invoker-mode. It needs:
+
+USAGE on public and EXECUTE on cancel_event(uuid, json).
+Reads of promoter profiles, events, venue profiles, slots, applications, bookings and venue requests.
+Updates to event cancellation fields; application status and prior status; booking status and venue snapshot; and venue-request status and prior status.
+An UPDATE privilege on at least one column of each locked table, including venue profiles and performance slots, because it uses SELECT ... FOR UPDATE.
+Its trigger also reads the event and accepted venue request. The migration revokes PUBLIC EXECUTE on cancel_event but grants execution to the migration’s CURRENT_USER. A separate Hasura runtime role would need its own grant. Exact column-level grants for the complete application still need testing; the above is not a verified deployment grant script.
+
+Trust boundary and exposure
+The documented trusted-Hasura boundary is essential. A direct SQL caller with sufficient privileges can forge the session JSON, and the cancellation custom setting is not a security boundary against such a caller. The owner role can also bypass or alter database protections. Catalog inspection cannot prove who has credentials or network access.
+
+Live metadata grants no ordinary GraphQL insert, update or delete permissions on the six marketplace tables inspected. It does grant anonymous select access to non-draft events and slots and to venue availability. If published events must be authenticated-only, that is an existing policy discrepancy requiring a decision.
+
+The current live non-draft filter would include a cancelled draft. The proposed local metadata excludes cancelled drafts, so migration and compatible metadata must be deployed together before cancellation is exposed.
+
+Recommended changes — not applied
+Confirm Neon network access and credential distribution prevent ordinary users from connecting directly; protect the Hasura admin secret and administrative APIs.
+Use a dedicated, non-owner Hasura runtime role and a separate migration/owner role, if supported by the Neon role configuration. Do not rely on revoking table grants from neondb_owner: ownership and inherited pg_write_all_data retain broad access.
+Grant the runtime role only the tested table, column and function privileges required by its enabled workflows. Retain necessary slot deletion and cancellation updates; remove unnecessary runtime TRUNCATE, DDL and administrative capabilities.
+Review and restrict PUBLIC database CONNECT and application-function EXECUTE, explicitly granting required access to trusted roles. Include nested helpers such as assert_venue_available; coordinate provider-managed roles and operational jobs before revocation.
+Apply and verify the cancellation migration and matching metadata only in the isolated test environment, including direct-access and cross-account permission tests.
+No migration, permission changes or verification tests were run.
+
+=========
+PROMPT
+========
+
+# Design separate Neon database roles for Hasura
+
+The read-only audit found that the isolated test Hasura source currently connects as `neondb_owner`, which owns the application database and has extensive inherited privileges.
+
+Before applying the event-cancellation migration, investigate how to establish a proper database-role separation.
+
+## Required design
+
+1. A trusted migration/administration role retaining the privileges necessary to apply migrations and manage Hasura metadata.
+2. A separate non-owner Hasura runtime role with only the privileges required by normal application operations and the approved cancellation function.
+3. Hasura's runtime database connection must use the restricted role.
+4. Ordinary application users must never receive either database role's credentials.
+
+## Investigate
+
+- Whether Neon supports the required dedicated login role and privilege configuration.
+- How to create and configure that role without granting it ownership or inherited administrative privileges.
+- The minimum table, column, sequence and function privileges required by the existing application workflows.
+- Whether Hasura supports separating runtime database credentials from migration execution credentials in this project.
+- How Hasura CLI migrations and metadata application would work with this separation.
+- How to avoid accidentally applying migrations using the restricted runtime role.
+- How to restrict PUBLIC function execution and database connectivity without breaking Neon-managed operations.
+- How to verify the runtime role cannot perform DDL, TRUNCATE, role administration or unauthorised direct updates.
+
+## Constraints
+
+- Isolated test environment only.
+- Never modify production.
+- Do not display credentials, connection strings, tokens or secrets.
+- Do not change any files, database roles, grants, connection settings or services.
+- Do not run write operations.
+- Use the existing project configuration and current Neon/Hasura capabilities; do not assume a particular solution is supported.
+
+## Report
+
+Provide:
+1. Recommended role architecture.
+2. Exact privileges required by the runtime role.
+3. How Hasura runtime and migration connections will be separated.
+4. Any Neon or Hasura limitations.
+5. A safe, ordered implementation procedure.
+6. Read-only verification steps.
+
+Stop and wait for approval.
+
+RESPONSE
+========
+
+Recommendation
+Use two credentials in the test environment only:
+
+Migration administrator: retain neondb_owner for controlled schema migrations and grants. Hasura metadata administration also requires the separate Hasura admin secret.
+Hasura runtime: create a dedicated SQL-created login, for example harmonise_hasura_runtime, which owns nothing, has no administrative memberships and receives only the grants below.
+Neon supports this: roles created through SQL do not automatically join neon_superuser. Console/API-created roles normally do, so they are unsuitable for this custom privilege set. See Neon role documentation.
+
+Correction to my previous audit: the test database has 15 tables and five views, not 21 relations.
+
+Runtime privileges
+The following is an exact proposed grant surface, not a proven minimal grant set: Hasura-generated SQL and all workflows must be tested with the restricted role before relying on it.
+
+Database CONNECT; USAGE on public.
+SELECT on the 15 application tables and five views. Some column-level reads may be reducible, but existing functions use SELECT * and RETURNING *.
+No sequence grants: the test database currently has no application sequences.
+No ownership, schema/database CREATE, TRUNCATE, role administration, BYPASSRLS, or membership in neon_superuser, pg_read_all_data or pg_write_all_data.
+Required writes
+I means insert; U lists the update columns. Inserts must cover the columns explicitly written by the relevant GraphQL mutations and SQL functions; generated/default columns need not be inserted.
+
+Table	Proposed writes
+user_accounts	I: id, email, name, account_type
+profiles	I: id, account_type, name, location, description, genre, profile_image, contact_email, contact_phone, additional_info, is_basic; U: same except id, account_type
+band_profiles	I: profile_id, website, social_links, media_links, technical_details; U: same except profile_id
+promoter_profiles	I: profile_id, event_history, typical_event_sizes; U: event_history, typical_event_sizes
+venue_profiles	I: profile_id, capacity, address, facilities; U: capacity, address, facilities
+events	I: id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status; U: title, description, starts_at, location, ticket_price_pence, capacity, status, cancelled_at, status_before_cancellation
+performance_slots	I: id, event_id, title, genre, start_time, duration_minutes, financial_terms, status; U: title, genre, start_time, duration_minutes, financial_terms, status; DELETE for event editing
+gig_applications	I: id, event_id, slot_id, band_id, band_name, message, status; U: status, invited_at, responded_at, offered_terms, status_before_cancellation
+confirmed_bookings	I: application_id, event_id, event_title, slot_id, slot_title, promoter_id, band_id, band_name, starts_at, financial_terms; U: status, cancelled_venue_id
+venue_availability	I: venue_id, calendar_enabled, available_dates; U: calendar_enabled, available_dates
+venue_booking_requests	I: id, event_id, event_title, event_date, venue_id, promoter_name, status; U: status, responded_at, status_before_cancellation
+reviews	I: booking_id, event_id, venue_promoter_review, reviewer_id, reviewee_id, reliability, communication, professionalism, payment_reliability, organisation, fairness, feedback
+ticket_types	I: id, event_id, name, description, price_pence, quantity
+ticketing_grants	I: event_id, profile_id, active; U: active
+ticket_reservations	I: id, ticket_type_id, event_id, attendee_name, attendee_email, quantity, unit_price_pence
+The cancellation columns do not exist yet; grant them after the migration. SELECT FOR UPDATE also requires an update privilege on at least one column of each locked table. The proposed venue-profile and slot update grants satisfy that requirement.
+
+Grant EXECUTE on the 15 currently tracked application functions, assert_venue_available, and, after migration, cancel_event(uuid, json). Do not grant the ticket-retention function to runtime; it needs a separate trusted operator if used. The existing function definitions are in the migrations and function metadata.
+
+Migration separation
+Hasura CLI sends migration SQL to the selected Hasura source using run_sql; it does not provide a separate database login for that source. Once default uses the restricted role, the existing README migration command must not be used for DDL.
+
+Recommended deployment path:
+
+Apply each reviewed SQL migration directly to the confirmed test database using the administrator connection, transactionally where supported.
+Confirm successful commit and schema state.
+Mark only that verified version as applied with Hasura CLI migrate apply --skip-execution, then apply matching metadata through the test Hasura admin API.
+The SQL commit and Hasura migration bookkeeping are separate operations. If interrupted, inspect both states before marking a version or retrying; never blindly rerun it. Hasura documents both run_sql and --skip-execution.
+
+Metadata application replaces the server metadata and must retain the runtime environment-variable reference in databases.yaml. Hasura Cloud manages its metadata database separately. The test source currently has no Hasura event triggers; additional Hasura features may require further source privileges.
+
+Limitations and safeguards
+The runtime role must be trusted. Existing invoker functions require direct table writes, so PostgreSQL cannot distinguish an authorised Hasura call from arbitrary SQL using that credential. In particular, column grants cannot prevent it updating another account’s rows. Hasura permissions enforce application-user restrictions; credential and network isolation remain essential.
+Restrict PUBLIC EXECUTE on application functions and grant needed functions explicitly. Configure default function privileges for the actual migration owner; future functions otherwise regain PostgreSQL’s default PUBLIC EXECUTE.
+Restrict PUBLIC CONNECT and TEMPORARY on the test application database only after explicitly preserving and checking required operator and Neon-managed access. Do not change Neon-managed roles.
+Neon documents that built-in pg_catalog function privileges cannot be revoked by customer roles; large-object creation remains possible. Therefore a blanket guarantee of “no database object creation whatsoever” is not currently supportable. See Neon database access.
+Neon documents that an initial SQL-set password may appear in statement history. Use a temporary initial password, then reset it through Neon’s supported mechanism before use; keep the resulting credential in server-side secret storage.
+Ordered implementation after approval
+Confirm test project, branch, database and maintenance window; obtain a separate test-only administrator connection securely.
+Create the SQL login without administrative membership or ownership. Establish its credential securely, then grant the pre-migration privileges above.
+Audit effective privileges, default privileges and provider access. Narrow PUBLIC access only after checking dependencies.
+Pause test traffic. Apply the cancellation migration as administrator, grant the new columns and function to runtime, and record the verified migration version.
+Apply compatible metadata, preserving the restricted source reference; switch the test Hasura source to the runtime credential. Resume traffic only after checking metadata consistency and role identity.
+Run isolated functional, authorization and concurrency tests. Test failure recovery without exposing credentials. Neither credential goes to application users.
+Keep cancellation unavailable during the migration/metadata transition: the current live metadata’s non-draft filter would otherwise expose a cancelled draft.
+
+Read-only verification
+After the role exists, use catalog queries and has_database_privilege, has_schema_privilege, has_table_privilege, has_column_privilege and has_function_privilege to check:
+
+Login attributes, ownership, all inherited and settable memberships, database/schema creation and TRUNCATE.
+Every granted write column and the absence of grants on unrelated columns; table-level checks alone miss column grants.
+Explicit function grants and PUBLIC/default ACLs.
+Hasura’s actual source current_user, metadata consistency and confirmed test target.
+Read-only checks cannot prove workflows succeed or that an allowed direct SQL update is authorised. Those require isolated tests after approval.
+
+No files, roles, grants, connections or services were changed. I’ll wait for approval.

@@ -18,7 +18,8 @@ const booking = {
   id: "booking", application_id: "application", event_id: "event", event_title: "Past show",
   slot_id: "slot", slot_title: "Opening", promoter_id: "promoter", band_id: "band",
   band_name: "The Band", starts_at: event.startsAt, financial_terms: { type: "no_guarantee" },
-  confirmed_at: "2000-01-01T10:00:00Z", event: { accepted_event_venues: [{ venue_id: "venue" }] },
+  confirmed_at: "2000-01-01T10:00:00Z", status: "confirmed", cancelled_venue_id: null,
+  event: { accepted_event_venues: [{ venue_id: "venue" }] },
 };
 const review = {
   id: "review", booking_id: "booking", event_id: "event", reviewer_id: "band", reviewee_id: "promoter",

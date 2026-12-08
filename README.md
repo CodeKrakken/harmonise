@@ -285,6 +285,55 @@ Known gap: Clerk Development asks for an email code on a first sign-in from a
 new browser (`needs_client_trust`); the app does not handle it yet, so that
 case is a `test.fixme` in the live browser suite.
 
+#### Shared marketplace cancellation (test environment only)
+
+The cancellation migration and metadata are unverified. Apply them only after
+independently confirming that the test Hasura project points to the isolated
+test database. The migration refuses to proceed if any event is already
+cancelled; reconcile such history explicitly rather than inventing timestamps
+or booking statuses. Deploy the compatible shared client and metadata together:
+older clients do not understand cancellation states.
+
+The trusted Hasura database role is not an end-user identity boundary: untrusted
+users must have neither direct SQL access nor its credentials. Hasura injects the
+session into `cancel_event`; the function checks promoter ownership, and Hasura
+does not permit direct user writes to marketplace tables. The migration revokes
+PUBLIC execution of the new function and grants it to the migration role. Apply
+it through the test Hasura source so that role is the trusted service role, or
+grant execution separately to the trusted source role if deployment roles differ.
+Existing database-role grants and memberships must be independently audited;
+this migration does not narrow the existing service role's other privileges.
+
+For the PostgreSQL concurrency tests, add the secret
+`HARMONISE_TEST_DATABASE_URL` for the confirmed Neon test database to
+`frontend/.env.test.local`. The test validates the exact confirmed test host,
+requires TLS certificate verification and refuses other database hosts. The
+three configured Clerk test identities must already have matching accounts.
+The test venue must be available for the test event dates. Live tests create
+test-only events and retain their history; they do not clean up by deleting
+records. A failed test can leave an open fixture or accepted venue reservation.
+The test database login must be a trusted role with the privileges needed to
+create test fixtures and execute the existing marketplace functions and
+`cancel_event`; a separate operator login may need an explicit function grant.
+
+After securely setting `HASURA_GRAPHQL_ADMIN_SECRET` in the shell from the test
+project (without placing it in command history), use:
+
+```sh
+hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate apply --database-name default --version 1796630000000
+hasura --project hasura --endpoint https://harmonise-test.hasura.app metadata apply --disallow-inconsistent-metadata
+npm test
+npm run build
+npm run native:typecheck
+npm exec -- vitest run --root native backend.test.ts
+npm run e2e
+npm run test:live
+```
+
+Do not run these commands against production. The schema migration deliberately
+has no automatic destructive rollback; cancellation history must be reconciled
+before any manual reversal.
+
 #### Authentication and profile verification
 
 The Clerk registration, email-code verification, sign-in and sign-out flows

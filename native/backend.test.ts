@@ -21,6 +21,45 @@ function response(data: unknown, status = 200): Response {
 }
 
 describe("native authenticated backend", () => {
+  it("uses a fresh Clerk token for each marketplace request", async () => {
+    const getToken = vi.fn()
+      .mockResolvedValueOnce("first-token")
+      .mockResolvedValueOnce("second-token");
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string } = JSON.parse(String(init?.body));
+      expect(request.query).toContain("query BookingEvents");
+      return response({ data: { events: [] } });
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken, isSessionActive: () => true, fetcher,
+    });
+
+    await backend.marketplace.getEvents();
+    await backend.marketplace.getEvents();
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(getToken).toHaveBeenCalledWith({ template: "hasura" });
+    expect(new Headers(fetcher.mock.calls[0][1]?.headers).get("authorization"))
+      .toBe("Bearer first-token");
+    expect(new Headers(fetcher.mock.calls[1][1]?.headers).get("authorization"))
+      .toBe("Bearer second-token");
+  });
+
+  it("rejects marketplace requests when the session is unavailable or Hasura fails", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValue(response({ errors: [{ message: "permission denied" }] }));
+    let active = true;
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => "token", isSessionActive: () => active, fetcher,
+    });
+
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("permission denied");
+    active = false;
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("Your session changed.");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("loads the current account and reads and saves its profile using fresh Clerk tokens", async () => {
     const getToken = vi.fn().mockResolvedValue("session-token");
     const fetcher = vi.fn<typeof fetch>(async (_url, init) => {

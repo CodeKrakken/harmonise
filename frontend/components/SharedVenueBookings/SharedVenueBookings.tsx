@@ -328,7 +328,8 @@ function SharedVenueBookings({
                       ) : eventsLoading ? (
                         <p role="status">Loading event details…</p>
                       ) : <p role="alert">Event details unavailable. Refresh before accepting.</p>}
-                      <p>{request.status === "pending" ? "Pending" : request.status === "accepted" ? "Accepted" : "Rejected"}</p>
+                      <p>{request.status === "pending" ? "Pending" : request.status === "accepted" ? "Accepted" :
+                        request.status === "cancelled" ? "Cancelled" : "Rejected"}</p>
                       {request.status === "pending" && (
                         <>
                           <button type="button" disabled={busy || !event} onClick={() => {

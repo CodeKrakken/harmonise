@@ -24,6 +24,7 @@ select_permissions:
         - band_name
         - message
         - status
+        - status_before_cancellation
         - created_at
         - invited_at
         - responded_at

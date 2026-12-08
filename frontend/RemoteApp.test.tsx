@@ -637,6 +637,8 @@ describe("RemoteApp", () => {
         ticket_price_pence: 1200,
         capacity: 100,
         status: "open",
+        cancelled_at: null,
+        status_before_cancellation: null,
         performance_slots: [{
           id: "22222222-2222-4222-8222-222222222222",
           title: "Opening act",
@@ -726,7 +728,8 @@ describe("RemoteApp", () => {
         promoter_id: "clerk-promoter", title: "Hasura dashboard event",
         description: "Shared", starts_at: "2100-01-01T18:00:00Z",
         location: "London", ticket_price_pence: 0, capacity: 100,
-        status: "open", performance_slots: [], accepted_event_venues: [],
+        status: "open", cancelled_at: null, status_before_cancellation: null,
+        performance_slots: [], accepted_event_venues: [],
       }],
     });
 
@@ -841,6 +844,8 @@ describe("RemoteApp", () => {
           ticket_price_pence: 1200,
           capacity: 100,
           status: "open",
+          cancelled_at: null,
+          status_before_cancellation: null,
           performance_slots: [{
             id: "22222222-2222-4222-8222-222222222222",
             title: "Opening act",

@@ -15,6 +15,7 @@ const eventRow = {
   id: "11111111-1111-4111-8111-111111111111", promoter_id: "promoter",
   title: "Shared soul night", description: "Live", starts_at: "2027-07-14T18:00:00Z",
   location: "Camden", ticket_price_pence: 1200, capacity: 100, status: "open",
+  cancelled_at: null, status_before_cancellation: null,
   performance_slots: [{
     id: "22222222-2222-4222-8222-222222222222", title: "Opening act", genre: "Soul",
     start_time: "19:30:00", duration_minutes: 45, financial_terms: { type: "no_guarantee" },
@@ -25,12 +26,14 @@ const applicationRow = {
   id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
   slot_id: eventRow.performance_slots[0].id, band_id: band.id, band_name: band.username,
   message: "", status: "pending", created_at: "2027-01-01T10:00:00Z",
+  status_before_cancellation: null,
   invited_at: null, responded_at: null, confirmed_bookings: [],
 };
 const venueRequestRow = {
   id: "44444444-4444-4444-8444-444444444444", event_id: eventRow.id,
   event_title: eventRow.title, venue_id: venue.id, promoter_name: promoter.username,
   status: "pending", requested_at: "2027-01-01T10:00:00Z", responded_at: null,
+  status_before_cancellation: null,
   event: { promoter_id: promoter.id },
 };
 
@@ -224,11 +227,32 @@ describe("SharedDashboard", () => {
       .toHaveTextContent("Performance slot unavailable");
   });
 
+  it("shows a cancelled application distinctly from a pending application", async () => {
+    const application = {
+      ...applicationRow, status: "cancelled", status_before_cancellation: "pending",
+    };
+    const client = clientFor(async (query) => query.includes("BookingApplications")
+      ? { gig_applications: [application] } : result(query));
+    mount(promoter, client);
+    expect(await screen.findByRole("region", { name: "Your events" }))
+      .toHaveTextContent("Application cancelled");
+  });
+
   it("shows a venue's pending shared booking requests", async () => {
     mount(venue, clientFor(async (query) => result(query)));
     expect(await screen.findByText("Shared soul night")).toBeInTheDocument();
     expect(screen.getByText("From Promoter")).toBeInTheDocument();
     expect(screen.getByText("Pending")).toBeInTheDocument();
+  });
+
+  it("shows a cancelled venue request distinctly from a rejection", async () => {
+    const request = {
+      ...venueRequestRow, status: "cancelled", status_before_cancellation: "pending",
+    };
+    mount(venue, clientFor(async (query) => query.includes("VenueRequests")
+      ? { venue_booking_requests: [request] } : result(query)));
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(screen.queryByText("Rejected")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -334,6 +358,7 @@ describe("SharedDashboard", () => {
       slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
       band_name: band.username, starts_at: "2099-07-14T18:00:00Z",
       financial_terms: { type: "no_guarantee" }, confirmed_at: "2027-01-03T10:00:00Z",
+      status: "confirmed", cancelled_venue_id: null,
       event: { accepted_event_venues: [] },
     };
     const pastEvent = {
@@ -364,7 +389,8 @@ describe("SharedDashboard", () => {
       event_id: future.id, event_title: future.title, slot_id: applicationRow.slot_id,
       slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
       band_name: band.username, starts_at: future.starts_at, financial_terms: { type: "no_guarantee" },
-      confirmed_at: "2020-01-01T10:00:00Z", event: { accepted_event_venues: [] },
+      confirmed_at: "2020-01-01T10:00:00Z", status: "confirmed", cancelled_venue_id: null,
+      event: { accepted_event_venues: [] },
     };
     mount(band, clientFor(async (query) => query.includes("BookingEvents") ? { events: [future] }
       : query.includes("ConfirmedBookings") ? { confirmed_bookings: [booking] } : result(query)));
@@ -400,6 +426,7 @@ describe("SharedDashboard", () => {
         slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
         band_name: band.username, starts_at: "2099-07-14T18:00:00Z",
         financial_terms: { type: "no_guarantee" }, confirmed_at: "2027-01-03T10:00:00Z",
+        status: "confirmed", cancelled_venue_id: null,
         event: { accepted_event_venues: [] },
       }] };
       return result(query);
@@ -443,6 +470,7 @@ describe("SharedDashboard", () => {
         starts_at: eventRow.starts_at,
         financial_terms: { type: "no_guarantee" },
         confirmed_at: "2027-01-03T10:00:00Z",
+        status: "confirmed", cancelled_venue_id: null,
       }],
     };
     const client = clientFor(async (query) => query.includes("TicketInventory") ? {

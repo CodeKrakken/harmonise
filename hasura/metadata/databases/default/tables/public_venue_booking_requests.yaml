@@ -21,6 +21,7 @@ select_permissions:
         - venue_id
         - promoter_name
         - status
+        - status_before_cancellation
         - requested_at
         - responded_at
       filter:

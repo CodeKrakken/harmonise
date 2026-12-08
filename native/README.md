@@ -3,23 +3,30 @@
 Clerk persists sessions through its existing SecureStore token cache.
 `createNativeBackend` in `backend.ts` uses the signed-in user ID and a fresh
 Clerk `hasura` token for each request. It reuses the shared Hasura client and
-account/profile store. Account loading still goes through `loadAccount`; profile
+account/profile and event/booking stores. Account loading still goes through `loadAccount`; profile
 writes are limited to the signed-in user's ID. Callers must surface rejected
 requests and session errors. Use the existing test Hasura endpoint for development.
+
+`backend.marketplace` uses Hasura for event, slot, application, invitation,
+booking, venue availability and venue request operations. Cancellation requires
+the corresponding test-only migration and metadata. No marketplace screens are
+implemented yet, and permissions have not been verified by this change.
+Use `getBookingHistory()` to include cancelled bookings; `getConfirmedBookings()`
+returns only bookings still confirmed.
 
 The Dashboard's Profiles destination loads and edits the signed-in user's
 remote profile. Profile images are supplied as URLs; image uploads are not
 implemented. Website, social and media links are available for bands only,
 as those fields do not exist on promoter or venue profiles.
 
-`useLocalStores` in `storageContext.ts` provides the existing local event,
-application, venue-booking, review and ticket-order stores to signed-in screens.
+`useLocalStores` in `storageContext.ts` provides the existing account-scoped
+local stores to signed-in screens. Legacy event, application and venue-booking
+snapshots remain untouched, but must not be used as authoritative marketplace data.
 Its callback must be synchronous, and the returned promise must be awaited:
 
 ```ts
 const withLocalStores = useLocalStores();
-const events = await withLocalStores(({ events }) => events.getAll());
-await withLocalStores(({ events }) => events.save(event));
+const reviews = await withLocalStores(({ reviews }) => reviews.getAll());
 ```
 
 Each Clerk user has a separate AsyncStorage snapshot. Each operation reads that

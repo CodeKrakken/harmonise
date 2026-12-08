@@ -31,6 +31,7 @@ type Mutation =
   | "publish_event"
   | "edit_event"
   | "complete_event"
+  | "cancel_event"
   | "apply_to_slot"
   | "invite_application"
   | "respond_to_invitation"
@@ -45,7 +46,9 @@ const INVALID_RESPONSE =
 const INVALID_DATA = "Hasura returned invalid booking data.";
 const BOOKING_FIELDS = `
   id application_id event_id event_title slot_id slot_title
-  promoter_id band_id band_name starts_at financial_terms confirmed_at
+  promoter_id band_id band_name starts_at financial_terms confirmed_at status
+  cancelled_venue_id
+  event { accepted_event_venues { venue_id } }
 `;
 
 function record(value: unknown): Record<string, unknown> {
@@ -153,11 +156,18 @@ function slotFromRow(value: unknown): PerformanceSlot {
 function eventFromRow(value: unknown): LiveEvent {
   const row = record(value);
   const status = row.status;
+  const previous = row.status_before_cancellation;
+  const cancelledAt = row.cancelled_at === null ? undefined : timestamp(row.cancelled_at);
 
   if (
     status !== "draft" && status !== "open" &&
     status !== "cancelled" && status !== "completed"
   ) {
+    throw new Error(INVALID_DATA);
+  }
+  if (status === "cancelled"
+    ? (previous !== "draft" && previous !== "open") || !cancelledAt
+    : previous !== null || cancelledAt !== undefined) {
     throw new Error(INVALID_DATA);
   }
 
@@ -175,6 +185,9 @@ function eventFromRow(value: unknown): LiveEvent {
     ticketPricePence: integer(row.ticket_price_pence),
     capacity: integer(row.capacity),
     status,
+    ...(cancelledAt ? { cancelledAt } : {}),
+    ...(previous === "draft" || previous === "open"
+      ? { statusBeforeCancellation: previous } : {}),
     slots: list(row.performance_slots).map(slotFromRow),
   };
 
@@ -187,9 +200,20 @@ function eventFromRow(value: unknown): LiveEvent {
 
 function bookingFromRow(value: unknown): ConfirmedBooking {
   const row = record(value);
-  const venue = row.event === undefined
+  const status = row.status;
+  if (status !== "confirmed" && status !== "cancelled") {
+    throw new Error(INVALID_DATA);
+  }
+  const activeVenue = row.event === undefined
     ? undefined
     : venueId(record(row.event).accepted_event_venues);
+  const historicalVenue = row.cancelled_venue_id === null
+    ? undefined
+    : identifier(row.cancelled_venue_id);
+  if (status === "confirmed" && historicalVenue) {
+    throw new Error(INVALID_DATA);
+  }
+  const venue = status === "cancelled" ? historicalVenue : activeVenue;
 
   return {
     id: identifier(row.id),
@@ -204,7 +228,7 @@ function bookingFromRow(value: unknown): ConfirmedBooking {
     ...(venue ? { venueId: venue } : {}),
     startsAt: timestamp(row.starts_at),
     financialTerms: terms(row.financial_terms),
-    status: "confirmed",
+    status,
     confirmedAt: timestamp(row.confirmed_at),
   };
 }
@@ -212,11 +236,17 @@ function bookingFromRow(value: unknown): ConfirmedBooking {
 function applicationFromRow(value: unknown): GigApplication {
   const row = record(value);
   const status = row.status;
+  const previous = row.status_before_cancellation;
 
   if (
     status !== "pending" && status !== "invited" &&
-    status !== "accepted" && status !== "declined"
+    status !== "accepted" && status !== "declined" && status !== "cancelled"
   ) {
+    throw new Error(INVALID_DATA);
+  }
+  if (status === "cancelled"
+    ? previous !== "pending" && previous !== "invited" && previous !== "accepted"
+    : previous !== null) {
     throw new Error(INVALID_DATA);
   }
 
@@ -232,6 +262,8 @@ function applicationFromRow(value: unknown): GigApplication {
     bandName: text(row.band_name),
     message: text(row.message),
     status,
+    ...(previous === "pending" || previous === "invited" || previous === "accepted"
+      ? { statusBeforeCancellation: previous } : {}),
     createdAt: timestamp(row.created_at),
     ...(invitedAt ? { invitedAt } : {}),
     ...(respondedAt ? { respondedAt } : {}),
@@ -242,12 +274,14 @@ function applicationFromRow(value: unknown): GigApplication {
     booking.eventId === application.eventId &&
     booking.slotId === application.slotId &&
     booking.bandId === application.bandId;
-  const valid = status === "pending"
+  const effectiveStatus = status === "cancelled" ? previous : status;
+  const valid = effectiveStatus === "pending"
     ? !invitedAt && !respondedAt && !booking
-    : status === "invited"
+    : effectiveStatus === "invited"
       ? !!invitedAt && !respondedAt && !booking
-      : status === "accepted"
-        ? !!invitedAt && !!respondedAt && !!matches
+      : effectiveStatus === "accepted"
+        ? !!invitedAt && !!respondedAt && !!matches &&
+          booking?.status === (status === "cancelled" ? "cancelled" : "confirmed")
         : !!respondedAt && !booking;
 
   if (!valid || bookings.length > 1) {
@@ -260,11 +294,17 @@ function applicationFromRow(value: unknown): GigApplication {
 function venueRequestFromRow(value: unknown): VenueBookingRequest {
   const row = record(value);
   const status = row.status;
+  const previous = row.status_before_cancellation;
   const respondedAt = optionalTimestamp(row.responded_at);
 
   if (
-    (status !== "pending" && status !== "accepted" && status !== "rejected") ||
-    (status === "pending" ? !!respondedAt : !respondedAt)
+    (status !== "pending" && status !== "accepted" && status !== "rejected" &&
+      status !== "cancelled") ||
+    (status === "cancelled"
+      ? previous !== "pending" && previous !== "accepted"
+      : previous !== null) ||
+    ((status === "cancelled" ? previous : status) === "pending"
+      ? !!respondedAt : !respondedAt)
   ) {
     throw new Error(INVALID_DATA);
   }
@@ -277,6 +317,8 @@ function venueRequestFromRow(value: unknown): VenueBookingRequest {
     promoterId: identifier(record(row.event).promoter_id),
     promoterName: text(row.promoter_name),
     status,
+    ...(previous === "pending" || previous === "accepted"
+      ? { statusBeforeCancellation: previous } : {}),
     requestedAt: timestamp(row.requested_at),
     ...(respondedAt ? { respondedAt } : {}),
   };
@@ -316,7 +358,7 @@ function createEventBookingStore(client: HasuraClient) {
       query BookingEvents {
         events(order_by: {starts_at: asc}) {
           id promoter_id title description starts_at location
-          ticket_price_pence capacity status
+          ticket_price_pence capacity status cancelled_at status_before_cancellation
           accepted_event_venues { venue_id }
           performance_slots(order_by: {start_time: asc}) {
             id title genre start_time duration_minutes financial_terms status
@@ -331,7 +373,7 @@ function createEventBookingStore(client: HasuraClient) {
     const response = record(await client.request<unknown>(`
       query BookingApplications {
         gig_applications {
-          id event_id slot_id band_id band_name message status
+          id event_id slot_id band_id band_name message status status_before_cancellation
           created_at invited_at responded_at
           confirmed_bookings { ${BOOKING_FIELDS} }
         }
@@ -340,7 +382,7 @@ function createEventBookingStore(client: HasuraClient) {
     return list(response.gig_applications).map(applicationFromRow);
   }
 
-  async function getConfirmedBookings(): Promise<ConfirmedBooking[]> {
+  async function getBookingHistory(): Promise<ConfirmedBooking[]> {
     const response = record(await client.request<unknown>(`
       query ConfirmedBookings {
         confirmed_bookings { ${BOOKING_FIELDS} }
@@ -349,11 +391,15 @@ function createEventBookingStore(client: HasuraClient) {
     return list(response.confirmed_bookings).map(bookingFromRow);
   }
 
+  async function getConfirmedBookings(): Promise<ConfirmedBooking[]> {
+    return (await getBookingHistory()).filter((booking) => booking.status === "confirmed");
+  }
+
   async function getVenueRequests(): Promise<VenueBookingRequest[]> {
     const response = record(await client.request<unknown>(`
       query VenueRequests {
         venue_booking_requests(order_by: {requested_at: asc}) {
-          id event_id event_title venue_id promoter_name status
+          id event_id event_title venue_id promoter_name status status_before_cancellation
           requested_at responded_at
           event { promoter_id }
         }
@@ -505,6 +551,12 @@ function createEventBookingStore(client: HasuraClient) {
     }, eventId);
   }
 
+  async function cancel(eventId: string): Promise<void> {
+    await mutateOne("cancel_event", {
+      requested_event_id: eventId,
+    }, eventId);
+  }
+
   async function apply(
     applicationId: string,
     slotId: string,
@@ -588,12 +640,14 @@ function createEventBookingStore(client: HasuraClient) {
     getEvents,
     getApplications,
     getConfirmedBookings,
+    getBookingHistory,
     getVenueRequests,
     getVenueAvailability,
     getVenueAvailabilities,
     publish,
     edit,
     complete,
+    cancel,
     apply,
     invite,
     respondToInvitation,

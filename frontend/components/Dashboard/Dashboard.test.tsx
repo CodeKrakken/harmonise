@@ -114,6 +114,8 @@ function makeApplication(
   };
 
   switch (status) {
+    case "cancelled":
+      return { ...base, status, statusBeforeCancellation: "pending" };
     case "pending":
       return { ...base, status };
     case "invited":

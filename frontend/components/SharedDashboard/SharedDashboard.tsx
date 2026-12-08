@@ -269,7 +269,8 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                                 ? "Invitation sent"
                                 : application.status === "declined"
                                   ? "Application declined"
-                                  : "Application pending"}
+                                  : application.status === "cancelled"
+                                    ? "Application cancelled" : "Application pending"}
                         </li>
                       ))}
                     </ul>
@@ -294,7 +295,8 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
               <li key={request.id}>
                 <strong>{request.eventTitle}</strong>
                 <p>From {request.promoterName}</p>
-                <p>{request.status === "pending" ? "Pending" : request.status === "accepted" ? "Accepted" : "Rejected"}</p>
+                <p>{request.status === "pending" ? "Pending" : request.status === "accepted" ? "Accepted" :
+                  request.status === "cancelled" ? "Cancelled" : "Rejected"}</p>
               </li>
             ))}</ul>
           )}

@@ -24,11 +24,15 @@ select_permissions:
         - starts_at
         - financial_terms
         - confirmed_at
+        - status
+        - cancelled_venue_id
       filter:
         _or:
           - band_id:
               _eq: X-Hasura-User-Id
           - promoter_id:
+              _eq: X-Hasura-User-Id
+          - cancelled_venue_id:
               _eq: X-Hasura-User-Id
           - event:
               accepted_event_venues:

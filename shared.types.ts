@@ -115,6 +115,8 @@ export type LiveEvent = {
   ticketPricePence: number;
   capacity: number;
   status: "draft" | "open" | "cancelled" | "completed";
+  cancelledAt?: string;
+  statusBeforeCancellation?: "draft" | "open";
   slots: PerformanceSlot[];
 };
 
@@ -155,7 +157,8 @@ export type VenueBookingRequest = {
   venueId: string;
   promoterId: string;
   promoterName: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "cancelled";
+  statusBeforeCancellation?: "pending" | "accepted";
   requestedAt: string;
   respondedAt?: string;
 };
@@ -179,7 +182,7 @@ export type ConfirmedBooking = {
   venueId?: string;
   startsAt: string;
   financialTerms: FinancialTerms;
-  status: "confirmed";
+  status: "confirmed" | "cancelled";
   confirmedAt: string;
 };
 
@@ -212,7 +215,8 @@ export type GigApplication = {
   bandId: string;
   bandName: string;
   message: string;
-  status: "pending" | "invited" | "accepted" | "declined";
+  status: "pending" | "invited" | "accepted" | "declined" | "cancelled";
+  statusBeforeCancellation?: "pending" | "invited" | "accepted";
   createdAt: string;
   invitedAt?: string;
   respondedAt?: string;

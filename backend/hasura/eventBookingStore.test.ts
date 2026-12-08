@@ -50,6 +50,8 @@ const eventRow = {
   ticket_price_pence: 1200,
   capacity: 100,
   status: "open",
+  cancelled_at: null,
+  status_before_cancellation: null,
   performance_slots: [slotRow],
 };
 
@@ -66,6 +68,8 @@ const bookingRow = {
   starts_at: event.startsAt,
   financial_terms: slotRow.financial_terms,
   confirmed_at: timestamp,
+  status: "confirmed",
+  cancelled_venue_id: null,
   event: { accepted_event_venues: [{ venue_id: "venue" }] },
 };
 
@@ -77,6 +81,7 @@ const applicationRow = {
   band_name: "Band",
   message: "We would love to play.",
   status: "pending",
+  status_before_cancellation: null,
   created_at: timestamp,
   invited_at: null,
   responded_at: null,
@@ -90,6 +95,7 @@ const venueRequestRow = {
   venue_id: "venue",
   promoter_name: "Promoter",
   status: "pending",
+  status_before_cancellation: null,
   requested_at: timestamp,
   responded_at: null,
   event: { promoter_id: "promoter" },
@@ -153,6 +159,8 @@ describe("createEventBookingStore", () => {
       events: [{
         ...eventRow,
         status,
+        cancelled_at: status === "cancelled" ? timestamp : null,
+        status_before_cancellation: status === "cancelled" ? "open" : null,
         performance_slots: [{ ...slotRow, status: slotStatus }],
       }],
     });
@@ -211,7 +219,7 @@ describe("createEventBookingStore", () => {
       respondedAt: timestamp,
     });
     expect(request.mock.calls[0][0])
-      .not.toContain("accepted_event_venues");
+      .toContain("accepted_event_venues");
     expect(request.mock.calls[0][0])
       .not.toContain("venue_booking_requests");
   });
@@ -239,7 +247,76 @@ describe("createEventBookingStore", () => {
         status: "confirmed",
         confirmedAt: timestamp,
       }]);
-    expect(request.mock.calls[0][0]).not.toContain("accepted_event_venues");
+    expect(request.mock.calls[0][0]).toContain("accepted_event_venues");
+  });
+
+  it("preserves cancellation history and the historical booking venue", async () => {
+    const cancelledBooking = {
+      ...bookingRow,
+      status: "cancelled",
+      cancelled_venue_id: "venue",
+      event: { accepted_event_venues: [] },
+    };
+    const { client, request } = createClient({
+      gig_applications: [{
+        ...applicationRow,
+        status: "cancelled",
+        status_before_cancellation: "accepted",
+        invited_at: timestamp,
+        responded_at: timestamp,
+        confirmed_bookings: [cancelledBooking],
+      }],
+    });
+    await expect(createEventBookingStore(client).getApplications()).resolves.toMatchObject([{
+      status: "cancelled",
+      statusBeforeCancellation: "accepted",
+      booking: { status: "cancelled", venueId: "venue" },
+    }]);
+    expect(request.mock.calls[0][0]).toContain("cancelled_venue_id");
+    expect(request.mock.calls[0][0]).toContain("accepted_event_venues");
+  });
+
+  it("reads a confirmed booking's accepted venue", async () => {
+    const { client, request } = createClient({ confirmed_bookings: [bookingRow] });
+    await expect(createEventBookingStore(client).getConfirmedBookings())
+      .resolves.toMatchObject([{ status: "confirmed", venueId: "venue" }]);
+    expect(request.mock.calls[0][0]).toContain("accepted_event_venues");
+  });
+
+  it("keeps cancelled bookings in history but not confirmed-booking results", async () => {
+    const cancelled = {
+      ...bookingRow, status: "cancelled", cancelled_venue_id: "venue",
+      event: { accepted_event_venues: [] },
+    };
+    const store = createEventBookingStore(createClient({ confirmed_bookings: [cancelled] }).client);
+    await expect(store.getConfirmedBookings()).resolves.toEqual([]);
+    await expect(store.getBookingHistory()).resolves.toMatchObject([
+      { status: "cancelled", venueId: "venue" },
+    ]);
+  });
+
+  it("preserves cancelled venue requests and rejects invalid previous states", async () => {
+    const cancelled = {
+      ...venueRequestRow, status: "cancelled",
+      status_before_cancellation: "accepted", responded_at: timestamp,
+    };
+    await expect(createEventBookingStore(createClient({
+      venue_booking_requests: [cancelled],
+    }).client).getVenueRequests()).resolves.toMatchObject([{
+      status: "cancelled", statusBeforeCancellation: "accepted",
+    }]);
+    await expect(createEventBookingStore(createClient({
+      venue_booking_requests: [{ ...cancelled, status_before_cancellation: "rejected" }],
+    }).client).getVenueRequests()).rejects.toThrow("Hasura returned invalid booking data.");
+  });
+
+  it("calls the server-side cancellation mutation", async () => {
+    const { client, request } = createClient({ cancel_event: [{ id: event.id }] });
+    await createEventBookingStore(client).cancel(event.id);
+    expect(request.mock.calls[0][0]).toContain("mutation cancel_event");
+    expect(request.mock.calls[0][1]).toEqual({
+      args: { requested_event_id: event.id },
+    });
   });
 
   it("reads venue requests using their saved display names", async () => {

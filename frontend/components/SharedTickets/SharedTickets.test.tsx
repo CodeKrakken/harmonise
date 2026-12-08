@@ -104,7 +104,8 @@ describe("SharedTickets", () => {
         id: "booking", application_id: "application", event_id: event.id, event_title: event.title,
         slot_id: "slot", slot_title: "Opening", promoter_id: promoter.id, band_id: band.id,
         band_name: band.username, starts_at: event.startsAt, financial_terms: { type: "no_guarantee" },
-        confirmed_at: "2020-01-01T10:00:00Z", event: { accepted_event_venues: [] },
+        confirmed_at: "2020-01-01T10:00:00Z", status: "confirmed", cancelled_venue_id: null,
+        event: { accepted_event_venues: [] },
       }] };
       if (query.includes("TicketingGrants")) return { ticketing_grants: [
         { event_id: event.id, profile_id: "former-band", active: true },
