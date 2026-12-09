@@ -4198,3 +4198,1131 @@ PostgreSQL checks trigger-function execution privilege when creating a trigger, 
 The GUC limitation above is a verified property of the proposed SQL, but its exploitability depends on possession of an appropriately privileged database credential. Live dependencies, final runtime grants and post-migration behavior remain unverified.
 
 No files, database objects, grants, metadata or configuration were changed.
+
+==========
+PROMPT
+=======
+
+Perform a focused security review of the proposed cancellation implementation for `public.confirmed_bookings`, concentrating on the security limitation identified in the previous audit.
+
+**Objective**
+
+Establish whether an ordinary authenticated Harmonise user can cause an unauthorised cancellation, bypass the intended cancellation workflow, or exploit the custom GUC `harmonise.cancel_event`.
+
+**Investigate:**
+
+1. Read the complete proposed cancellation migration, including the replacement `protect_confirmed_booking()` trigger function and the cancellation function.
+2. Trace every route by which the cancellation function can be invoked, including Hasura GraphQL permissions and function exposure.
+3. Establish the actual PostgreSQL role used by Hasura at runtime.
+4. Determine whether that role can:
+   - Set `harmonise.cancel_event` directly.
+   - Update `confirmed_bookings` directly.
+   - Invoke the trigger function directly or indirectly.
+   - Invoke the cancellation function with forged or manipulated session JSON.
+5. Verify whether the cancellation function uses `SECURITY DEFINER` or `SECURITY INVOKER`, and whether its ownership, search path and execution grants are safe.
+6. Determine whether the GUC can be forged through any ordinary GraphQL operation available to authenticated or anonymous users.
+7. Check whether transaction boundaries, nested function calls or exception handling could leave an unintended authorisation state.
+8. Check whether a user can cancel an event or booking belonging to another promoter, venue or account.
+9. Identify any missing grants, excessive grants or privilege escalation paths.
+
+**Security requirements**
+
+- Only an authorised promoter should be able to cancel their own event.
+- Cancellation must preserve the existing confirmed-booking snapshots.
+- Venue cancellation information must be recorded correctly.
+- Confirmed bookings must remain immutable outside the authorised cancellation workflow.
+- Ordinary authenticated and anonymous users must not be able to forge cancellation authorisation.
+- Do not weaken existing protections to make the migration work.
+
+**If a vulnerability is found:**
+
+Recommend the smallest secure database-level correction. Explain the security properties of the correction and any required privilege changes.
+
+**Restrictions**
+
+- Do not modify files.
+- Do not execute migrations or SQL writes.
+- Do not change database objects, grants, Hasura metadata or configuration.
+- Read-only inspection is permitted without requesting approval for each individual read-only operation.
+- Request permission only if an operation would actually modify files, database state, grants, metadata or configuration.
+- Do not assume a vulnerability exists merely because a GUC is settable by a SQL-capable role. Establish whether an ordinary application user has a reachable exploitation path.
+
+**Report**
+
+Provide:
+1. Verified findings, with severity and confidence.
+2. Exact file names and line references.
+3. Relevant SQL definitions and privilege evidence.
+4. Whether ordinary authenticated or anonymous users can exploit each finding.
+5. The smallest recommended correction.
+6. Any remaining uncertainties.
+
+Do not claim the implementation is secure unless the relevant execution paths and privileges have been verified.
+
+==========
+RESPONSE
+========
+
+## Finding
+
+| # | Severity | File | Lines | Finding | Confidence |
+|---|----------|------|-------|---------|------------|
+| 1 | 🟡 MEDIUM | Hosted Hasura source | — | The previously inspected test source connects as `neondb_owner`, which owns the event and booking tables and has `BYPASSRLS`. This unnecessarily broadens the impact of a compromised server credential. | 10/10 |
+
+The role observation comes from the earlier test-database catalogue inspection, not a fresh connection. It does **not** establish that an ordinary user can access that credential.
+
+## Cancellation authorization
+
+**No reachable ordinary-user exploit was established.** The migration remains unapplied, and deployed authentication and header-trust settings were not fully verified, so the implementation cannot yet be declared secure.
+
+- The proposed mutation is exposed to `user`, with Hasura supplying `hasura_session`; that argument is excluded from GraphQL input. The client supplies the event ID. `Function metadata`, `client mutation`
+- The function rejects missing or non-promoter identities, another promoter’s event, and events outside draft/open status. `Migration`
+- Previously retrieved live metadata gave neither `user` nor `anonymous` direct booking update or delete permission. The 15 retrieved tracked-function bodies contained no arbitrary SQL or `set_config` route. Other APIs and deployed configuration were not exhaustively verified.
+- A SQL-capable holder of the Hasura credential could set the custom GUC and supply forged session JSON. That is a **trusted database-credential boundary**, not a demonstrated GraphQL-user path. The current trigger still rejects booking updates; the GUC exception is proposed only.
+
+The proposed booking trigger preserves all booking fields except status and the accepted-venue snapshot. It requires the event to be cancelled and the snapshot to match the accepted venue. `Migration`
+
+## Role, grants and transaction state
+
+`cancel_event` is proposed as **`SECURITY INVOKER`**, with no function-level `search_path`. Application tables are qualified, but effective search paths and all writable schemas were not established. No concrete search-path escalation was found.
+
+The migration revokes `PUBLIC EXECUTE` on `cancel_event` and grants it to **migration `CURRENT_USER`**, not explicitly to `harmonise_test_runtime`. A later runtime-role switch therefore needs an explicit execution grant and the operation’s necessary table privileges. `Migration`
+
+`set_config(..., true)` is transaction-local. The function clears the setting on success; rollback undoes its changes on failure. It clears rather than restores a prior value, so nested use could interfere with an outer setting; no reachable nested route was established. Hasura transaction and pool-reset behavior remains unverified. `Migration`
+
+## Recommendation
+
+Before applying the migration, use the planned **non-owner runtime role**, grant only verified required privileges, and keep its credential server-side. Revoke unnecessary `PUBLIC EXECUTE` on the existing trigger function after checking trigger-creation dependencies.
+
+A GUC must not be treated as authorization against someone holding that SQL credential. Stronger database isolation would require separating privileged cancellation writes from runtime table writes; a definer function alone would **not** prevent a direct SQL caller from forging its session JSON.
+
+No files, database objects, grants, metadata or configuration were changed.
+
+
+========
+PROMPT
+=======
+
+Inspect the repository's Hasura metadata and produce a complete permissions inventory for the `anonymous` role.
+
+For every tracked table in the `public` schema, report:
+
+- SELECT: denied, full or partial
+- INSERT: denied, full or partial
+- UPDATE: denied, full or partial
+- DELETE: denied, full or partial
+
+For each enabled permission, inspect its actual row checks, filters and column restrictions. Do not infer permissions from table names or application code.
+
+Also inspect:
+- Tracked function permissions and exposed GraphQL mutations.
+- Any permissions inherited through role configuration.
+- Whether anonymous access is configured through Hasura metadata.
+
+**Restrictions:**
+- Read-only inspection only.
+- Do not modify files, metadata, database objects or configuration.
+- Do not execute migrations or SQL writes.
+- Do not request permission for ordinary file-reading operations.
+- Do not assume that missing metadata files mean permissions are denied.
+
+**Output:** A Markdown table covering every tracked public table, followed by any relevant function permissions and unresolved configuration questions.
+
+If the metadata does not establish the complete anonymous permission picture, identify exactly what remains to be checked in Hasura Cloud.
+
+========
+RESPONSE
+========
+
+Repository metadata inventory
+The table index lists 20 public tables and views. All files it references exist.
+
+Full means all columns in the repository’s migration-defined object and an empty Hasura filter. A view can still restrict its own underlying rows. Partial means a column or row restriction. These are repository definitions, not verified live permissions; the cancellation migration is pending.
+
+Public object	SELECT for anonymous	INSERT	UPDATE	DELETE
+user_accounts	Denied	Denied	Denied	Denied
+profiles	Full: all rows; account_type, additional_info, completed_events, contact_email, contact_phone, description, genre, id, is_basic, location, name, profile_image, reputation_average, review_count	Denied	Denied	Denied
+band_profiles	Partial: all rows; media_links, profile_id, social_links, technical_details, website; excludes account_type	Denied	Denied	Denied
+promoter_profiles	Partial: all rows; event_history, profile_id, typical_event_sizes; excludes account_type	Denied	Denied	Denied
+venue_profiles	Partial: all rows; address, capacity, facilities, profile_id; excludes account_type	Denied	Denied	Denied
+events	Partial: event filter E below; id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status, cancelled_at, status_before_cancellation; excludes event_date	Denied	Denied	Denied
+performance_slots	Partial: related event must satisfy E; id, title, genre, start_time, duration_minutes, financial_terms, status; excludes event_id	Denied	Denied	Denied
+gig_applications	Denied	Denied	Denied	Denied
+confirmed_bookings	Denied	Denied	Denied	Denied
+venue_availability	Full: all rows; venue_id, calendar_enabled, available_dates	Denied	Denied	Denied
+venue_booking_requests	Denied	Denied	Denied	Denied
+accepted_event_venues	Full: all view rows; event_id, venue_id	Denied	Denied	Denied
+reviews	Partial: all rows; id, event_id, reviewer_id, reviewee_id, reliability, communication, professionalism, payment_reliability, organisation, fairness, feedback, created_at; excludes booking_id, venue_promoter_review	Denied	Denied	Denied
+review_reputation	Full: all view rows; profile_id, review_count, average	Denied	Denied	Denied
+completed_event_history	Full: all view rows; profile_id, event_id, title, starts_at	Denied	Denied	Denied
+ticket_types	Partial: related event must satisfy E; id, event_id, name, description, price_pence, quantity	Denied	Denied	Denied
+ticketing_grants	Denied	Denied	Denied	Denied
+ticket_reservations	Denied	Denied	Denied	Denied
+ticket_reservation_receipts	Full: all view rows; id	Denied	Denied	Denied
+ticket_availability	Full: all view rows; ticket_type_id, event_id, reserved_quantity, remaining	Denied	Denied	Denied
+E: status NOT IN ('draft', 'cancelled') OR (status = 'cancelled' AND status_before_cancellation = 'open').
+
+There are no anonymous insert or update permissions, so there are no anonymous write checks or presets in these table files. Notably, the unrestricted profile selection includes contact email and phone; the unrestricted receipt view exposes reservation IDs.
+
+Functions and role configuration
+The function index lists 16 mutations. Only reserve_tickets grants anonymous; it uses the Hasura session argument. Thus anonymous users can request reservations through that function even though direct table insertion is denied. Its SQL validates the request and inserts the reservation.
+
+No inherited-role configuration is present in the repository metadata. The README instructs configuring the anonymous unauthorized role on the Hasura server; the repository metadata alone does not establish that it is enabled.
+
+Check in Hasura Cloud
+Without exposing secrets, verify:
+
+The deployed metadata export, including all sources, inherited roles, functions, actions and remote schemas, matches the intended repository metadata.
+The server’s unauthorized-role and JWT role configuration actually assign anonymous as intended.
+The deployed schema and migrations match these columns and view definitions; pending cancellation metadata may not be live.
+Effective GraphQL access, especially reservation receipt IDs and anonymous function execution.
+There is also a separate metadata root whose database list is empty; confirm which project configuration is used for deployment.
+
+No files or services were changed.
+
+============
+PROMPT
+==========
+
+Perform a read-only comparison of the repository's Hasura metadata against the currently deployed test Hasura project.
+
+Investigate:
+
+1. Which Hasura project and database source the application actually uses.
+2. Whether the deployed metadata matches the repository metadata.
+3. Whether all 20 public tables and views are tracked.
+4. Whether the `user` and `anonymous` permissions match the repository.
+5. Whether the 16 tracked functions and their execution permissions match.
+6. Whether inherited roles, actions or remote schemas exist outside the repository metadata.
+7. Whether the anonymous unauthorized-role configuration is enabled.
+8. Whether the deployed database schema matches the repository migrations.
+
+Do not expose credentials, admin secrets, JWT secrets or connection strings.
+
+**Restrictions:**
+- Read-only inspection.
+- No file, database, metadata or configuration changes.
+- Do not apply migrations.
+- Do not request approval for ordinary read-only inspection.
+- Do not claim live configuration has been verified using repository files alone.
+- If access to the deployed Hasura project is unavailable, identify precisely which checks require manual console inspection.
+
+Return a comparison table with PASS, FAIL or UNVERIFIED for each check, and explain discrepancies.
+
+=========
+RESPONSE
+========
+
+## Test-project comparison
+
+| Check | Result | Evidence |
+|---|---|---|
+| Application project and source | **PASS*** | Local web and native configurations point to the confirmed test Hasura project. It has one PostgreSQL source, `default`, connecting as `neondb_owner`. |
+| Metadata matches repository | **FAIL** | Six tracked objects have permission differences associated with the pending cancellation changes. |
+| 20 public tables and views tracked | **PASS** | All 20 repository-listed objects are tracked; no extra public tracked objects were found. |
+| `user` and `anonymous` permissions match | **FAIL** | Differences are listed below. Other compared table permissions match. |
+| 16 functions and permissions match | **FAIL** | The 15 deployed functions match their repository role permissions. `cancel_event` is not deployed or tracked. |
+| Inherited roles, actions, remote schemas | **PASS** | None are present in the deployed export or repository metadata. |
+| Anonymous unauthorized role enabled | **UNVERIFIED** | Unauthenticated queries succeed and expose the `reserve_tickets` mutation, consistent with `anonymous`; the server setting naming the role was not exposed. |
+| Database schema matches migrations | **FAIL** | Cancellation columns and `cancel_event` are absent. A complete schema and migration-history comparison was not established. |
+
+\* Local configuration does not prove which endpoint a separately built or running application uses. The source references a server-side database environment variable; you previously confirmed that source targets the isolated Neon test database, but its current Neon project identity was not independently exposed by metadata.
+
+## Permission differences
+
+- **Events, slots and ticket types:** deployed filters use `status != draft`; repository filters additionally distinguish cancelled events that were previously open. Both roles are affected.
+- **Events:** deployed permissions lack `cancelled_at` and `status_before_cancellation`.
+- **Bookings:** deployed `user` permissions lack `status` and `cancelled_venue_id`, and the repository adds historical-venue access.
+- **Applications and venue requests:** deployed `user` permissions lack `status_before_cancellation`.
+
+The deployed metadata reports **consistent**. The test source has `user_accounts.name`, not `username`. The `cancellation migration` remains unapplied.
+
+## Remaining Cloud checks
+
+Inspect the unauthorized-role setting and the current source’s Neon project identity in Hasura Cloud without displaying secrets. Verify deployed application build configuration and migration history separately; neither was established by this comparison.
+
+No files, database objects, metadata or configuration were changed.
+
+============
+PROMPT
+========
+
+Perform a comprehensive, read-only PostgreSQL privilege analysis for the Harmonise application, specifically to prepare the restricted `harmonise_test_runtime` role to replace `neondb_owner` as the Hasura database connection role.
+
+**Do not modify anything. Do not execute SQL that changes database state. Do not apply migrations, grants, metadata or configuration changes. Do not display credentials, secrets or connection strings.**
+
+Ordinary read-only repository inspection must not require my permission. Ask permission only if an operation would modify files, database state, metadata or configuration.
+
+Inspect the complete repository, including:
+
+1. All SQL migrations, including pending cancellation migrations.
+2. Every tracked Hasura table, view and function.
+3. All `user` and `anonymous` Hasura permissions.
+4. All SQL functions, including their security mode, execution grants, search paths, referenced objects and required operations.
+5. All triggers and trigger functions, including the proposed `protect_confirmed_booking` cancellation changes.
+6. All views and their underlying dependencies, including whether they use invoker or owner privileges.
+7. Every application GraphQL query and mutation, including native application code.
+8. Any database operations performed indirectly by functions, triggers or views.
+9. Required schema privileges, table privileges, column privileges, sequence privileges and function execution privileges.
+
+Produce a complete privilege matrix for `harmonise_test_runtime`, covering all 20 public tables/views and all relevant functions.
+
+For each required privilege, identify:
+- Database object.
+- Exact privilege required.
+- Whether it is table-level or column-level.
+- Which application feature, Hasura permission, function or trigger requires it.
+- Whether it is required directly by Hasura or indirectly by a SQL function, trigger or view.
+- Whether the requirement is confirmed by inspected SQL or remains uncertain.
+
+Pay particular attention to:
+- `reserve_tickets` and its anonymous execution path.
+- `cancel_event` and its proposed cancellation trigger.
+- `confirmed_bookings` row locking and permitted updates.
+- Profile creation and editing.
+- Event creation and management.
+- Applications and venue booking requests.
+- Ticketing and reservation workflows.
+- Reviews and reputation.
+- Any view whose underlying table privileges may be required.
+
+Do not assume Hasura permissions replace PostgreSQL privileges. Distinguish Hasura's user-level restrictions from the database privileges of its connection role.
+
+Finally, provide:
+
+A. A complete proposed SQL GRANT script for `harmonise_test_runtime`, but do not execute it.
+
+B. Any required REVOKE statements, but do not execute them.
+
+C. A list of unresolved questions that prevent a safe privilege plan.
+
+D. A list of features that may fail if Hasura switches to this role before the proposed grants are applied.
+
+Do not recommend granting ownership, superuser, BYPASSRLS, CREATE, broad membership in privileged roles, or unrestricted privileges on every table.
+
+Clearly distinguish verified requirements from assumptions. Do not claim completeness if any relevant code or database definition was inaccessible.
+
+=========
+RESPONSE
+========
+
+## Status
+
+**Do not switch Hasura yet.** The script below is a **candidate, not a verified complete minimum**: Hasura-generated SQL for inserts/upserts, foreign-key checks and every workflow have not been tested under the restricted role. No grants were applied.
+
+The test source currently uses `neondb_owner`. `harmonise_test_runtime` can connect and use `public`, but has no effective application table or column privileges. It is not a superuser, owner, `BYPASSRLS` role or member of a privileged role.
+
+The cancellation migration is **not applied**. Its new columns and functions do not exist live. The proposed script targets the **post-migration** schema.
+
+## Privilege matrix
+
+`S`, `I`, `U`, `D` mean SELECT, INSERT, UPDATE, DELETE. Exact proposed columns are in the script. `S*` is table-level SELECT justified by an inspected `SELECT *` or `RETURNING *`.
+
+| Object | Proposed privilege | Reason and path |
+|---|---|---|
+| `user_accounts` | S, I columns | Direct account provisioning/read; indirect application and venue functions read `id` and `name`. |
+| `profiles` | S*, I/U columns | Direct profile reads, creation and editing. |
+| `band_profiles` | S/I/U columns | Direct profile operations; indirect band identity checks. |
+| `promoter_profiles` | S/I/U columns | Direct profile operations; indirect promoter checks. |
+| `venue_profiles` | S/I/U columns | Direct profile operations; indirect venue row locks. Existing profile-update columns satisfy the lock requirement. |
+| `events` | S*, I/U columns | Direct reads; event functions select whole rows, lock, create and update events. |
+| `performance_slots` | S*, I/U columns, D table | Direct reads; event/application functions select and lock rows. Event editing inserts, updates and removes slots. |
+| `gig_applications` | S*, I/U columns | Direct reads; application functions and offered-terms trigger read them; cancellation locks and updates them. |
+| `confirmed_bookings` | S*, I/U columns | Direct participant reads; invitation acceptance inserts; reviews select whole rows; cancellation locks and updates status/snapshot. No DELETE. |
+| `venue_availability` | S*, I/U columns | Direct reads; availability function upserts and returns rows; helper checks dates. |
+| `venue_booking_requests` | S*, I/U columns | Direct reads; venue functions and cancellation read, lock and update requests. |
+| `reviews` | S*, I columns | Direct reads; review functions insert and `RETURNING *`. |
+| `ticket_types` | S*, I columns | Direct inventory reads; ticket creation inserts; reservation function selects whole rows. |
+| `ticketing_grants` | S*, I/U columns | Direct reads; access function upserts and returns rows. |
+| `ticket_reservations` | S*, I columns | Direct permitted reads; reservation function selects whole rows and inserts; capacity trigger sums quantities. |
+| `accepted_event_venues` | S view | Direct reads and booking permission relationship. |
+| `completed_event_history` | S view | Direct history reads. |
+| `review_reputation` | S view | Direct reputation reads. |
+| `ticket_availability` | S view | Direct inventory reads. |
+| `ticket_reservation_receipts` | S view | Reservation function returns receipt IDs, including for `anonymous`. |
+
+These requirements are supported by the inspected SQL and metadata; their sufficiency for Hasura-generated SQL remains untested. Hasura’s user-level permissions **do not replace** these PostgreSQL privileges.
+
+### Functions, triggers and views
+
+The live catalogue contains **23 public functions**. All are invoker-mode, owned by `neondb_owner`, volatile, and have no function-level search-path setting. Twenty-two currently have `PUBLIC EXECUTE`; only the retention function does not. The proposed migration adds two more functions.
+
+| Function group | Indirect dependencies |
+|---|---|
+| `publish, edit, complete` | Promoter checks; event/slot reads and writes. Editing fires the capacity and offered-terms triggers. |
+| `apply, invite, respond, decline` | Band/promoter checks, accounts, event/slot/application locks and writes; acceptance inserts bookings. |
+| `availability, request and venue response` | Venue/profile and event locks, availability and request reads/writes; the latter two call `assert_venue_available`. |
+| `review functions` | Events, bookings and venue requests read; reviews inserted. |
+| `ticket functions` | Event locks, grants, ticket types and reservations. Anonymous `reserve_tickets` still runs under the trusted Hasura database role. |
+| `cancel_event` | **Pending:** locks event, venue profiles, slots, applications, bookings and requests; updates cancellation fields. Its booking trigger reads events and venue requests. |
+| `trigger functions` | Six live triggers; the proposed migration adds an event-cancellation trigger and replaces booking protection. Existing trigger firing does not require runtime EXECUTE on the trigger function. |
+| `retention function` | Separate maintenance operation; do **not** grant it to Hasura runtime. |
+
+The five live views have no `security_invoker` option and are owned by `neondb_owner`: their underlying reads use the view owner’s privileges. Their dependencies are events/requests, events/bookings/requests, reviews, tickets/events/reservations, and reservations respectively. Reassess if view ownership or options change.
+
+No public sequences were found. UUID defaults use functions rather than sequences.
+
+## A. Candidate GRANT script — **do not execute**
+
+Run only after the pending schema exists and the unresolved checks below are resolved. It includes privileges needed by repository permissions as well as application calls.
+
+```sql
+GRANT CONNECT ON DATABASE neondb TO harmonise_test_runtime;
+GRANT USAGE ON SCHEMA public TO harmonise_test_runtime;
+
+GRANT SELECT (id, email, name, account_type)
+  ON public.user_accounts TO harmonise_test_runtime;
+GRANT INSERT (id, email, name, account_type)
+  ON public.user_accounts TO harmonise_test_runtime;
+
+GRANT SELECT ON public.profiles TO harmonise_test_runtime;
+GRANT INSERT (id, account_type, additional_info, contact_email, contact_phone,
+  description, genre, is_basic, location, name, profile_image)
+  ON public.profiles TO harmonise_test_runtime;
+GRANT UPDATE (additional_info, contact_email, contact_phone, description,
+  genre, is_basic, location, name, profile_image)
+  ON public.profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+GRANT UPDATE (website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+GRANT UPDATE (event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+GRANT UPDATE (address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+
+GRANT SELECT ON public.events TO harmonise_test_runtime;
+GRANT INSERT (id, promoter_id, title, description, starts_at, location,
+  ticket_price_pence, capacity, status)
+  ON public.events TO harmonise_test_runtime;
+GRANT UPDATE (title, description, starts_at, location, ticket_price_pence,
+  capacity, status, cancelled_at, status_before_cancellation)
+  ON public.events TO harmonise_test_runtime;
+
+GRANT SELECT ON public.performance_slots TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, title, genre, start_time, duration_minutes,
+  financial_terms, status)
+  ON public.performance_slots TO harmonise_test_runtime;
+GRANT UPDATE (title, genre, start_time, duration_minutes, financial_terms, status)
+  ON public.performance_slots TO harmonise_test_runtime;
+GRANT DELETE ON public.performance_slots TO harmonise_test_runtime;
+
+GRANT SELECT ON public.gig_applications TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, slot_id, band_id, band_name, message, status)
+  ON public.gig_applications TO harmonise_test_runtime;
+GRANT UPDATE (status, invited_at, offered_terms, responded_at,
+  status_before_cancellation)
+  ON public.gig_applications TO harmonise_test_runtime;
+
+GRANT SELECT ON public.confirmed_bookings TO harmonise_test_runtime;
+GRANT INSERT (application_id, event_id, event_title, slot_id, slot_title,
+  promoter_id, band_id, band_name, starts_at, financial_terms)
+  ON public.confirmed_bookings TO harmonise_test_runtime;
+GRANT UPDATE (status, cancelled_venue_id)
+  ON public.confirmed_bookings TO harmonise_test_runtime;
+
+GRANT SELECT ON public.venue_availability TO harmonise_test_runtime;
+GRANT INSERT (venue_id, calendar_enabled, available_dates)
+  ON public.venue_availability TO harmonise_test_runtime;
+GRANT UPDATE (calendar_enabled, available_dates)
+  ON public.venue_availability TO harmonise_test_runtime;
+
+GRANT SELECT ON public.venue_booking_requests TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, event_title, event_date, venue_id, promoter_name, status)
+  ON public.venue_booking_requests TO harmonise_test_runtime;
+GRANT UPDATE (status, responded_at, status_before_cancellation)
+  ON public.venue_booking_requests TO harmonise_test_runtime;
+
+GRANT SELECT ON public.reviews TO harmonise_test_runtime;
+GRANT INSERT (booking_id, event_id, venue_promoter_review, reviewer_id,
+  reviewee_id, reliability, communication, professionalism,
+  payment_reliability, organisation, fairness, feedback)
+  ON public.reviews TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticket_types TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, name, description, price_pence, quantity)
+  ON public.ticket_types TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticketing_grants TO harmonise_test_runtime;
+GRANT INSERT (event_id, profile_id, active)
+  ON public.ticketing_grants TO harmonise_test_runtime;
+GRANT UPDATE (active) ON public.ticketing_grants TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticket_reservations TO harmonise_test_runtime;
+GRANT INSERT (id, ticket_type_id, event_id, attendee_name, attendee_email,
+  quantity, unit_price_pence)
+  ON public.ticket_reservations TO harmonise_test_runtime;
+
+GRANT SELECT ON public.accepted_event_venues,
+  public.completed_event_history, public.review_reputation,
+  public.ticket_availability, public.ticket_reservation_receipts
+  TO harmonise_test_runtime;
+
+GRANT EXECUTE ON FUNCTION
+  public.publish_event(uuid, text, text, text, text, integer, integer, jsonb, json),
+  public.edit_event(uuid, text, text, text, text, integer, integer, jsonb, json),
+  public.complete_event(uuid, json),
+  public.cancel_event(uuid, json),
+  public.apply_to_slot(uuid, uuid, text, json),
+  public.invite_application(uuid, json),
+  public.respond_to_invitation(uuid, text, json),
+  public.decline_applications(uuid[], json),
+  public.save_venue_availability(boolean, date[], json),
+  public.request_venue(uuid, uuid, text, json),
+  public.respond_to_venue_request(uuid, text, json),
+  public.assert_venue_available(text, date),
+  public.submit_review(uuid, text, integer, integer, integer, integer, integer, integer, text, json),
+  public.submit_venue_review(uuid, text, integer, integer, integer, integer, integer, integer, text, json),
+  public.create_ticket_type(uuid, uuid, text, integer, integer, text, json),
+  public.reserve_tickets(uuid, uuid, integer, text, text, json),
+  public.set_ticketing_access(uuid, text, boolean, json)
+TO harmonise_test_runtime;
+```
+
+The migration grants `cancel_event` to migration `CURRENT_USER`, which may not be the runtime role.
+
+## B. REVOKE considerations — **do not execute**
+
+`PUBLIC EXECUTE` on application functions is broader than needed, but removing it can affect other callers and trigger creation. Inventory those dependencies first. The migration already revokes it from `cancel_event`; retention is already private.
+
+For example, after confirming dependencies:
+
+```sql
+REVOKE EXECUTE ON FUNCTION public.protect_confirmed_booking() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.cancel_event(uuid, json) FROM PUBLIC;
+```
+
+These are **not a complete PUBLIC ACL cleanup**. The live catalogue also grants PUBLIC execution on `pg_cancel_backend` and `pg_terminate_backend`; do not revoke Neon-managed built-ins without checking provider and operational dependencies.
+
+## C. Outstanding before a safe plan
+
+- Verify Hasura’s generated insert/upsert SQL and exact column privileges under the restricted role, including defaults and foreign-key checks.
+- Verify built-in function ACLs, metadata introspection requirements, view-owner privileges and any deployed dependencies outside the repository.
+- Apply and validate the pending migration and metadata **only with separate approval**, using the administration role; reconcile its `CURRENT_USER` grant.
+- Test each workflow and permission boundary with isolated identities. The candidate grants were not executed or functionally tested.
+- Treat the runtime credential as trusted: invoker functions accept Hasura session JSON, and a direct SQL holder can forge that JSON and the cancellation GUC. Column grants do not enforce Hasura row permissions.
+
+## D. If switched now
+
+Account loading/provisioning, profile reads and edits, marketplace reads and mutations, venue operations, reviews, ticket inventory and reservations may fail because the runtime role lacks application table privileges. Cancellation additionally cannot work because its migration and function are absent.
+
+No files, database objects, grants, metadata or configuration were changed.
+
+
+=========
+PROMPT
+=======
+
+Perform a rigorous, read-only validation of the proposed `harmonise_test_runtime` GRANT script against the actual repository migrations, Hasura metadata and current test database schema.
+
+Do not execute any GRANT, REVOKE, migration or other state-changing SQL. Do not modify files or configuration. Do not display credentials or secrets.
+
+Ordinary read-only inspection must not require my permission. Ask permission only for operations that would change files, database state, metadata or configuration.
+
+Check every statement in the proposed GRANT script:
+
+1. Verify every table, view, column and function exists in the intended post-migration schema.
+2. Verify every function signature exactly, including argument types and order.
+3. Verify that every granted column exists and is appropriate for the stated operation.
+4. Check INSERT and UPDATE privileges against actual application mutations, including omitted columns, defaults and `RETURNING` clauses.
+5. Check SELECT privileges against every Hasura permission and application query, including relationships and aggregates.
+6. Identify any PostgreSQL privileges required for foreign-key checks, row locks, upserts, triggers or function execution that are missing from the script.
+7. Check whether any proposed grant is broader than necessary.
+8. Check whether granting EXECUTE to `harmonise_test_runtime` is sufficient, given the current PUBLIC function permissions and the proposed migration's `CURRENT_USER` grant.
+9. Check whether any function or view requires privileges not accounted for by the script.
+10. Identify any statements that would fail if executed in their current order.
+
+For each statement, report PASS, FAIL or UNVERIFIED with the reason.
+
+Then produce:
+- A corrected candidate GRANT script, if necessary.
+- A list of grants that should be deferred until after the cancellation migration.
+- Any remaining uncertainties that require testing rather than static inspection.
+
+Do not claim the script is safe to execute unless every statement has been checked against the relevant definitions. No changes are authorised.
+
+=========
+RESPONSE
+========
+
+## Result
+
+**The original script cannot run unchanged against the current test schema.** Statements 19, 26, 29, 35 and 46 reference objects introduced by the pending cancellation migration.
+
+The candidate below separates those grants. It is **not yet proven safe or complete**: Hasura-generated INSERT/upsert SQL and end-to-end execution under the restricted role remain untested.
+
+The live catalogue checks were against the verified test Hasura source. I also compared the script with the repository’s `table metadata`, `function metadata`, migrations and application mutations.
+
+## Statement-by-statement validation
+
+**PASS** means the referenced live objects and columns exist and the grant corresponds to inspected requirements; it does not assert successful execution or complete least privilege. **UNVERIFIED** means generated SQL or runtime behavior remains material. **FAIL** means the original statement references an object absent from the current database.
+
+| # | Original statement | Result | Reason |
+|---|---|---|---|
+| 1 | Database CONNECT | PASS | Database and role exist; runtime already has effective CONNECT. |
+| 2 | Schema USAGE | PASS | Schema exists; runtime already has effective USAGE. |
+| 3 | `user_accounts` SELECT | PASS | Covers metadata and account reads. |
+| 4 | `user_accounts` INSERT | UNVERIFIED | Covers metadata fields and ID preset; generated SQL needs verification. |
+| 5 | `profiles` SELECT | PASS | Covers metadata fields; table-wide grant also covers future columns. |
+| 6 | `profiles` INSERT | UNVERIFIED | Covers metadata fields and preset; generated DEFAULT columns need verification. |
+| 7 | `profiles` UPDATE | UNVERIFIED | Covers metadata and application upsert update columns; generated SQL needs verification. |
+| 8 | `band_profiles` SELECT | PASS | Covers metadata and conflict key. |
+| 9 | `band_profiles` INSERT | UNVERIFIED | Covers metadata and preset; generated DEFAULT columns need verification. |
+| 10 | `band_profiles` UPDATE | UNVERIFIED | Covers metadata and upsert columns; generated SQL needs verification. |
+| 11 | `promoter_profiles` SELECT | PASS | Covers metadata, ownership checks and conflict key. |
+| 12 | `promoter_profiles` INSERT | UNVERIFIED | Covers metadata and preset; generated DEFAULT columns need verification. |
+| 13 | `promoter_profiles` UPDATE | UNVERIFIED | Covers metadata and upsert columns; generated SQL needs verification. |
+| 14 | `venue_profiles` SELECT | PASS | Covers metadata and function checks. |
+| 15 | `venue_profiles` INSERT | UNVERIFIED | Covers metadata and preset; generated DEFAULT columns need verification. |
+| 16 | `venue_profiles` UPDATE | UNVERIFIED | Covers metadata, upsert columns and row-lock prerequisite; generated SQL needs verification. |
+| 17 | `events` SELECT | PASS | Functions read complete rows; includes permission-filter columns. Future columns are also granted. |
+| 18 | `events` INSERT | PASS | Covers inspected `publish_event` insertion. |
+| 19 | `events` UPDATE | FAIL | Two cancellation columns do not exist yet. |
+| 20 | `performance_slots` SELECT | PASS | Functions read complete rows; covers relationship columns. |
+| 21 | `performance_slots` INSERT | PASS | Covers inspected event functions. |
+| 22 | `performance_slots` UPDATE | PASS | Covers editing, booking and row locking. |
+| 23 | `performance_slots` DELETE | PASS | Required by event editing; PostgreSQL DELETE is table-level. |
+| 24 | `gig_applications` SELECT | PASS | Functions read and return complete rows. |
+| 25 | `gig_applications` INSERT | PASS | Covers inspected application insertion. |
+| 26 | `gig_applications` UPDATE | FAIL | `status_before_cancellation` does not exist yet. |
+| 27 | `confirmed_bookings` SELECT | PASS | Covers complete-row reads and permission filters. |
+| 28 | `confirmed_bookings` INSERT | PASS | Covers inspected booking insertion; remaining columns have defaults. |
+| 29 | `confirmed_bookings` UPDATE | FAIL | Both cancellation columns do not exist yet. |
+| 30 | `venue_availability` SELECT | PASS | Covers helper and upsert `RETURNING *`. |
+| 31 | `venue_availability` INSERT | PASS | Covers inspected function’s explicit insert list. |
+| 32 | `venue_availability` UPDATE | PASS | Covers its conflict-update list. |
+| 33 | `venue_booking_requests` SELECT | PASS | Functions read and return complete rows. |
+| 34 | `venue_booking_requests` INSERT | PASS | Covers inspected request insertion. |
+| 35 | `venue_booking_requests` UPDATE | FAIL | `status_before_cancellation` does not exist yet. |
+| 36 | `reviews` SELECT | PASS | Review functions use `RETURNING *`. |
+| 37 | `reviews` INSERT | PASS | Covers both inspected review insert lists. |
+| 38 | `ticket_types` SELECT | PASS | Ticket functions read complete rows. |
+| 39 | `ticket_types` INSERT | PASS | Covers inspected ticket-type insertion. |
+| 40 | `ticketing_grants` SELECT | PASS | Covers filters and upsert `RETURNING *`. |
+| 41 | `ticketing_grants` INSERT | PASS | Covers inspected explicit insert list. |
+| 42 | `ticketing_grants` UPDATE | PASS | Covers its conflict-update list. |
+| 43 | `ticket_reservations` SELECT | PASS | Reservation function reads complete rows; capacity trigger reads reservations. This includes attendee data. |
+| 44 | `ticket_reservations` INSERT | PASS | Covers inspected explicit insert list. |
+| 45 | Five views SELECT | PASS | All five exist; they currently use owner rather than invoker privileges for underlying relations. |
+| 46 | Function EXECUTE list | FAIL | All 16 existing signatures match; `cancel_event(uuid, json)` exists only in the pending migration. The combined statement therefore fails now. |
+
+The repository permission-column comparison found no missing explicitly permitted `user` or `anonymous` columns or presets. Relationship filters also use columns covered by the candidate, including event ownership and ticketing-grant fields. This is not a substitute for inspecting generated SQL.
+
+## Privilege details and limitations
+
+- `Account provisioning and profile saving` use Hasura inserts and upserts. PostgreSQL requires INSERT on **every explicitly targeted column**, even if its value is `DEFAULT`; `ON CONFLICT` also requires UPDATE on updated columns and SELECT on columns read. The exact generated SQL has not been established.
+- The `cancellation migration` locks events, venue profiles, slots, applications, bookings and venue requests. The candidate supplies an UPDATE privilege on at least one column of each locked table after migration.
+- Foreign-key checks do not by themselves require granting the caller `REFERENCES` or broad SELECT on referenced tables. PostgreSQL 18’s [referential-integrity implementation](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/adt/ri_triggers.c) performs its checks under the relevant relation owner. Actual application and function reads still require their own privileges.
+- The five live views have no `security_invoker` option and are owned by `neondb_owner`. Their underlying relation privileges are checked as view owner. Functions used by views can still require caller EXECUTE; this should be rechecked if view definitions or ownership change.
+- No public sequences were found. Named PostgreSQL helper routines checked are executable by the runtime role; this is not an exhaustive proof of every possible operator or dynamically resolved dependency.
+- The 16 existing functions in statement 46 are already executable by runtime through PUBLIC. An explicit runtime GRANT does **not** remove PUBLIC access. The pending migration revokes PUBLIC on `cancel_event` and grants it to migration `CURRENT_USER`, which is not necessarily the runtime role.
+- Table-wide SELECT grants cover future columns as well as current ones. Some current full-row reads require all existing columns, but future automatic access is broader than a fixed column list.
+- The runtime role is a trusted server credential: these PostgreSQL grants are not per-user row authorization. A holder with direct SQL access is not constrained by Hasura permissions and can supply session JSON or set the cancellation GUC. No ordinary GraphQL-user exploit is established by that fact alone.
+
+## Corrected candidate
+
+**Do not execute yet.** The first block removes references to pending objects; the second is deferred until the cancellation migration exists. Grantor authority, generated SQL and complete functional behavior still require verification.
+
+```sql
+-- Existing schema: candidate only.
+GRANT CONNECT ON DATABASE neondb TO harmonise_test_runtime;
+GRANT USAGE ON SCHEMA public TO harmonise_test_runtime;
+
+GRANT SELECT (id, email, name, account_type)
+  ON public.user_accounts TO harmonise_test_runtime;
+GRANT INSERT (id, email, name, account_type)
+  ON public.user_accounts TO harmonise_test_runtime;
+
+GRANT SELECT ON public.profiles TO harmonise_test_runtime;
+GRANT INSERT (id, account_type, additional_info, contact_email, contact_phone,
+  description, genre, is_basic, location, name, profile_image)
+  ON public.profiles TO harmonise_test_runtime;
+GRANT UPDATE (additional_info, contact_email, contact_phone, description,
+  genre, is_basic, location, name, profile_image)
+  ON public.profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+GRANT UPDATE (website, social_links, media_links, technical_details)
+  ON public.band_profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+GRANT UPDATE (event_history, typical_event_sizes)
+  ON public.promoter_profiles TO harmonise_test_runtime;
+
+GRANT SELECT (profile_id, address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+GRANT INSERT (profile_id, address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+GRANT UPDATE (address, capacity, facilities)
+  ON public.venue_profiles TO harmonise_test_runtime;
+
+GRANT SELECT ON public.events TO harmonise_test_runtime;
+GRANT INSERT (id, promoter_id, title, description, starts_at, location,
+  ticket_price_pence, capacity, status)
+  ON public.events TO harmonise_test_runtime;
+GRANT UPDATE (title, description, starts_at, location, ticket_price_pence,
+  capacity, status) ON public.events TO harmonise_test_runtime;
+
+GRANT SELECT ON public.performance_slots TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, title, genre, start_time, duration_minutes,
+  financial_terms, status) ON public.performance_slots TO harmonise_test_runtime;
+GRANT UPDATE (title, genre, start_time, duration_minutes, financial_terms, status)
+  ON public.performance_slots TO harmonise_test_runtime;
+GRANT DELETE ON public.performance_slots TO harmonise_test_runtime;
+
+GRANT SELECT ON public.gig_applications TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, slot_id, band_id, band_name, message, status)
+  ON public.gig_applications TO harmonise_test_runtime;
+GRANT UPDATE (status, invited_at, offered_terms, responded_at)
+  ON public.gig_applications TO harmonise_test_runtime;
+
+GRANT SELECT ON public.confirmed_bookings TO harmonise_test_runtime;
+GRANT INSERT (application_id, event_id, event_title, slot_id, slot_title,
+  promoter_id, band_id, band_name, starts_at, financial_terms)
+  ON public.confirmed_bookings TO harmonise_test_runtime;
+
+GRANT SELECT ON public.venue_availability TO harmonise_test_runtime;
+GRANT INSERT (venue_id, calendar_enabled, available_dates)
+  ON public.venue_availability TO harmonise_test_runtime;
+GRANT UPDATE (calendar_enabled, available_dates)
+  ON public.venue_availability TO harmonise_test_runtime;
+
+GRANT SELECT ON public.venue_booking_requests TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, event_title, event_date, venue_id, promoter_name, status)
+  ON public.venue_booking_requests TO harmonise_test_runtime;
+GRANT UPDATE (status, responded_at)
+  ON public.venue_booking_requests TO harmonise_test_runtime;
+
+GRANT SELECT ON public.reviews TO harmonise_test_runtime;
+GRANT INSERT (booking_id, event_id, venue_promoter_review, reviewer_id,
+  reviewee_id, reliability, communication, professionalism,
+  payment_reliability, organisation, fairness, feedback)
+  ON public.reviews TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticket_types TO harmonise_test_runtime;
+GRANT INSERT (id, event_id, name, description, price_pence, quantity)
+  ON public.ticket_types TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticketing_grants TO harmonise_test_runtime;
+GRANT INSERT (event_id, profile_id, active)
+  ON public.ticketing_grants TO harmonise_test_runtime;
+GRANT UPDATE (active) ON public.ticketing_grants TO harmonise_test_runtime;
+
+GRANT SELECT ON public.ticket_reservations TO harmonise_test_runtime;
+GRANT INSERT (id, ticket_type_id, event_id, attendee_name, attendee_email,
+  quantity, unit_price_pence) ON public.ticket_reservations TO harmonise_test_runtime;
+
+GRANT SELECT ON public.accepted_event_venues, public.completed_event_history,
+  public.review_reputation, public.ticket_availability,
+  public.ticket_reservation_receipts TO harmonise_test_runtime;
+
+GRANT EXECUTE ON FUNCTION
+  public.publish_event(uuid, text, text, text, text, integer, integer, jsonb, json),
+  public.edit_event(uuid, text, text, text, text, integer, integer, jsonb, json),
+  public.complete_event(uuid, json),
+  public.apply_to_slot(uuid, uuid, text, json),
+  public.invite_application(uuid, json),
+  public.respond_to_invitation(uuid, text, json),
+  public.decline_applications(uuid[], json),
+  public.save_venue_availability(boolean, date[], json),
+  public.request_venue(uuid, uuid, text, json),
+  public.respond_to_venue_request(uuid, text, json),
+  public.assert_venue_available(text, date),
+  public.submit_review(uuid, text, integer, integer, integer, integer, integer, integer, text, json),
+  public.submit_venue_review(uuid, text, integer, integer, integer, integer, integer, integer, text, json),
+  public.create_ticket_type(uuid, uuid, text, integer, integer, text, json),
+  public.reserve_tickets(uuid, uuid, integer, text, text, json),
+  public.set_ticketing_access(uuid, text, boolean, json)
+TO harmonise_test_runtime;
+```
+
+```sql
+-- Deferred until after the cancellation migration: candidate only.
+GRANT UPDATE (cancelled_at, status_before_cancellation)
+  ON public.events TO harmonise_test_runtime;
+GRANT UPDATE (status_before_cancellation)
+  ON public.gig_applications TO harmonise_test_runtime;
+GRANT UPDATE (status, cancelled_venue_id)
+  ON public.confirmed_bookings TO harmonise_test_runtime;
+GRANT UPDATE (status_before_cancellation)
+  ON public.venue_booking_requests TO harmonise_test_runtime;
+GRANT EXECUTE ON FUNCTION public.cancel_event(uuid, json)
+  TO harmonise_test_runtime;
+```
+
+The previously proposed `REVOKE EXECUTE ... protect_confirmed_booking() FROM PUBLIC` is not necessary for an already-created trigger to fire; trigger creation has separate privilege checks. Revoking PUBLIC on `cancel_event` is already in the pending migration and would fail before the function exists. Wider PUBLIC revocations require an inventory of other database consumers before proposing execution.
+
+## Remaining verification
+
+1. Capture the deployed Hasura version’s generated SQL for provisioning and each profile upsert; verify omitted/defaulted columns, conflict predicates and `RETURNING`.
+2. Exercise every workflow through test Hasura using the restricted role, including anonymous reservation, relationships, permission filters, row locks and cancellation. No such tests were run here.
+3. Verify the executing grantor’s authority and the post-migration schema, view ownership and ACLs. The migration’s current cancelled-event precondition had **zero conflicts** when inspected, but that does not prove the entire migration will succeed.
+4. Review whether table-wide SELECT and PUBLIC function execution are acceptable for all test-database consumers before tightening either.
+
+## Security findings summary
+
+| # | Severity | File | Lines | Vulnerability | Confidence |
+|---|----------|------|-------|---------------|------------|
+| — | — | — | — | No ordinary-user exploit established by this validation. The direct-SQL trust boundary remains a conditional risk. | — |
+
+No files, database objects, grants, metadata or configuration were changed.
+
+==========
+PROMPT
+=======
+
+Prepare a controlled test plan for validating `harmonise_test_runtime` as the Hasura PostgreSQL connection role in the isolated Harmonise test project.
+
+Read-only inspection only. Do not execute grants, migrations, SQL mutations, metadata changes or configuration changes. Do not modify files. Do not expose secrets. Ordinary read-only inspection must not require permission.
+
+The current state is:
+- Hasura connects as `neondb_owner`.
+- `harmonise_test_runtime` has no application table privileges.
+- The existing-schema candidate GRANT script has been reviewed but not applied.
+- The cancellation migration and its deferred grants have not been applied.
+- The candidate grant script is not proven complete.
+
+Prepare a safe, reversible testing procedure that:
+
+1. Preserves the current working Hasura configuration and provides an immediate rollback to `neondb_owner`.
+2. Applies and validates the existing-schema grants only after explicit approval.
+3. Tests the restricted role without exposing its password or other credentials.
+4. Captures actual Hasura-generated SQL for account provisioning, profile creation and profile upserts.
+5. Tests every application workflow using representative `user` and `anonymous` identities.
+6. Checks PostgreSQL permission failures, Hasura permission failures and application-level failures separately.
+7. Includes tests for row locks, foreign-key checks, relationships, inserts, upserts, updates, deletes, function execution and views.
+8. Identifies which tests must wait until after the cancellation migration.
+9. Confirms that switching back to `neondb_owner` restores the original working configuration if any test fails.
+
+Do not assume a test passed merely because a GraphQL operation succeeds under `neondb_owner`.
+
+Return:
+- Exact ordered test steps.
+- The GraphQL operations or existing automated tests to run.
+- Expected results.
+- Rollback instructions.
+- Any tests that cannot be performed safely in the current test environment.
+
+Do not make changes or claim that the runtime role is ready.
+
+===========
+RESPONSE
+=========
+
+## Constraints discovered
+
+- The deployed test source uses `HASURA_GRAPHQL_DATABASE_URL`; Hasura currently connects as `neondb_owner`.
+- Full SQL capture is **not assured**: `pg_stat_activity` is enabled but truncates queries at 1 KB, and `pg_stat_statements` is not installed. Hasura’s [Explain API](https://hasura.io/docs/2.0/api-reference/explain/) documents queries and subscriptions, not mutation capture. A verified, secret-safe capture method is a prerequisite.
+- The current `event booking store` requests cancellation columns absent from the live schema. Some application-level workflows therefore cannot be validated until the migration is separately approved and applied.
+- Rolling back the connection role does **not** undo grants or test data.
+
+## Ordered procedure
+
+**Nothing below is authorized by this plan alone.** Obtain explicit approval for grants, source changes, test writes, any instrumentation and cleanup before performing them.
+
+1. **Preflight and rollback preparation.** Confirm the exact test Hasura endpoint, its `default` source and the pinned isolated Neon database. Confirm the Clerk Development instance and disposable identities. Quiesce other users of this shared test project. Securely preserve the original source secret and deployment settings, and verify an operator can restore them without printing credentials. If rollback access or timing is uncertain, stop.
+
+2. **Establish the baseline.** Through the test Hasura source, run read-only `SELECT current_database(), session_user, current_user;` and record that the role is `neondb_owner`. Record sanitized schema, metadata and effective ACL snapshots. Run representative read-only owner-role smoke queries; label these **baseline only**, not restricted-role passes.
+
+3. **Prepare observation and fixtures.** Arrange an independent, verified test-database observer connection; after switching, the Hasura source itself will no longer be the owner observer. Prepare at least band, venue and two distinct promoter identities, all disposable. Agree how fixture IDs and retained test data will be tracked and who may clean them up. Do not assume immutable bookings or reviews can be deleted safely.
+
+4. **Approve and apply only the existing-schema candidate grants.** Use the prior response’s first SQL block, not its deferred block. Execute as an authorized test-database grantor. Compare effective **column-level** and function privileges with the baseline; stop on unexpected privileges or errors. No migration or metadata application is part of this step.
+
+5. **Rehearse the role switch.** Through the test project’s secure configuration interface, change only the source connection secret to the restricted-role connection, then reload/restart as required by the platform. Verify multiple source connections report `session_user` and `current_user` as `harmonise_test_runtime`; `__typename` alone is insufficient. Immediately restore the preserved owner configuration and verify the owner role and baseline smoke queries. Record actual restoration time. If restoration fails, stop and investigate before continuing.
+
+6. **Switch to runtime again.** Reverify role identity and the exact database. Run the tests below sequentially. Stop and restore owner on any unexpected failure, incomplete SQL capture, unexpected endpoint or uncertain write outcome. Expected authorization denials are not test failures.
+
+7. **Capture generated SQL.** For each fresh account provisioning, role-profile insert and profile upsert:
+   - Correlate the actual GraphQL request and test-source backend PID with a secure observer. Inspect SQL in memory; retain only redacted structure—target columns, explicit `DEFAULT`s, `ON CONFLICT`, predicates and `RETURNING`. Never retain bind values, session tokens or raw request bodies.
+   - `pg_stat_activity` sampling may miss fast statements or truncate them. Detect either condition; do **not** call a partial capture complete. If necessary, separately approve and establish a verified test-only capture mechanism that does not expose credentials or values. Do not enable broad SQL logging speculatively.
+   - Compare captured columns with the candidate grants and PostgreSQL permission errors. Repeat for all three profile types, including both insert and conflict-update paths.
+
+8. **Run workflow and isolation tests.** Use real Clerk JWTs and anonymous requests, never admin credentials as substitutes for end-user permissions. Verify persisted state through permitted GraphQL reads and use the independent observer only for controlled diagnostics.
+
+9. **Restore and verify.** Restore the exact preserved owner source secret and original deployment settings. Verify multiple connections report `neondb_owner`, the database and source match the baseline, and representative account, public-read and application queries work. Compare metadata/configuration with the baseline. Record retained fixtures and grants separately: source rollback does not remove either. Any ACL restoration or fixture cleanup requires its own approved, narrowly scoped procedure.
+
+## Test matrix
+
+For function mutations, use the actual argument objects and selection fields in `eventBookingStore.ts`, `ticketStore.ts` and `reviewStore.ts`.
+
+| Test | Operations and expected result |
+|---|---|
+| Accounts and profiles | After approval, run `npm run test:live -- backend/hasura/liveBackend.live.ts` with **fresh disposable identities**. Provision band, promoter and venue; read and upsert each profile; verify distinct ownership and fresh-session persistence. Existing identities can cause provisioning to be skipped, so capture fresh inserts separately. |
+| Anonymous and isolation | Anonymous public profile/event reads succeed as permitted; anonymous `user_accounts` and reservation-detail reads are denied. A different user cannot modify another profile or see private rows. Verify both GraphQL errors and filtered zero-row results. |
+| Events and slots | `publish_event`, `edit_event`, `complete_event`: create and edit owned fixtures; remove an unused slot through edit and verify its deletion. Another promoter’s edit fails. Use a past test event for completion. |
+| Applications and bookings | `apply_to_slot`, `invite_application`, `respond_to_invitation`, `decline_applications`: verify permitted transitions, resulting booking snapshot, participant-only reads and denial to unrelated users. Exercise accept and decline paths with separate fixtures. |
+| Venue | `save_venue_availability`, `request_venue`, `respond_to_venue_request`: exercise availability insert **and** upsert, acceptance and rejection, ownership checks and booking visibility. |
+| Ticketing | `create_ticket_type`, `set_ticketing_access`, `reserve_tickets`: test authenticated and anonymous reservation, receipt, inventory, grants and reservation isolation. Use two simultaneous reservations for the last available ticket: exactly one should succeed, with no oversell. |
+| Reviews and history | On a disposable completed past event with accepted participants, exercise `submit_review` and `submit_venue_review`; verify unauthorized reviewer rejection, reputation and completed-history views. |
+| Relationships and views | Query profile relationships, event/slot, application/booking, venue and ticket-grant relationships. Check all five tracked views under applicable `user` and `anonymous` permissions. |
+| Locks and constraints | With separately approved, bounded test transactions, hold a fixture row lock and verify a competing operation waits then completes or fails correctly. Race a capacity reduction against reservation and assert capacity never falls below reservations. Test a missing-parent FK insert in a transaction rolled back afterward; expect SQLSTATE `23503`, not permission denial. |
+| Permission boundaries | Test permitted function execution, forbidden direct GraphQL writes/deletes and a controlled runtime SQL operation without the required privilege. The latter should report SQLSTATE `42501`. Never grant extra rights merely to make a negative test pass. |
+
+Classify failures separately: **PostgreSQL** permission/constraint SQLSTATE; **Hasura** role/schema/filter rejection; **application** validation, response parsing or persistence failure. Sanitized diagnostics must not contain credentials or personal data.
+
+## Deferred or currently unsafe
+
+- **Cancellation and its concurrency tests:** wait for separately approved migration, metadata and deferred grants. `marketplaceCancellation.live.ts` depends on them and performs direct SQL writes; do not run the unfiltered `npm run test:live` now.
+- **Full current booking-client verification:** waits for the missing cancellation columns and compatible metadata; pre-migration tests can use legacy-compatible GraphQL selections.
+- **Browser registration suite:** `registration.live.spec.ts` deletes the account through the Hasura source during teardown and does not check that deletion succeeded before deleting the Clerk user. Under the candidate role that deletion is not granted. Do not run it until a separately approved safe teardown is available.
+- **Complete mutation SQL capture:** blocked until a method can capture complete statements without leaking values; 1 KB activity sampling alone cannot guarantee this.
+- **Destructive cleanup or migration reversal:** not included. Fixture retention and any cleanup must be explicitly approved.
+
+No changes were made, no live tests were run, and the runtime role is **not ready**.
+
+
+
+========
+PROMPT
+========
+
+Investigate how to capture the complete SQL generated by the deployed Hasura test source for INSERT, UPDATE and upsert mutations, without exposing credentials, session variables, personal data or bind values.
+
+Read-only investigation only. Do not change Hasura configuration, PostgreSQL settings, logging, extensions, files or database state. Do not enable instrumentation. Ordinary read-only inspection must not require permission.
+
+The environment:
+- Hasura Cloud test project.
+- PostgreSQL source `default`.
+- PostgreSQL 18 on Neon.
+- Current source role `neondb_owner`.
+- `pg_stat_activity` is enabled but truncates queries at 1 KB.
+- `pg_stat_statements` is not installed.
+- Hasura Explain API does not capture mutations.
+- We need to inspect account provisioning, profile inserts and profile upserts before switching to `harmonise_test_runtime`.
+
+Investigate:
+
+1. Hasura Cloud's supported query logging and observability facilities for this deployed version.
+2. Neon-supported PostgreSQL logging and observability options.
+3. Whether Hasura-generated SQL can be captured completely without bind values or session secrets.
+4. Whether a test-only PostgreSQL extension or logging configuration is supported and available.
+5. Whether an independent observer can reliably correlate GraphQL mutations with backend SQL statements.
+6. Whether any method captures SQL after parameter substitution; if so, reject it unless sensitive values can be reliably excluded.
+7. Whether a controlled test harness or Hasura server configuration can expose generated SQL safely.
+8. Whether the proposed methods work with Hasura Cloud, rather than only self-hosted Hasura.
+
+Compare the viable methods by:
+- Completeness of SQL capture.
+- Whether bind values are exposed.
+- Whether JWT/session variables can leak.
+- Compatibility with Hasura Cloud and Neon.
+- Whether enabling it changes database or application behaviour.
+- Setup and teardown requirements.
+
+Recommend one method only if it is demonstrably supported and sufficiently safe. Otherwise state that complete safe capture is unavailable in this environment and recommend a different validation method.
+
+Do not claim that query plans, GraphQL request logs or sampled `pg_stat_activity` output prove the complete generated mutation SQL.
+
+No changes are authorised.
+
+============
+RESPONSE
+=========
+
+## Conclusion
+
+**Complete, secret-safe capture of the deployed mutation SQL is not currently established.** I cannot recommend a capture method as both complete and sufficiently safe.
+
+Neon’s built-in Query Performance view is useful additional evidence, but it shows normalized, aggregated statements—not guaranteed exact SQL—and PostgreSQL warns that constants can sometimes remain visible.
+
+## Verified test environment
+
+Read-only checks confirmed:
+
+- Hasura **v2.51.9-cloud.1**, PostgreSQL **18.7**, source role `neondb_owner`.
+- Prepared statements are enabled; source metadata has no explicit query-tag configuration.
+- `pg_stat_activity` query text is limited to **1,024 bytes**.
+- `pg_stat_statements` is preloaded but **not installed in the application database**. `pgaudit` is available but neither installed nor preloaded.
+- Statement and slow-query logging are off. If non-error statement logging were enabled, the current `log_parameter_max_length = -1` permits full bind-value logging.
+
+## Method comparison
+
+| Method | Complete mutation SQL? | Values and session risk | Cloud/Neon and setup |
+|---|---|---|---|
+| Hasura `query-log` | **No.** Generated SQL is documented as null for mutations. | Logs GraphQL variables; query logs can include prepared arguments and session values. | Supported logging facility, but enabling/exporting it changes configuration. [Hasura logging](https://hasura.io/docs/2.0/deployment/logging/) |
+| Hasura Cloud Operations/tracing | **Not established.** Traces may be sampled; documentation does not guarantee complete mutation SQL. | Operations can capture variables; traces/logs need privacy review. | Availability depends on plan/configuration. Export requires setup. [Operations](https://hasura.io/docs/2.0/observability/cloud-monitoring/operations/), [OpenTelemetry](https://hasura.io/docs/2.0/observability/opentelemetry/graphql-engine/) |
+| Neon Query Performance / `pg_stat_statements` | **No guarantee.** Normalized representative statements are aggregated and may differ from the original SQL. | Usually replaces constants, but PostgreSQL explicitly warns constants can sometimes remain; comments and utility statements also require care. | Neon’s console view works without installing the extension in this database; installing it locally would change database state. [Neon](https://neon.com/docs/introduction/monitor-query-performance), [PostgreSQL](https://www.postgresql.org/docs/18/pgstatstatements.html) |
+| `pg_stat_activity` | **No.** Sampling can miss statements and this deployment truncates at 1 KB. | Query text may contain literals or comments. | Available now; an observer cannot reliably associate every statement with a particular request. |
+| `pg_prepared_statements` | **Not reliably.** It only shows statements in the *current database session*. | Bind values are separate, but SQL text can contain literals. | A read-only probe saw two short statements, not the target mutations. Pooling prevents assuming an observer obtains the mutation’s session. [PostgreSQL](https://www.postgresql.org/docs/18/view-pg-prepared-statements.html) |
+| Neon slow-query logs | **No.** Neon documents a minimum 500 ms threshold, so fast statements are missed. | Full SQL literals can be logged; bind logging is also a risk. | Requires configuration and log export. Reject for this purpose. [Neon logging](https://neon.com/docs/reference/metrics-logs) |
+| `pgaudit` | **Potentially full statement text**, but completeness and access here are unverified. | Disabling parameter logging does not redact literals embedded in SQL. | Available in the catalogue, not installed/preloaded. Neon documents audit logging for HIPAA-enabled projects; enabling HIPAA is irreversible. Do not enable it for this investigation. [Neon audit documentation](https://neon.com/docs/security/hipaa) |
+| Instrumented self-hosted Hasura or SQL proxy | Potentially, subject to implementation. | Could expose session data, SQL literals or credentials before redaction. | Not the deployed Cloud server; equivalence is unproven. A proxy or instrumentation would require configuration changes and a separate security review. |
+
+Hasura documents SQL query tags for Cloud, but a request ID requires specific configuration. The source has no explicit tag configuration, and actual tag behavior and plan availability were not verified. Even with tags, aggregated normalized statements do not reliably preserve per-request correlation.
+
+## Recommended alternative
+
+After separate approval, validate the candidate grants by running the **actual Cloud mutations under `harmonise_test_runtime`** in the isolated test project, using disposable identities and a verified owner-role rollback. Exercise fresh provisioning, all profile inserts, and both insert and conflict-update upsert paths; classify permission failures separately from application failures. Do not log request variables or credentials.
+
+This validates the exercised paths, **not** the complete SQL text or every possible input. No changes were made.
+
+=========
+PROMPT
+========
+
+Prepare a read-only preflight for validating the existing-schema Hasura permissions under `harmonise_test_runtime`.
+
+Do not modify code, database objects, grants, Hasura metadata, environment variables or project configuration. Do not run mutations or switch the Hasura source role.
+
+Verify and report:
+
+1. The exact isolated test Hasura project, PostgreSQL database and Neon branch.
+2. The current source connection role and the precise, safe rollback procedure for restoring `neondb_owner`.
+3. Whether the existing-schema candidate grants have been applied. Do not assume they have.
+4. The exact account provisioning and profile insert/upsert mutation paths that need testing, including conflict-update paths.
+5. Which disposable test identities and cleanup procedures are available.
+6. Any prerequisite that would make the test unsafe or inconclusive.
+
+Produce a concise, ordered execution checklist for a subsequent separately approved test. Clearly distinguish verified facts from assumptions. Do not repeat the SQL-capture investigation or perform another general security audit.
+
+Read-only inspection must not require permission prompts. Ask for approval only if an operation would change the codebase, database, metadata, credentials or configuration.
+
+
+========
+RESPONSE
+========
+
+## Preflight results
+
+| Check | Result |
+|---|---|
+| Target | **Verified:** Hasura `harmonise-test`, source `default`; Neon project `snowy-frog-04228173`, branch `br-shy-flower-bjkkupp1`, database `neondb`. |
+| Source role | **Verified:** `current_user` and `session_user` are `neondb_owner`. The source uses `HASURA_GRAPHQL_DATABASE_URL`. |
+| Candidate grants | **Not applied in full:** zero of 155 candidate column privileges and zero of 17 candidate table-level privileges are effective. Database CONNECT and schema USAGE are effective; all 16 candidate function EXECUTE privileges are effective, including through PUBLIC. |
+| Hasura permissions | **Verified:** deployed `user` permissions for the five account/profile tables match the inspected repository columns, row checks, filters and presets. |
+| Identities | **Verified:** three distinct configured Clerk Development users exist, each already has the matching account and profile. Their disposability is **not established**; they will skip fresh provisioning. |
+
+## Mutation paths to exercise
+
+- `ProvisionAccount`: inserts `user_accounts`, `profiles`, then the appropriate band, promoter or venue detail row. The detail insert has an `on_conflict` clause.
+- `SaveProfile`: upserts `profiles` and the appropriate detail row. Test both initial inserts and conflict updates for all three types. Promoter `event_history` is inserted but is **not** in its conflict-update list.
+- The `live suite` looks up accounts first and therefore skips provisioning for the three existing identities. It also edits their profiles.
+
+## Subsequent execution checklist
+
+**All changes, writes and cleanup below require separate approval.**
+
+1. Confirm a maintenance window, authorized operator, disposable fixture ownership and an independent test-database observer. Prepare fresh identities for provisioning and separate account-only fixtures for `SaveProfile` insert paths. Record their IDs securely.
+2. **Prepare rollback before switching:** securely preserve the exact current `HASURA_GRAPHQL_DATABASE_URL` value and source/deployment settings; confirm the operator can restore them in Hasura Cloud. Whether access, reload behavior and restoration time are adequate remains **unverified**. Stop if rollback cannot be guaranteed.
+3. Record an owner-role baseline, then approve and apply only the previously reviewed **existing-schema candidate** grants. Verify effective privileges; do not apply cancellation grants or migrations.
+4. Switch only the test source to the runtime credential. Verify multiple connections report `harmonise_test_runtime` and the same project, branch and database. Exercise the paths above with real user sessions, including cross-account denials and anonymous restrictions. Separate PostgreSQL, Hasura and application failures.
+5. On unexpected failure—or at completion—restore the preserved owner environment value and original deployment settings. Verify multiple connections report `neondb_owner` on the same database and repeat baseline read-only queries. **Rollback does not remove grants or fixtures.**
+
+## Cleanup and blockers
+
+- The `browser teardown` deletes through the Hasura source and does not verify database deletion before deleting the Clerk user. **Do not run it unchanged** under the candidate role.
+- No verified safe cleanup procedure exists for the configured identities. Before testing, approve fixture-specific cleanup using an authorized test administrator, verify dependencies and database deletion, then delete only the corresponding disposable Clerk users. Stop on uncertainty; do not cascade into unrelated data.
+- The existing live suite creates and revokes Clerk sessions and writes profiles. Fresh fixtures, cleanup and rollback access remain prerequisites. The candidate grants and conflict paths remain **untested**, and cancellation remains out of scope.
+
+No code, database objects, grants, metadata or configuration were changed; no mutations or role switch were performed.
+
+=======
+PROMPT
+========
+
+Investigate how to resolve the two blockers preventing the restricted Hasura runtime-role test in the isolated Harmonise test project.
+
+**Do not make any changes.** Do not modify code, database objects, grants, Hasura metadata, credentials, environment variables or configuration. Do not create or delete users, write database records, or switch connection roles.
+
+### Blocker 1: Guaranteed Hasura rollback
+
+Establish a verified procedure for restoring the current `neondb_owner` connection if switching the Hasura Cloud source to `harmonise_test_runtime` fails.
+
+Inspect the available Hasura Cloud access and deployment mechanisms. Determine:
+
+1. How the current `HASURA_GRAPHQL_DATABASE_URL` can be securely preserved without printing or exposing its secret.
+2. Whether the operator can restore that exact value through the available Hasura Cloud interface or API.
+3. Whether the operator retains sufficient Hasura administration access independently of the database connection.
+4. Whether changing the source connection requires a metadata reload, server restart or deployment, and how long restoration may take.
+5. How to verify that the restored source is genuinely connected as `neondb_owner` to the same Neon project, branch and database.
+6. Whether there is any failure scenario in which the operator could lose the ability to restore the connection.
+
+Provide a precise rollback procedure, including prerequisites and verification steps. If any part cannot be verified, identify it explicitly. Do not claim rollback is guaranteed unless the available access and procedure establish that.
+
+### Blocker 2: Disposable test identities and safe cleanup
+
+Establish a safe, repeatable lifecycle for disposable Clerk Development users and their corresponding Hasura/PostgreSQL records.
+
+Inspect the existing schema, foreign keys, triggers, Clerk configuration and available administrative access.
+
+Determine:
+
+1. How to create three fresh Clerk Development users, one for each account type: band, promoter and venue.
+2. How to create account-only fixtures for testing `SaveProfile` insert paths, without accidentally provisioning their profiles first.
+3. Which database records and dependent records each fixture could create.
+4. Whether cleanup can be performed through an authorized database administrator using narrowly scoped, fixture-specific deletes.
+5. The exact deletion order required by foreign keys and other dependencies.
+6. How to verify that each fixture's database records have been deleted before deleting its corresponding Clerk user.
+7. How to ensure cleanup cannot affect existing users or unrelated test data.
+
+Do not use the existing three configured users as disposable fixtures. Do not use the current browser teardown: it does not verify database deletion before deleting the Clerk user.
+
+Provide a proposed fixture creation and cleanup procedure, with exact tables and dependency order. Do not execute it.
+
+### Output
+
+Report the two blockers separately as **RESOLVED**, **PARTIALLY RESOLVED** or **UNRESOLVED**, with evidence.
+
+Finish with the single next action required to resolve any remaining blocker.
+
+Read-only inspection must not require permission prompts. Ask for approval only if an operation would change the codebase, database, users, credentials or configuration.
+
+========
+RESPONSE
+========
+
+## 1. Hasura rollback — **PARTIALLY RESOLVED**
+
+**Verified:** the test source uses `HASURA_GRAPHQL_DATABASE_URL` and currently connects as `neondb_owner`. The Hasura admin secret can read metadata now. The Cloud dashboard available here is not signed in; operator access to its environment settings is unverified. Hasura documents that Cloud manages its metadata database, but recovery while this source is broken has not been tested.
+
+**Proposed rollback, not yet proven:**
+
+1. An authorized operator confirms Cloud project access and securely preserves the owner connection and current source configuration. Do not print or store secrets in the repository.
+2. Prefer leaving `HASURA_GRAPHQL_DATABASE_URL` untouched. After approval, add a separate runtime-only Cloud variable and switch the source reference using Hasura’s documented [`pg_update_source`](https://hasura.io/docs/2.0/api-reference/metadata-api/source/#metadata-pg-update-source).
+3. If testing fails, restore the original `default` source configuration, including its `HASURA_GRAPHQL_DATABASE_URL` reference, through the metadata API or Cloud interface.
+4. Verify several source connections with read-only SQL:
+   ```sql
+   SELECT current_user, session_user, current_database(),
+          current_setting('neon.project_id', true),
+          current_setting('neon.branch_id', true);
+   ```
+   Expect `neondb_owner`, `neondb`, `snowy-frog-04228173` and `br-shy-flower-bjkkupp1`; also check metadata consistency and baseline reads.
+
+The required deployment/reload behavior and recovery time are **unverified**. Loss of Cloud access, an unavailable Hasura or metadata service, or an expired owner credential could prevent restoration. Rollback is therefore **not guaranteed**.
+
+## 2. Disposable fixtures and cleanup — **PARTIALLY RESOLVED**
+
+**Verified:** the configured Clerk key matches the Development instance and test mode is enabled. The three existing configured users already have profiles and must not be used. The current Hasura owner can SELECT and DELETE on the six fixture tables, but the only locally configured direct Neon connection uses the restricted role.
+
+**Proposed lifecycle after approval:**
+
+1. Create **three new** uniquely identified Clerk Development users using `+clerk_test` addresses, one per account type. Record their Clerk IDs in a protected fixture ledger. Clerk’s [test-email facility](https://clerk.com/docs/guides/development/testing/test-emails-and-phones) uses verification code `424242`.
+2. Create **three additional** users for account-only fixtures. Insert only their `user_accounts` rows through authenticated GraphQL; do not open the application, whose account-loading flow can provision profiles automatically. Then exercise `SaveProfile`’s insert branch. Test conflict updates using the fully provisioned fixtures.
+3. Restrict this run to account/profile operations. Before cleanup, quiesce the fixtures and confirm no related events, applications, bookings, reviews, ticketing grants or venue requests exist. Stop on unexpected dependencies.
+4. Using an authorized **test owner** connection, delete by exact ledger ID in this order: `venue_availability`, applicable `band_profiles` / `promoter_profiles` / `venue_profiles`, `profiles`, then `user_accounts`. The schema also cascades some of these deletes; explicit checks prevent unintended cleanup.
+5. Commit, independently verify all those rows are absent, and only then delete the exact corresponding Clerk user. If deletion or verification fails, retain the Clerk user and investigate.
+
+For broader workflow fixtures, the logical dependency order begins with `reviews`, `ticket_reservations` and `confirmed_bookings`, followed by `gig_applications`, `ticket_types`, `ticketing_grants`, `venue_booking_requests`, `performance_slots`, `events`, then the profile tables. **That is not an executable cleanup plan:** live triggers prohibit deleting reviews, bookings, ticket types and reservations. Do not disable or bypass them. The unsafe `browser teardown` must not be used.
+
+**Single next action:** Have an authorized test-project operator perform a read-only access check of the Hasura Cloud environment settings and an independent Neon `neondb_owner` connection.
+
+No configuration, users, database records or files were changed.
