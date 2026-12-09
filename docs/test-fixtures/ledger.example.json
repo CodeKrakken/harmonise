@@ -1,0 +1,21 @@
+{
+  "run_id": "REPLACE_WITH_32_LOWERCASE_HEX_DIGITS",
+  "baseline_captured_at": null,
+  "baseline_complete": false,
+  "webhooks_reviewed": false,
+  "clients_quiesced": false,
+  "approval_reference": null,
+  "protected_users": [
+    { "clerk_id": null, "email": null },
+    { "clerk_id": null, "email": null },
+    { "clerk_id": null, "email": null }
+  ],
+  "fixtures": [
+    { "clerk_id": null, "email": null, "account_type": "band", "state": "fully_provisioned" },
+    { "clerk_id": null, "email": null, "account_type": "band", "state": "account_only" },
+    { "clerk_id": null, "email": null, "account_type": "promoter", "state": "fully_provisioned" },
+    { "clerk_id": null, "email": null, "account_type": "promoter", "state": "account_only" },
+    { "clerk_id": null, "email": null, "account_type": "venue", "state": "fully_provisioned" },
+    { "clerk_id": null, "email": null, "account_type": "venue", "state": "account_only" }
+  ]
+}

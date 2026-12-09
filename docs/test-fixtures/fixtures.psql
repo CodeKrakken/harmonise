@@ -1,0 +1,19 @@
+\set ON_ERROR_STOP on
+\set ECHO none
+\set VERBOSITY terse
+\pset pager off
+\getenv fixture_ledger HARMONISE_FIXTURE_LEDGER_JSON
+\getenv fixture_mode HARMONISE_FIXTURE_MODE
+BEGIN ISOLATION LEVEL READ COMMITTED;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+\ir assert-target.sql
+CREATE TEMP TABLE fixture_input (
+  document jsonb NOT NULL,
+  mode text NOT NULL
+) ON COMMIT DROP;
+INSERT INTO pg_temp.fixture_input (document, mode)
+VALUES (:'fixture_ledger'::jsonb, :'fixture_mode');
+\ir fixture-procedure.sql
+COMMIT;
+\echo Fixture phase committed successfully. Follow the runbook before the next phase.

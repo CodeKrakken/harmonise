@@ -264,6 +264,11 @@ have been independently verified as disposable.
 
 #### Live test environment
 
+For an approval-gated, six-user account/profile fixture lifecycle, see the
+[creation runbook](docs/test-fixtures/create.md) and separate
+[owner-only cleanup runbook](docs/test-fixtures/cleanup.md). These templates do
+not authorize execution and must not be used with existing test users.
+
 `npm run test:live` (GraphQL, three Clerk Development identities) and
 `npm run e2e:live` (browser registration and sign-in) run only against the
 verified test services: `harmonise-test.hasura.app`, its Neon test database

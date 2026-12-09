@@ -1,0 +1,51 @@
+mutation ProvisionBandFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: band_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_band_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: band_profiles_pkey
+      update_columns: [website, social_links, media_links, technical_details]
+    }
+  ) { profile_id }
+}
+
+mutation ProvisionPromoterFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: promoter_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_promoter_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: promoter_profiles_pkey
+      update_columns: [typical_event_sizes]
+    }
+  ) { profile_id }
+}
+
+mutation ProvisionVenueFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: venue_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_venue_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: venue_profiles_pkey
+      update_columns: [capacity, address, facilities]
+    }
+  ) { profile_id }
+}
+
+mutation CreateAccountOnlyFixture($account: user_accounts_insert_input!) {
+  insert_user_accounts_one(object: $account) { id }
+}

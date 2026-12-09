@@ -5326,3 +5326,1772 @@ For broader workflow fixtures, the logical dependency order begins with `reviews
 **Single next action:** Have an authorized test-project operator perform a read-only access check of the Hasura Cloud environment settings and an independent Neon `neondb_owner` connection.
 
 No configuration, users, database records or files were changed.
+
+==========
+PROMPT
+=======
+
+Investigate the safe creation and cleanup of disposable account/profile test fixtures for the Harmonise test environment.
+
+Do not make changes, create users, execute mutations, delete records, modify database objects or alter configuration.
+
+We have verified:
+- Hasura project: `harmonise-test`
+- Neon project: `snowy-frog-04228173`
+- Neon branch: `br-shy-flower-bjkkupp1`
+- Database: `neondb`
+- Independent `neondb_owner` access is available.
+- Hasura Cloud administration access is available.
+- Three existing Clerk Development users already have matching account/profile records. They must not be used as disposable fixtures.
+
+Investigate the current repository, database schema, foreign keys, triggers and Hasura metadata.
+
+Establish:
+
+1. The exact authenticated GraphQL operations needed to create:
+   - A fresh band account and profile.
+   - A fresh promoter account and profile.
+   - A fresh venue account and profile.
+   - An account-only fixture for each role, with no profile created.
+
+2. Whether account-only fixtures can safely be created without triggering automatic profile provisioning. Identify any application flow or database trigger that could create profiles automatically.
+
+3. Every database table that these operations can write to, including indirect writes caused by triggers.
+
+4. The exact foreign-key dependencies for deleting these fixtures.
+
+5. A safe cleanup procedure using `neondb_owner`, restricted to the exact fixture IDs. Include:
+   - Pre-deletion dependency checks.
+   - Required deletion order.
+   - Explicit checks that no unrelated records will be affected.
+   - A transaction and rollback strategy.
+   - Post-commit verification that all fixture records are absent.
+
+6. Confirm whether Clerk Development users can be deleted independently after database cleanup has been verified, and identify the exact administrative mechanism available in this project.
+
+Do not assume cascading deletes are safe. Do not disable triggers, bypass constraints or use the existing browser teardown.
+
+Output:
+- A precise fixture creation procedure.
+- A precise cleanup procedure.
+- Any remaining uncertainties or blockers.
+- The single next action required.
+
+Keep the investigation limited to account/profile fixtures. Do not investigate unrelated application workflows.
+
+Read-only inspection must not require permission prompts. Ask for approval only for operations that change the codebase, database, users or configuration.
+
+========
+RESPONSE
+========
+
+I’ll trace account/profile provisioning, then inspect the isolated test database’s foreign keys, triggers and permissions to establish a fixture-specific cleanup procedure. I won’t execute any mutations or deletes.
+
+Read , lines 1 to 260
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/accountProfileStore.ts",
+  "view_range": [
+    1,
+    260
+  ]
+}
+
+Find files matching `**/*{account,Account,clerk,Clerk,teardown}*`
+
+Read , lines 5320 to 5382
+Completed with input: {
+  "path": "/home/pea/code/harmonise/react-native-migration.txt",
+  "view_range": [
+    5320,
+    5382
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/tables.yaml"
+}
+
+Read , lines 270 to 560
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/accountProfileStore.ts",
+  "view_range": [
+    270,
+    560
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/account.ts"
+}
+
+Read , lines 1 to 220
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/clerkTokens.ts",
+  "view_range": [
+    1,
+    220
+  ]
+}
+
+Search for `deleteUser|api.clerk.com|provisionAccount|createBasicProfile`
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/public_user_accounts.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/public_profiles.yaml"
+}
+
+Ran terminal command: node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs'; import {parseEnv} from 'node:util';
+try {const e=parseEnv(readFileSync('frontend/.env.test.local','utf8'));console.log('Available relevant variable names:',Object.keys(e).filter(k=>/DATABASE|HASURA|CLERK_SECRET/.test(k)).sort().join(', ')); console.log('pg library:',!!(await import('pg')).default.Client);} catch {console.log('Unable to inspect test configuration safely');process.exitCode=1;}
+NODE
+
+Read , lines 1 to 160
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/e2e-live/registration.live.spec.ts",
+  "view_range": [
+    1,
+    160
+  ]
+}
+
+Read , lines 80 to 148
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/components/profileStore/profileStore.ts",
+  "view_range": [
+    80,
+    148
+  ]
+}
+
+Read , lines 365 to 430
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    365,
+    430
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/public_band_profiles.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/public_promoter_profiles.yaml"
+}
+
+Read 
+Completed with input: {
+  "path": "/home/pea/code/harmonise/hasura/metadata/databases/default/tables/public_venue_profiles.yaml"
+}
+
+Ran terminal command: node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs'; import {parseEnv} from 'node:util'; import pg from 'pg';
+const tables=['user_accounts','profiles','band_profiles','promoter_profiles','venue_profiles','venue_availability'];
+let db; let stage='load guarded runtime connection';
+try {
+ const e=parseEnv(readFileSync('frontend/.env.test.local','utf8')); const u=new URL(e.HARMONISE_TEST_DATABASE_URL);
+ if(u.hostname!=='ep-calm-block-bjb0kh11-pooler.c-3.eu-west-2.aws.neon.tech'||!['postgres:','postgresql:'].includes(u.protocol)||(u.port&&u.port!=='5432')||u.pathname!=='/neondb'||decodeURIComponent(u.username)!=='harmonise_test_runtime'||u.hash||[...u.searchParams].some(([k,v])=>!((k==='sslmode'&&['require','verify-full'].includes(v))||(k==='channel_binding'&&v==='require')))) throw Error('guard');
+ u.search=''; db=new pg.Client({connectionString:u.href,ssl:{rejectUnauthorized:true},connectionTimeoutMillis:10000,statement_timeout:15000}); await db.connect();await db.query('BEGIN READ ONLY');
+ const id=(await db.query("SELECT current_user AS role,current_database() AS database,current_setting('neon.project_id',true) AS project,current_setting('neon.branch_id',true) AS branch")).rows[0];
+ if(id.role!=='harmonise_test_runtime'||id.database!=='neondb'||id.project!=='snowy-frog-04228173'||id.branch!=='br-shy-flower-bjkkupp1') throw Error('identity'); console.log('DIRECT IDENTITY',JSON.stringify(id));
+ const qs=[
+ ['COLUMNS',`SELECT c.relname AS table,a.attname AS column,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull AS not_null,pg_get_expr(d.adbin,d.adrelid) AS default_expression FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname='public' AND c.relname=ANY($1) AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`],
+ ['RELATED CONSTRAINTS',`SELECT con.conname,con.contype,con.conrelid::regclass::text AS child,con.confrelid::regclass::text AS parent,pg_get_constraintdef(con.oid,true) AS definition,con.convalidated,con.condeferrable,con.condeferred FROM pg_constraint con WHERE con.conrelid IN (SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1)) OR (con.contype='f' AND con.confrelid IN (SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1))) ORDER BY child,con.conname`],
+ ['NONINTERNAL TRIGGERS',`SELECT c.relname AS table,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid,true) AS definition,p.oid::regprocedure::text AS function,pg_get_functiondef(p.oid) AS function_definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid WHERE n.nspname='public' AND c.relname=ANY($1) AND NOT t.tgisinternal ORDER BY c.relname,t.tgname`],
+ ['RULES',`SELECT c.relname AS table,r.rulename,pg_get_ruledef(r.oid,true) AS definition FROM pg_rewrite r JOIN pg_class c ON c.oid=r.ev_class JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1) ORDER BY c.relname,r.rulename`],
+ ['TABLE FLAGS',`SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity,c.relkind,has_table_privilege('neondb_owner',c.oid,'SELECT') AS owner_select,has_table_privilege('neondb_owner',c.oid,'DELETE') AS owner_delete FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1) ORDER BY c.relname`]
+ ];
+ for(const [label,sql] of qs){stage=label;console.log(label,JSON.stringify((await db.query(sql,[tables])).rows));}
+ await db.query('ROLLBACK');await db.end();db=undefined;
+ stage='Hasura identity';
+ const request=async(path,body)=>{const r=await fetch('https://harmonise-test.hasura.app'+path,{method:'POST',headers:{'content-type':'application/json','x-hasura-admin-secret':e.HASURA_GRAPHQL_ADMIN_SECRET},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.error||j.errors)throw Error('API error');return j;};
+ const h=await request('/v2/query',{type:'run_sql',args:{source:'default',read_only:true,sql:"SELECT current_user,current_database(),current_setting('neon.project_id',true),current_setting('neon.branch_id',true)"}});
+ if(!Array.isArray(h.result)||h.result[1]?.[0]!=='neondb_owner'||h.result[1]?.[1]!=='neondb'||h.result[1]?.[2]!=='snowy-frog-04228173'||h.result[1]?.[3]!=='br-shy-flower-bjkkupp1')throw Error('Hasura identity guard');console.log('HASURA SOURCE IDENTITY',JSON.stringify(h.result));
+ stage='read relevant deployed metadata';const result=await request('/v1/metadata',{type:'export_metadata',args:{}});const md=result.metadata??result;const source=md.sources?.find(s=>s.name==='default');if(!source)throw Error('missing source');
+ console.log('DEPLOYED FIXTURE METADATA',JSON.stringify(source.tables.filter(t=>t.table.schema==='public'&&tables.includes(t.table.name)).map(t=>({table:t.table,insert_permissions:t.insert_permissions,select_permissions:t.select_permissions,update_permissions:t.update_permissions,delete_permissions:t.delete_permissions,event_trigger_names:(t.event_triggers??[]).map(x=>x.name)}))));
+ console.log('SOURCE URL REFERENCE',JSON.stringify({from_env:source.configuration?.connection_info?.database_url?.from_env??'not an environment reference'}));
+} catch(err){console.log('STOPPED',stage,'; details suppressed for secret safety; SQLSTATE:',/^[0-9A-Z]{5}$/.test(err?.code??'')?err.code:'unavailable');process.exitCode=1;}finally{if(db)await db.end().catch(()=>{});}
+NODE
+
+Ran terminal command: node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs';
+const lines=readFileSync('/tmp/1796840173879-copilot-tool-output-9364-8f265c7b-2945-48ba-a74e-49f202901f9b.txt','utf8').split('\n');
+for(const label of ['RELATED CONSTRAINTS','NONINTERNAL TRIGGERS','RULES','TABLE FLAGS','HASURA SOURCE IDENTITY']) {const line=lines.find(l=>l.startsWith(label+' ')); if(line){console.log('\n'+label);for(const row of JSON.parse(line.slice(label.length+1)))console.log(JSON.stringify(row));}}
+NODE
+
+Ran terminal command: node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs';const lines=readFileSync('/tmp/1796840173879-copilot-tool-output-9364-8f265c7b-2945-48ba-a74e-49f202901f9b.txt','utf8').split('\n');
+for(const label of ['COLUMNS','DEPLOYED FIXTURE METADATA']) {const line=lines.find(l=>l.startsWith(label+' '));if(!line)continue;console.log('\n'+label);const rows=JSON.parse(line.slice(label.length+1));for(const r of rows)console.log(label==='COLUMNS'?`${r.table}.${r.column}: ${r.type}; not_null=${r.not_null}; default=${r.default_expression}`:JSON.stringify({table:r.table.name,insert:r.insert_permissions,update:r.update_permissions,delete:r.delete_permissions,event_triggers:r.event_trigger_names,select_roles:r.select_permissions?.map(x=>x.role)}));}
+NODE
+
+Search for `getOwnProfile|saveOwnProfile|saveProfile\(|getProfileById|createBasicProfile`
+
+Find files matching `**/*{webhook,Webhook}*`
+
+Read , lines 1 to 100
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/liveTestConfig.ts",
+  "view_range": [
+    1,
+    100
+  ]
+}
+
+The live schema has no custom triggers or rewrite rules on the account/profile tables, and no Hasura event triggers on them. Account-only creation therefore has no automatic database provisioning path. I’ll check the remaining references and GraphQL input shapes to make the proposed cleanup precise.
+
+Ran terminal command: node --input-type=module <<'NODE'
+import {readFileSync} from 'node:fs';import{parseEnv}from'node:util';
+let stage='load test secret';try{const e=parseEnv(readFileSync('frontend/.env.test.local','utf8'));const call=async(path,body,role=false)=>{const h={'content-type':'application/json','x-hasura-admin-secret':e.HASURA_GRAPHQL_ADMIN_SECRET};if(role){h['x-hasura-role']='user';h['x-hasura-user-id']='fixture-inspection-only';}const r=await fetch('https://harmonise-test.hasura.app'+path,{method:'POST',headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();const j=await r.json();if(j.error||j.errors)throw Error();return j;};
+stage='identity';const id=await call('/v2/query',{type:'run_sql',args:{source:'default',read_only:true,sql:"SELECT current_database(),current_setting('neon.project_id',true),current_setting('neon.branch_id',true)"}});if(JSON.stringify(id.result?.[1])!==JSON.stringify(['neondb','snowy-frog-04228173','br-shy-flower-bjkkupp1']))throw Error();
+stage='reference columns';const cols=await call('/v2/query',{type:'run_sql',args:{source:'default',read_only:true,sql:"SELECT c.relname,a.attname,format_type(a.atttypid,a.atttypmod) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relname NOT IN ('user_accounts','profiles','band_profiles','promoter_profiles','venue_profiles','venue_availability') AND a.attnum>0 AND NOT a.attisdropped AND (a.atttypid='text'::regtype OR a.attname LIKE '%id%') ORDER BY c.relname,a.attnum"}});console.log('NONFIXTURE REFERENCE COLUMNS',JSON.stringify(cols.result));
+stage='GraphQL user-role introspection';const names=['user_accounts_insert_input','profiles_insert_input','band_profiles_insert_input','promoter_profiles_insert_input','venue_profiles_insert_input'];const fields=names.map((n,i)=>`t${i}: __type(name:"${n}"){name inputFields{name type{kind name ofType{kind name}}}}`).join('\n');const schema=await call('/v1/graphql',{query:`query FixtureInputInspection { ${fields} root: __type(name:"mutation_root"){ fields {name args{name type{kind name ofType{kind name}}}}}}`},true);const root=schema.data.root;console.log('GRAPHQL INPUTS',JSON.stringify(Object.fromEntries(Object.entries(schema.data).filter(([k])=>k!=='root'))));console.log('GRAPHQL FIXTURE MUTATIONS',JSON.stringify(root.fields.filter(f=>['insert_user_accounts_one','insert_profiles_one','insert_band_profiles_one','insert_promoter_profiles_one','insert_venue_profiles_one'].includes(f.name))));
+console.log('Clerk administrative key available in selected test configuration:',Boolean(e.CLERK_SECRET_KEY?.startsWith('sk_test_')));
+}catch{console.log('Inspection stopped at',stage,'; error details suppressed for secret safety.');process.exitCode=1;}
+NODE
+
+"Fetch Web Content" failed
+Completed with input: {"url":"https://clerk.com/docs/reference/backend-api/2026-08-20/tag/users/delete/users/%7Buser_id%7D"}
+Tool execution failed: Error: Failed to fetch https://clerk.com/docs/reference/backend-api/2026-08-20/tag/users/delete/users/%7Buser_id%7D - status code 404
+
+Search for `clerk|webhook|user.deleted|user.created`
+
+Search for `(function createAccountProfileStore|function profileDetailsInput|function pro...`
+
+Fetched [https://clerk.com/docs/reference/backend/user/delete-user](https://clerk.com/docs/reference/backend/user/delete-user)
+Completed with input: {"url":"https://clerk.com/docs/reference/backend/user/delete-user"}
+
+Fetched [https://hasura.io/docs/2.0/mutations/postgres/multiple-mutations/](https://hasura.io/docs/2.0/mutations/postgres/multiple-mutations/)
+Completed with input: {"url":"https://hasura.io/docs/2.0/mutations/postgres/multiple-mutations/"}
+
+Read , lines 1 to 52
+Completed with input: {
+  "path": "/home/pea/code/harmonise/native/backend.ts",
+  "view_range": [
+    1,
+    52
+  ]
+}
+
+Read , lines 240 to 267
+Completed with input: {
+  "path": "/home/pea/code/harmonise/frontend/RemoteApp.tsx",
+  "view_range": [
+    240,
+    267
+  ]
+}
+
+## Findings
+
+Read-only inspection confirmed:
+
+- **Neon:** project `snowy-frog-04228173`, branch `br-shy-flower-bjkkupp1`, database `neondb`.
+- **Direct connection:** `harmonise_test_runtime`.
+- **Hasura:** `harmonise-test`, source `default`, currently connecting as `neondb_owner`.
+- The six relevant tables have **no custom PostgreSQL triggers, rewrite rules or Hasura event triggers**. Their defaults contain only constants and `now()`.
+- `neondb_owner` has SELECT and DELETE privileges on all six tables.
+- Deployed account/profile permissions and the `user` GraphQL input schema support the operations below.
+
+**No users, records, privileges, configuration or application files were changed. No mutations or deletes were executed.**
+
+## 1. Precise fixture creation procedure
+
+### Prerequisites
+
+After separate approval:
+
+1. Create **six fresh Clerk Development users**: one fully provisioned and one account-only fixture for each account type.
+2. Maintain a protected fixture ledger containing each exact Clerk ID, unique email, account type, intended fixture state and run identifier.
+3. Explicitly exclude the three existing users. Never select fixtures for cleanup by email prefix, name or creation date.
+4. Before provisioning, use owner-level read-only checks to establish:
+   - No ledger ID exists in any account/profile table.
+   - No ledger email already exists in `user_accounts`.
+5. Do not launch Harmonise with these users. Obtain their `hasura` JWTs through an approved Development authentication mechanism.
+
+The existing token mechanism is documented in `clerkTokens.ts`. It creates and revokes Clerk sessions, so using it requires separate approval.
+
+### Authentication for every GraphQL operation
+
+Send to `https://harmonise-test.hasura.app/v1/graphql` with:
+
+```text
+Authorization: Bearer <that fixture user's Clerk hasura JWT>
+x-hasura-role: user
+Content-Type: application/json
+```
+
+**Do not use the Hasura admin secret for fixture creation.** The JWT must identify the ledger’s Clerk user. Hasura presets `id` and `profile_id` from that identity; omit those fields from inputs.
+
+### Fully provisioned fixtures
+
+These reproduce the existing `provisioning implementation`.
+
+**Band:**
+
+```graphql
+mutation ProvisionBandFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: band_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_band_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: band_profiles_pkey
+      update_columns: [website, social_links, media_links, technical_details]
+    }
+  ) { profile_id }
+}
+```
+
+**Promoter:**
+
+```graphql
+mutation ProvisionPromoterFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: promoter_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_promoter_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: promoter_profiles_pkey
+      update_columns: [typical_event_sizes]
+    }
+  ) { profile_id }
+}
+```
+
+**Venue:**
+
+```graphql
+mutation ProvisionVenueFixture(
+  $account: user_accounts_insert_input!
+  $profile: profiles_insert_input!
+  $details: venue_profiles_insert_input!
+) {
+  insert_user_accounts_one(object: $account) { id }
+  insert_profiles_one(object: $profile) { id }
+  insert_venue_profiles_one(
+    object: $details
+    on_conflict: {
+      constraint: venue_profiles_pkey
+      update_columns: [capacity, address, facilities]
+    }
+  ) { profile_id }
+}
+```
+
+For each operation, use these variable shapes, substituting the fixture’s ledger values:
+
+```json
+{
+  "account": {
+    "account_type": "<band|promoter|venue>",
+    "name": "<unique fixture name>",
+    "email": "<unique fixture email>"
+  },
+  "profile": {
+    "account_type": "<same account type>",
+    "name": "<same fixture name>",
+    "contact_email": "<same fixture email>"
+  },
+  "details": {}
+}
+```
+
+Replace `details` as follows:
+
+| Type | Exact basic-profile details |
+|---|---|
+| Band | `{"website":"","social_links":[],"media_links":[],"technical_details":""}` |
+| Promoter | `{"event_history":[],"typical_event_sizes":""}` |
+| Venue | `{"capacity":0,"address":"","facilities":[]}` |
+
+These match `basic profile defaults`. The database supplies omitted base-profile defaults, including `is_basic = true`.
+
+All three mutation fields target the same PostgreSQL source and execute in one transaction, according to [Hasura’s multiple-mutation semantics](https://hasura.io/docs/2.0/mutations/postgres/multiple-mutations/). Require:
+
+- No GraphQL errors.
+- Both returned `id` values and `profile_id` equal the fixture’s Clerk ID.
+- Owner-level verification of exactly one account, one base profile and one matching detail row; no other detail rows or availability row.
+
+Do not blindly retry after an ambiguous network failure: inspect the recorded state first.
+
+### Account-only fixtures
+
+Run this separately under each account-only user’s JWT:
+
+```graphql
+mutation CreateAccountOnlyFixture($account: user_accounts_insert_input!) {
+  insert_user_accounts_one(object: $account) { id }
+}
+```
+
+Variables:
+
+```json
+{
+  "account": {
+    "account_type": "<band|promoter|venue>",
+    "name": "<unique fixture name>",
+    "email": "<unique fixture email>"
+  }
+}
+```
+
+Require one matching `user_accounts` row and **zero** matching rows in `profiles`, all three detail tables and `venue_availability`.
+
+### Automatic provisioning: what can happen?
+
+| Path | Behaviour |
+|---|---|
+| Account-only GraphQL mutation | Inserts only `user_accounts`; no inspected database mechanism creates profiles. |
+| Native account loading | Provisions all three rows **only if the account is absent**. An existing account returns immediately: `account.ts`. |
+| Web account loading | Likewise provisions when no account exists: `RemoteApp.tsx`. |
+| Profile reads | Do not backfill missing profiles; the UI reports the missing profile. |
+| Explicit `SaveProfile` | Can create a base profile and matching detail row through upserts: `accountProfileStore.ts`. |
+
+Thus account-only fixtures are supported, but keep them outside the application and invoke `SaveProfile` only when intentionally testing that transition.
+
+### Complete database write footprint
+
+| Operation | Tables written |
+|---|---|
+| Band provisioning | `user_accounts`, `profiles`, `band_profiles` |
+| Promoter provisioning | `user_accounts`, `profiles`, `promoter_profiles` |
+| Venue provisioning | `user_accounts`, `profiles`, `venue_profiles` |
+| Account-only creation | `user_accounts` |
+| Subsequent `SaveProfile` | `profiles` and the matching detail table |
+
+No indirect application-table writes or sequence increments were identified for these operations. In particular, venue provisioning **does not create `venue_availability`**.
+
+## 2. Exact foreign-key dependencies
+
+Live `pg_constraint` inspection established:
+
+| Child → parent | Columns | ON DELETE |
+|---|---|---|
+| `profiles` → `user_accounts` | `id → id`, plus `(id, account_type)` | CASCADE, both constraints |
+| Each detail table → `profiles` | `profile_id → id`, plus `(profile_id, account_type) → (id, account_type)` | CASCADE, both constraints |
+| `venue_availability` → `venue_profiles` | `venue_id → profile_id` | CASCADE |
+| `events` → `promoter_profiles` | `promoter_id → profile_id` | NO ACTION |
+| `gig_applications` → `band_profiles` | `band_id → profile_id` | NO ACTION |
+| `confirmed_bookings` → band/promoter detail tables | `band_id`, `promoter_id` | NO ACTION |
+| `reviews` → `profiles` | `reviewer_id`, `reviewee_id` | NO ACTION |
+| `ticketing_grants` → `profiles` | `profile_id → id` | NO ACTION |
+| `venue_booking_requests` → `venue_profiles` | `venue_id → profile_id` | NO ACTION |
+
+These foreign keys are validated and non-deferrable. No additional incoming foreign keys to the six scoped tables were found.
+
+## 3. Precise cleanup procedure
+
+**This is a proposed procedure, not authorization to execute it.**
+
+### A. Preconditions and identity checks
+
+Use the independently available **`neondb_owner` connection**, not the restricted runtime credential.
+
+Verify the authenticated role, database, project and branch before any write. Reinspect relevant foreign keys and triggers immediately before cleanup; stop if they differ from the inspected schema.
+
+Quiesce all fixture clients and automation. Prevent re-provisioning during cleanup and verification; session revocation alone may not immediately invalidate already-issued JWTs.
+
+Load exact IDs and emails from the fixture ledger using bound parameters:
+
+- `$1::text[]`: exact fixture Clerk IDs.
+- `$2::text[]`: exact fixture emails.
+
+Require unique IDs, one-to-one ledger mappings, and explicit disjointness from the three protected existing users.
+
+### B. Transaction and row locks
+
+Start a normal **READ COMMITTED** transaction with bounded lock and statement timeouts. Lock existing fixture rows in this order, sorting IDs within each statement:
+
+1. `user_accounts`, by `id`, `FOR UPDATE`.
+2. `profiles`, by `id`, `FOR UPDATE`.
+3. `band_profiles`, by `profile_id`, `FOR UPDATE`.
+4. `promoter_profiles`, by `profile_id`, `FOR UPDATE`.
+5. `venue_profiles`, by `profile_id`, `FOR UPDATE`.
+
+For example:
+
+```sql
+SELECT id
+FROM public.user_accounts
+WHERE id = ANY($1::text[])
+ORDER BY id
+FOR UPDATE;
+```
+
+Use equivalent statements for the other four tables. Parent-row locks block concurrent inserts needing foreign-key references to those rows. Stop on timeout; do not terminate other sessions.
+
+After acquiring locks, use subsequent statements to check the latest committed dependencies and compare every fixture’s rows against its ledger:
+
+- Exact ID, account type and email match.
+- Account-only fixtures have no profile/detail rows.
+- Provisioned fixtures have exactly their expected profile/detail rows.
+- No unexpected cross-type detail rows exist.
+
+Do not use name patterns or broaden the ID set to resolve discrepancies.
+
+### C. Pre-deletion dependency checks
+
+Run inside the transaction; **every count must be zero**:
+
+```sql
+SELECT 'events' AS dependency, count(*) AS rows
+FROM public.events
+WHERE promoter_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'gig_applications', count(*)
+FROM public.gig_applications
+WHERE band_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'confirmed_bookings', count(*)
+FROM public.confirmed_bookings
+WHERE band_id = ANY($1::text[])
+   OR promoter_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'reviews', count(*)
+FROM public.reviews
+WHERE reviewer_id = ANY($1::text[])
+   OR reviewee_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'ticketing_grants', count(*)
+FROM public.ticketing_grants
+WHERE profile_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'venue_booking_requests', count(*)
+FROM public.venue_booking_requests
+WHERE venue_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'venue_availability', count(*)
+FROM public.venue_availability
+WHERE venue_id = ANY($1::text[])
+
+UNION ALL
+SELECT 'ticket_reservations_by_email', count(*)
+FROM public.ticket_reservations
+WHERE attendee_email = ANY($2::text[]);
+```
+
+The reservation-email check is conservative: that field is **not a foreign key**, but a match indicates possible out-of-scope fixture use.
+
+**If any check fails, ROLLBACK and investigate. Do not delete the dependent records.** Even `venue_availability` is unexpected for account/profile-only fixtures.
+
+### D. Explicit deletion order
+
+After all assertions pass, execute only these parameterized deletes:
+
+```sql
+DELETE FROM public.band_profiles
+WHERE profile_id = ANY($1::text[])
+RETURNING profile_id;
+
+DELETE FROM public.promoter_profiles
+WHERE profile_id = ANY($1::text[])
+RETURNING profile_id;
+
+DELETE FROM public.venue_profiles
+WHERE profile_id = ANY($1::text[])
+RETURNING profile_id;
+
+DELETE FROM public.profiles
+WHERE id = ANY($1::text[])
+RETURNING id;
+
+DELETE FROM public.user_accounts
+WHERE id = ANY($1::text[])
+RETURNING id;
+```
+
+Compare every returned ID set and count with the locked, ledger-validated inventory. Any discrepancy means **ROLLBACK**.
+
+This deliberately removes children before parents rather than relying on CASCADE. Under the checked dependencies, parent deletions should have no remaining child rows to cascade into. No deletion touches unrelated IDs.
+
+### E. Verification and commit
+
+Before commit, require zero fixture rows across:
+
+- `user_accounts.id`
+- `profiles.id`
+- All three detail tables’ `profile_id`
+- `venue_availability.venue_id`
+
+Repeat the dependency checks. Commit only after all assertions pass.
+
+Then establish a **new owner connection/transaction** and repeat those absence checks against the same verified environment. This is the post-commit verification gate.
+
+Before commit, failures are recoverable with `ROLLBACK`. After commit, SQL rollback is no longer available; therefore **do not delete Clerk users until independent verification succeeds**.
+
+## 4. Clerk deletion after database cleanup
+
+**Yes—Clerk users can be deleted separately after verified database cleanup.** There is no PostgreSQL foreign key to Clerk.
+
+The project already uses this administrative mechanism:
+
+```text
+DELETE https://api.clerk.com/v1/users/{exact_fixture_clerk_id}
+Authorization: Bearer <verified Development secret key>
+```
+
+Evidence: `registration.live.spec.ts` and [Clerk’s documented deletion API](https://clerk.com/docs/reference/backend/user/delete-user).
+
+For an approved cleanup:
+
+1. Verify the key belongs to the intended Development instance—not merely that it starts with `sk_test_`.
+2. Retrieve the exact ledger user and verify its identity before deleting it.
+3. Delete only that ID after database absence is confirmed.
+4. Verify Clerk subsequently reports that user absent.
+5. Repeat database absence checks to detect asynchronous recreation.
+
+**Do not use the existing teardown.** It does not check the SQL response or verify database deletion before deleting the Clerk user.
+
+## Remaining uncertainties
+
+- The selected local test configuration currently contains **no Clerk administrative key**. Development administrative access and any remotely configured Clerk webhooks were not independently inspected. Repository inspection found no Clerk webhook handler, but that cannot exclude external integrations.
+- Actual mutation success and cleanup behaviour remain untested, intentionally. Catalog inspection and GraphQL introspection establish the proposed paths, not an executed fixture lifecycle.
+- Quiescence and schema stability must be ensured during the eventual run; arbitrary concurrent administrator activity cannot be made safe by this procedure alone.
+
+**Single next action:** Have the Clerk Development operator perform a read-only check of the intended instance’s administrative access and user lifecycle webhook subscriptions, confirming that fixture creation/deletion cannot trigger unaccounted external provisioning.
+
+=========
+PROMPT
+========
+
+Work in `/home/pea/code/harmonise`.
+
+Prepare a safe, repeatable procedure for creating and cleaning up six disposable Clerk Development test fixtures against the isolated `harmonise-test` Hasura project and its Neon test database.
+
+**This is an implementation task, not an execution task.**
+
+### Strict restrictions
+- Do not connect to or modify Clerk, Hasura or Neon.
+- Do not create or delete users or database records.
+- Do not execute SQL mutations, GraphQL mutations or migrations.
+- Do not apply database grants or change Hasura metadata.
+- Do not read, print or expose secrets.
+- Do not use existing Clerk users as fixtures.
+- Do not modify application behaviour or production configuration.
+- Do not install dependencies.
+- Read-only repository inspection is permitted without requesting approval.
+
+### Fixtures required
+
+Six fresh Clerk Development users:
+
+| Account type | Fixture state |
+|---|---|
+| Band | Fully provisioned |
+| Band | Account only |
+| Promoter | Fully provisioned |
+| Promoter | Account only |
+| Venue | Fully provisioned |
+| Venue | Account only |
+
+Use unique emails and a protected fixture ledger recording each fixture's exact Clerk ID, email, account type, intended state and run ID.
+
+Never assume a failed network request means a mutation failed. Require state inspection before any retry.
+
+### Creation procedure
+
+Document how to create the six Clerk users and obtain their individual Hasura JWTs.
+
+Use the authenticated Hasura GraphQL endpoint and the `user` role, never the admin secret, for fixture provisioning.
+
+For fully provisioned fixtures, create the account, profile and matching role-detail row in one GraphQL mutation operation. Omit IDs supplied by Hasura JWT presets.
+
+For account-only fixtures, create only the `user_accounts` row.
+
+Use the existing schema and actual GraphQL input types. Verify every field and conflict constraint against the repository and current tracked metadata before including it in a mutation.
+
+Document the exact expected database footprint for each fixture type.
+
+### Cleanup procedure
+
+Prepare a separate cleanup procedure using the independent `neondb_owner` connection.
+
+It must:
+1. Verify the target project, branch, database and role.
+2. Require an explicit fixture ledger.
+3. Reject IDs or emails belonging to existing users.
+4. Check all known foreign-key and email-based dependencies before deletion.
+5. Abort and roll back if any dependency exists.
+6. Lock and recheck the exact fixture rows.
+7. Delete only the fixture's own rows, explicitly and in child-first order:
+   `band_profiles`, `promoter_profiles`, `venue_profiles`, `profiles`, `user_accounts`.
+8. Verify exact deleted IDs and zero remaining rows before commit.
+9. Verify absence again using a fresh owner connection after commit.
+10. Only then permit deletion of the corresponding Clerk users.
+11. Verify Clerk deletion and recheck database absence afterwards.
+
+Never delete dependent bookings, applications, reviews, reservations or other user data to make cleanup succeed. Never disable triggers or constraints.
+
+### Deliverables
+
+- A concise fixture creation runbook.
+- A separate cleanup runbook.
+- Any necessary SQL or GraphQL templates, with explicit placeholders and validation.
+- A fixture ledger template.
+- A clear preflight checklist and abort conditions.
+
+Prefer `psql` with safely bound parameters for database cleanup. Do not rely on SQL Editor parameter support without verifying it.
+
+### Tests and final report
+
+Add tests for any scripts or validation logic introduced, without connecting to external services.
+
+Report:
+- Files created or changed.
+- How fixture creation works.
+- How cleanup works.
+- Every assumption that remains unverified.
+- The exact manual steps required before anything can be executed.
+
+Do not execute the procedures.
+
+
+===========
+RESPONSE
+========
+
+Implemented **offline only**. No services were contacted, secrets read, dependencies installed or procedures executed.
+
+### Files
+
+Created:
+- `Creation runbook`
+- `Cleanup runbook`
+- `Ledger template`
+- `GraphQL operations`
+- `psql entry point`
+- `Target guard`
+- `SQL validation and cleanup`
+- `Offline tests`
+
+Updated `README.md` with runbook links. Existing migration-log changes were left untouched.
+
+### How it works
+
+**Creation:** documents six fresh Clerk users, individual JWT acquisition and authenticated `user`-role GraphQL provisioning. Full fixtures use one three-field mutation; account-only fixtures insert only the account.
+
+**Cleanup:** requires the protected ledger and owner identity, checks foreign-key/email dependencies, locks and validates fixture rows, deletes child-first, verifies exact deleted IDs and checks absence before commit. Separate fresh-connection verification gates subsequent Clerk deletion and final database verification.
+
+### Before execution
+
+1. Obtain separate execution approval.
+2. Confirm deployed schema/metadata, Clerk Development access and lifecycle integrations.
+3. Capture the complete protected-user baseline; prepare the private ledger.
+4. Configure psql 16+, secure owner credentials and fixture-client quiescence.
+5. Follow the runbooks’ phase commands without automatic retries.
+
+These external conditions, pooled-connection behaviour and actual lifecycle outcomes remain **unverified**.
+
+### Tests
+
+Added in-memory coverage for cleanup, preservation of unrelated rows, protected-user collisions, dependencies, unexpected profiles, malformed ledgers and target rejection. **Not run.**
+
+Manual offline test command:
+
+```sh
+npm test -- backend/hasura/disposableFixtures.test.ts
+```
+
+
+=========
+PROMPT
+========
+
+Review the disposable fixture tooling you just implemented in `/home/pea/code/harmonise`.
+
+This is a strictly read-only security review. Do not edit files, execute scripts or SQL, connect to external services, inspect secrets, or create/delete records. Reading files and running read-only Git inspection commands is permitted without approval.
+
+Inspect every new file and the README changes, especially:
+- Fixture creation runbook.
+- Cleanup runbook.
+- Ledger template.
+- GraphQL operations.
+- psql entry point and target guard.
+- SQL validation and cleanup implementation.
+- Offline tests.
+
+Assess the actual implementation, not merely the documentation.
+
+Check specifically:
+
+1. **Target protection:** Can the tooling positively identify the exact Neon project, branch, database and expected role? Can an incorrect or production target ever pass?
+2. **Ledger safety:** Are fixture IDs, emails, account types and states validated? Are protected-user collisions checked against a complete baseline? Are malformed, duplicate or unexpected entries rejected?
+3. **SQL safety:** Are all values passed as bound parameters? Are identifiers fixed or safely quoted? Can input influence arbitrary SQL?
+4. **Transaction safety:** Are locks acquired in a safe order? Are dependencies rechecked after locking? Do all failures roll back? Can concurrent application activity create a dependency during cleanup?
+5. **Deletion safety:** Are only exact fixture rows deleted? Are all known foreign-key and email dependencies checked? Are returned deleted IDs compared with the expected set? Is absence verified before commit?
+6. **Connection safety:** Is the owner connection demonstrably independent of Hasura's runtime connection? Are pooled connections, transaction boundaries and fresh-connection verification handled correctly?
+7. **Clerk lifecycle:** Does the procedure prevent Clerk deletion before database cleanup is independently verified? Does it detect possible asynchronous recreation?
+8. **Creation safety:** Are the GraphQL operations valid against the actual schema and metadata? Are all six fixtures distinct? Are ambiguous mutation outcomes handled without blind retries?
+9. **Tests:** Do the tests genuinely exercise the SQL implementation and failure paths, or do they only test a simplified substitute?
+
+For every finding, provide:
+- Severity: Critical / High / Medium / Low.
+- Exact file and line numbers.
+- The specific failure scenario.
+- Whether it is verified or only a potential concern.
+- The smallest correction required.
+
+Conclude with one verdict:
+- SAFE TO PREPARE FOR CONTROLLED EXECUTION
+- NOT SAFE — CORRECTIONS REQUIRED
+
+Do not make corrections. Do not execute anything.
+
+
+=========
+RESPONSE
+==========
+
+## Findings
+
+| # | Severity | File | Lines | Vulnerability | Confidence |
+|---|----------|------|-------|---------------|------------|
+| 1 | 🟡 MEDIUM | `fixture-procedure.sql` | 146–182, 234–254 | RLS-hidden dependencies can escape checks before cascading deletion or modification | 9/10 |
+| 2 | ⚪ LOW | `disposableFixtures.test.ts` | 91–176 | Tests do not establish rollback after deletion has begun | 9/10 |
+
+### 1. Dependency inspection does not fail closed against child-table RLS
+
+**Verified implementation gap; conditional failure scenario—not established in the current deployed database.**
+
+The procedure rejects RLS on the six scoped tables at `lines 97–117`. However, it discovers incoming foreign keys from **other tables** and queries those children without checking their RLS configuration.
+
+A failure scenario is:
+
+1. An external child table references a fixture through `ON DELETE CASCADE`, `SET NULL` or `SET DEFAULT`.
+2. RLS hides its referencing rows from `neondb_owner`, for example through forced RLS.
+3. The dependency query reports no visible references.
+4. PostgreSQL’s referential-integrity actions bypass RLS and delete or modify the hidden child records.
+
+This could violate the requirement never to touch dependent or unrelated records.
+
+**Current-schema qualification:** checked-in migrations contain no RLS-enabling statements. The known cascading `venue_availability` dependency is covered by the existing guard. The concern becomes active with an unsupported or changed external dependency. The runbook’s general schema inspection requirement does not make the implementation itself fail closed.
+
+**Smallest correction:** reject every discovered incoming-FK child with RLS enabled before scanning its rows. Add a regression test covering a hidden cascading dependency and document this explicit preflight requirement.
+
+### 2. Rollback-after-deletion is not tested
+
+**Verified coverage gap, not evidence that PostgreSQL rollback is broken.**
+
+The tests execute the actual SQL procedure and the harness issues `ROLLBACK` on errors. However, tested failures occur **before deletion**. No case establishes that an error after an earlier delete restores the complete fixture inventory.
+
+The implementation can raise after a delete when returned IDs differ from expectations at `lines 247–253`.
+
+**Smallest correction:** add an in-memory case that fails after at least one deletion, then verifies that every fixture row and unrelated row remains intact.
+
+## Assessment against the requested checks
+
+| Area | Assessment |
+|---|---|
+| **Target protection** | The `guard` checks current/session roles, database, project and branch. Missing or different values abort. The documented connection pins the test hostname and verified TLS. Authenticity of Neon’s reported settings and live pooled-session behaviour cannot be independently established through repository inspection alone. |
+| **Ledger safety** | Six distinct IDs/emails, valid type/state combinations, run-specific emails and protected-user collisions are checked. **Baseline completeness remains an operator attestation**, not an executable guarantee. Shape checks cannot prove the snapshot includes every pre-existing user. |
+| **SQL safety** | No arbitrary SQL input path was identified. The `psql wrapper` uses SQL-quoted literals, not protocol-bound parameters. Procedure values use `USING`; identifiers are fixed or formatted with `%I`. |
+| **Transaction safety** | Root-first row locking and subsequent dependency checks protect ordinary FK insertion paths. Errors abort the transaction. **Non-FK reservation-email writes remain dependent on manually established quiescence.** They are not prevented by the fixture row locks. |
+| **Deletion safety** | Deletions use exact ledger IDs, child-first ordering, exact returned-ID comparisons and pre-commit absence checks. The RLS finding is the material exception to dependency visibility. |
+| **Connection safety** | The documented owner connection goes directly to Neon rather than through Hasura. Independence of its actual credentials is operational, not demonstrated by the files. Fresh-process verification is documented but not enforced automatically. |
+| **Clerk lifecycle** | Database verification gates Clerk deletion **procedurally**, not programmatically. Final database checks address possible recreation, but completion depends on identifying and allowing relevant asynchronous processing to settle. |
+| **Creation safety** | GraphQL fields, input types, presets and conflict constraints match repository schema/metadata. Six fixture combinations are distinguished. Ambiguous outcomes require inspection before retry. Deployed compatibility remains unverified. |
+| **Tests** | They exercise the actual procedure SQL against PGlite, not merely a substitute implementation. They use a reduced supporting schema and do not cover the psql wrapper, concurrency, pooling, independent connections or external lifecycle gates. |
+
+No files were changed, scripts or SQL executed, services contacted, or secrets inspected.
+
+## Verdict
+
+**NOT SAFE — CORRECTIONS REQUIRED**
+
+============
+PROMPT
+=============
+
+Correct the two findings from the disposable-fixture security review.
+
+Work in `/home/pea/code/harmonise`.
+
+### Strict restrictions
+- Do not connect to Clerk, Hasura or Neon.
+- Do not execute live SQL or GraphQL operations.
+- Do not create or delete real records.
+- Do not change migrations, Hasura metadata or application behaviour.
+- Do not inspect or expose secrets.
+
+### 1. Fail closed on RLS-enabled dependency tables
+
+In `fixture-procedure.sql`, inspect every table discovered as an incoming foreign-key child of the six fixture-scoped tables.
+
+Before querying dependency rows or deleting anything:
+- Determine whether each child table has row-level security enabled or forced.
+- Abort cleanup if either condition applies.
+- Include the exact schema and table name in the error.
+- Do not silently skip the table or assume the owner can see all its rows.
+
+Keep existing dependency checks and deletion safeguards intact.
+
+Add an offline regression test that creates an incoming cascading foreign key to a fixture table, enables RLS on the child table, and verifies cleanup aborts before deleting anything. Verify both fixture and unrelated rows remain intact.
+
+### 2. Test rollback after deletion has begun
+
+Extend `disposableFixtures.test.ts` using the actual SQL procedure.
+
+Create a test that deliberately causes a failure after at least one fixture deletion has occurred but before the transaction commits.
+
+Verify after rollback:
+- Every original fixture row exists with its original values.
+- Every unrelated row remains unchanged.
+- No fixture row has been partially deleted.
+- The error is surfaced to the caller.
+
+The test must exercise the real procedure and transaction rollback, not a mocked deletion function.
+
+### Final validation
+
+Run:
+
+`npm test -- backend/hasura/disposableFixtures.test.ts`
+
+Also run:
+
+`git diff --check`
+
+Report:
+- Exact files changed.
+- The new RLS guard and its position in the procedure.
+- How the rollback test forces a post-deletion failure.
+- Test results.
+- Any remaining limitations.
+
+Do not execute any live fixture procedure.
+
+=========
+RESPONSE
+=========
+
+I’ll add the RLS guard and both regression tests, then run only the requested offline test file and Git whitespace check.
+
+Read , lines 1 to 310
+Completed with input: {
+  "path": "/home/pea/code/harmonise/docs/test-fixtures/fixture-procedure.sql",
+  "view_range": [
+    1,
+    310
+  ]
+}
+
+Read , lines 1 to 300
+Completed with input: {
+  "path": "/home/pea/code/harmonise/backend/hasura/disposableFixtures.test.ts",
+  "view_range": [
+    1,
+    300
+  ]
+}
+
+Ran terminal command: git --no-pager status --short; git --no-pager diff --stat
+
+Read , lines 22 to 76
+Completed with input: {
+  "path": "/home/pea/code/harmonise/docs/test-fixtures/cleanup.md",
+  "view_range": [
+    22,
+    76
+  ]
+}
+
+Edit , , 
+
+Ran terminal command: npm test -- backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: git diff --check
+Tool execution failed with exit code 2
+
+Edit , 
+
+The first offline run passed. I’ve also covered the case where an incoming child is itself a scoped table, so its RLS error names the table rather than returning a generic error. The Git check found pre-existing issues in the migration log; I’ll leave those untouched and rerun validation.
+
+Ran terminal command: npm test -- backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: git diff --check; git --no-pager status --short
+
+Read , lines 90 to 165
+Completed with input: {
+  "path": "/home/pea/code/harmonise/docs/test-fixtures/fixture-procedure.sql",
+  "view_range": [
+    90,
+    165
+  ]
+}
+
+Corrected both findings.
+
+### Files changed
+- `fixture-procedure.sql`
+- `disposableFixtures.test.ts`
+- `cleanup.md`
+
+### Changes
+- **RLS guard:** Before dependency reads or deletion, checks every incoming-FK child of all six scoped tables. Enabled or forced RLS aborts with the exact schema/table name. Child-table locks prevent concurrent RLS configuration changes.
+- **Rollback test:** The real procedure deletes the band detail first. Promoter deletion then triggers a test-only constraint failure that explicitly confirms the band row is already absent. After rollback, complete row snapshots—including unrelated records—must match their original values.
+
+### Validation
+- Requested offline tests: **15 passed**.
+- `git diff --check`: **failed on pre-existing issues** in `react-native-migration.txt`: a conflict marker and trailing whitespace. Left untouched.
+
+No external services or live fixture procedures were accessed or executed. Live concurrency, pooling, psql-wrapper behaviour and external lifecycle guarantees remain unverified.
+
+=========
+PROMPT
+======
+
+Work in `/home/pea/code/harmonise`.
+
+Perform a strictly read-only review. Do not edit files, execute SQL or GraphQL, contact external services, create or delete records, or run migrations.
+
+Review the exact changes to:
+- `docs/test-fixtures/fixture-procedure.sql`
+- `backend/hasura/disposableFixtures.test.ts`
+- `docs/test-fixtures/cleanup.md`
+
+Check the implementation against these requirements:
+
+1. **RLS guard**
+   - Every incoming foreign-key child table is checked before dependency inspection or deletion.
+   - Both `relrowsecurity` and `relforcerowsecurity` are checked.
+   - Either condition causes an abort identifying the exact schema and table.
+   - The guard cannot silently skip a child table, including one that is itself among the six scoped tables.
+   - Check whether the locking approach actually prevents relevant concurrent changes.
+
+2. **Rollback test**
+   - The test executes the actual cleanup procedure SQL.
+   - It provably causes a failure after at least one fixture row has been deleted, but before commit.
+   - It verifies that all fixture and unrelated rows are restored exactly.
+   - It would fail if the transaction did not roll back.
+
+3. **Cleanup safety**
+   - Check deletion order, dependency checks, exact-ID constraints, row-count comparisons and final absence verification.
+   - Identify any path that could delete or modify unrelated records.
+   - Check that the runbook accurately describes the implemented safeguards and limitations.
+
+4. **Change integrity**
+   - Report the exact diff for these three files.
+   - Confirm whether any unrelated files were changed.
+   - Do not treat the known `react-native-migration.txt` whitespace/conflict-marker issues as new findings.
+
+Return:
+- PASS/FAIL for each requirement.
+- Any remaining blocker, with file and line references.
+- Whether the implementation is ready for a separately reviewed live-operation plan.
+
+Do not perform any live operation or recommend executing the cleanup yet.
+
+=========
+RESPONSE
+=========
+
+## Review result
+
+| Requirement | Result | Evidence |
+|---|---|---|
+| Incoming-FK children of all six scoped tables checked first | **PASS** | `Procedure` discovers and checks children before dependency-row inspection or deletion. |
+| Both RLS flags checked; exact table identified | **PASS** | Checks `relrowsecurity OR relforcerowsecurity`; exception includes schema-qualified child name. |
+| Scoped children cannot bypass the guard | **PASS** | The child scan precedes the generic scoped-table guard. `Regression test` covers `public.venue_availability`. |
+| Relevant concurrent configuration changes blocked | **PASS** | Scoped-table `ROW EXCLUSIVE` locks precede discovery; child `ACCESS SHARE` locks precede flag checks. These conflict with relevant FK/RLS DDL. They **do not prevent ordinary DML**; documented quiescence remains necessary. |
+| Rollback test uses actual procedure | **PASS** | `Test harness` executes the SQL file, not a mock. |
+| Failure provably follows deletion and precedes commit | **PASS** | `Failure-injection test` raises only after observing the fixture band row absent during the later promoter deletion. |
+| Original fixture and unrelated rows restored exactly | **PASS** | Complete row-value snapshots of all eight test tables are compared. A failed transaction left unrolled back would also prevent the subsequent snapshot queries from succeeding. |
+| Child-first deletion, exact IDs and final absence | **PASS** | `Deletion implementation` checks sorted returned-ID sets, then absence across all six scoped tables. |
+| Runbook matches safeguards and limitations | **PASS** | `Runbook` describes the guard, locking and offline-test limitations accurately. |
+| Exact historical diff independently available from Git | **FAIL — provenance limitation** | These three files are untracked and absent from `HEAD`; Git cannot establish their pre-correction contents. The recorded correction patch is reproduced below. |
+
+### Remaining blockers
+
+**No remaining code-level blocker was identified for preparing a separately reviewed live-operation plan.**
+
+Operational prerequisites remain unverified: deployed schema/configuration, complete protected-user baseline, quiescence, external integrations, pooled connections and independent post-commit verification. None is established by this source review.
+
+## Recorded correction diff
+
+This is the correction recorded in the conversation, **not an independently recoverable Git historical diff**.
+
+### `fixture-procedure.sql`
+
+Inserted immediately after the six scoped-table locks:
+
+```diff
++  FOR dependency IN
++    SELECT DISTINCT child.oid AS child_oid, child_ns.nspname AS child_schema,
++           child.relname AS child_table
++    FROM pg_constraint con
++    JOIN pg_class parent ON parent.oid = con.confrelid
++    JOIN pg_namespace parent_ns ON parent_ns.oid = parent.relnamespace
++    JOIN pg_class child ON child.oid = con.conrelid
++    JOIN pg_namespace child_ns ON child_ns.oid = child.relnamespace
++    WHERE con.contype = 'f' AND parent_ns.nspname = 'public'
++      AND parent.relname IN ('user_accounts', 'profiles', 'band_profiles',
++                            'promoter_profiles', 'venue_profiles', 'venue_availability')
++    ORDER BY child_ns.nspname, child.relname, child.oid
++  LOOP
++    -- Prevent RLS configuration changes between this check and dependency reads.
++    EXECUTE format('LOCK TABLE %I.%I IN ACCESS SHARE MODE',
++      dependency.child_schema, dependency.child_table);
++    IF EXISTS (
++      SELECT FROM pg_class
++      WHERE oid = dependency.child_oid AND (relrowsecurity OR relforcerowsecurity)
++    ) THEN
++      RAISE EXCEPTION 'Fixture operation refused: RLS enabled or forced on incoming-FK child %',
++        format('%I.%I', dependency.child_schema, dependency.child_table);
++    END IF;
++  END LOOP;
++
+```
+
+Existing dependency inspection and deletion safeguards were retained.
+
+### `disposableFixtures.test.ts`
+
+Added snapshot helper:
+
+```diff
++  async function snapshotRows() {
++    const tables = [
++      "user_accounts", "profiles", "band_profiles", "promoter_profiles", "venue_profiles",
++      "venue_availability", "ticket_reservations", "fixture_dependency",
++    ];
++    const snapshots = [];
++    for (const table of tables) {
++      const { rows } = await database.query(
++        `SELECT to_jsonb(t) AS row FROM public.${table} t ORDER BY to_jsonb(t)::text`,
++      );
++      snapshots.push([table, rows]);
++    }
++    return Object.fromEntries(snapshots);
++  }
++
+```
+
+Added regression cases:
+
+```diff
++  it.each(["enabled", "forced", "enabled and forced"])(
++    "rejects an RLS-%s cascading child before deleting any rows",
++    async (configuration) => {
++      const ledger = fixtureLedger();
++      await seedFixtures(ledger);
++      await database.query(
++        "INSERT INTO public.fixture_dependency (profile_id) VALUES ($1), ($2)",
++        [ledger.fixtures[0].clerk_id, "user_baseline0"],
++      );
++      if (configuration !== "forced") {
++        await database.exec("ALTER TABLE public.fixture_dependency ENABLE ROW LEVEL SECURITY");
++      }
++      if (configuration !== "enabled") {
++        await database.exec("ALTER TABLE public.fixture_dependency FORCE ROW LEVEL SECURITY");
++      }
++      const before = await snapshotRows();
++      await expect(runPhase("cleanup", ledger)).rejects.toThrow(
++        "RLS enabled or forced on incoming-FK child public.fixture_dependency",
++      );
++      expect(await snapshotRows()).toEqual(before);
++    },
++  );
++
++  it("restores every original row when a constraint fails after band deletion", async () => {
++    const ledger = fixtureLedger();
++    await seedFixtures(ledger);
++    await database.exec(`
++      ALTER TABLE public.profiles ADD COLUMN rollback_promoter_id text
++        REFERENCES public.promoter_profiles(profile_id) ON DELETE SET NULL;
++      CREATE FUNCTION public.fail_after_band_deletion() RETURNS boolean
++      LANGUAGE plpgsql AS $failure$
++      BEGIN
++        IF NOT EXISTS (
++          SELECT FROM public.band_profiles WHERE profile_id = 'user_fixture0'
++        ) THEN
++          RAISE EXCEPTION 'Injected failure after fixture band deletion';
++        END IF;
++        RETURN true;
++      END
++      $failure$;
++      ALTER TABLE public.profiles ADD CONSTRAINT rollback_after_band_deletion
++        CHECK (rollback_promoter_id IS NOT NULL OR public.fail_after_band_deletion());
++    `);
++    await database.query(
++      "UPDATE public.profiles SET rollback_promoter_id = $1 WHERE id = $2",
++      [ledger.fixtures[2].clerk_id, ledger.fixtures[0].clerk_id],
++    );
++    const before = await snapshotRows();
++    await expect(runPhase("cleanup", ledger)).rejects.toThrow(
++      "Injected failure after fixture band deletion",
++    );
++    expect(await snapshotRows()).toEqual(before);
++  });
++
++  it("names an RLS-enabled child even when it is also a scoped table", async () => {
++    const ledger = fixtureLedger();
++    await seedFixtures(ledger);
++    await database.exec("ALTER TABLE public.venue_availability ENABLE ROW LEVEL SECURITY");
++    const before = await snapshotRows();
++    await expect(runPhase("cleanup", ledger)).rejects.toThrow(
++      "RLS enabled or forced on incoming-FK child public.venue_availability",
++    );
++    expect(await snapshotRows()).toEqual(before);
++  });
++
+```
+
+### `cleanup.md`
+
+```diff
+ - All catalog-discovered incoming foreign keys are inspected, including composite
+-  keys and additional/new dependencies. References from rows outside the five
+-  deletion sets abort, including CASCADE references.
++  keys and additional/new dependencies. Before reading dependency rows, every
++  incoming-FK child of all six scoped tables is locked against RLS changes and
++  checked for enabled or forced RLS. Either condition aborts with the exact child
++  schema/table, even if the owner could bypass its policies. References from rows
++  outside the five deletion sets abort, including CASCADE references.
+```
+
+```diff
+-body against synthetic local rows, not Neon or Clerk. They do not prove psql
++body against synthetic local rows, not Neon or Clerk, including RLS-child rejection
++and full row-value restoration after a constraint failure following a deletion.
++They do not prove psql
+```
+
+## Change integrity and readiness
+
+The recorded correction modified **only these three files**. Other dirty/untracked files already existed, including `README.md` and `react-native-migration.txt`. Their presence is not attributed to this correction; the known migration-log issues are not new findings.
+
+**Ready for a separately reviewed live-operation plan: YES.** This is not approval or a recommendation to execute cleanup.
+
+No files were edited, tests or SQL executed, or external services contacted during this review.
+
+==========
+PROMPT
+==========
+
+Work in `/home/pea/code/harmonise`.
+
+Prepare a step-by-step plan for running the six disposable Clerk/Hasura/Neon test fixtures and subsequently cleaning them up safely.
+
+**Planning and inspection only. Do not execute anything.**
+
+Do not:
+- Connect to Neon, Hasura or Clerk.
+- Execute SQL, GraphQL, migrations or shell scripts that mutate state.
+- Create, modify or delete users, sessions, database records, roles or permissions.
+- Read, print or expose secrets or environment-variable values.
+- Change any files.
+
+Inspect the existing fixture creation and cleanup runbooks, scripts, SQL, tests and relevant repository configuration.
+
+The plan must cover:
+
+1. **Target verification:** confirm the exact Neon project, branch, database and Hasura project/source. Specify independent checks that prevent accidentally targeting production.
+2. **Protected-user baseline:** establish how every existing user ID and email is inventoried and protected against fixture collisions. Identify what cannot be verified automatically.
+3. **Fixture creation:** exact six-user matrix, Clerk Development user creation, JWT acquisition, GraphQL operations, expected rows and independent verification.
+4. **Quiescence:** identify all application processes, sessions, automation and integrations that must be stopped or prevented from writing during cleanup. Explain limitations of JWT/session revocation.
+5. **Cleanup preflight:** exact ledger validation, target checks, RLS checks, foreign-key dependency checks, non-FK email dependency checks, required locks and required privileges.
+6. **Cleanup execution:** identify the exact approved command and connection required, transaction boundaries, deletion order and expected results. Do not invent commands or credentials.
+7. **Independent verification:** explain how to verify database absence using a fresh independent owner connection before deleting any Clerk users.
+8. **Clerk deletion:** specify how to delete only the six ledger-matched Development users, followed by verification that they are absent.
+9. **Failure and recovery:** describe what to do after failures at each stage. Never recommend deleting dependencies, bypassing safeguards or continuing after an ambiguous result.
+10. **Evidence:** list the outputs and checks that must be recorded to establish success.
+
+For every step, classify it as:
+- already verified from repository evidence;
+- requiring operator verification;
+- requiring a future live operation.
+
+Explicitly identify any remaining blocker. Do not assume that a documented procedure has been operationally tested.
+
+Return the ordered plan, exact commands only where they already exist in the repository, and a clear go/no-go checklist. Do not execute the plan.
+
+
+========
+RESPONSE
+========
+
+# Six-fixture execution and cleanup plan
+
+**Planning only.** I inspected repository files; no commands, SQL, GraphQL or service operations were executed. No files or secrets were read beyond the permitted repository configuration, and no files were changed.
+
+**Current decision: NO-GO for live execution until the operator gates below are satisfied.** Repository safeguards do not establish deployed configuration or operational success.
+
+### Classification
+
+- **[R] Repository-verified:** established by inspected source.
+- **[O] Operator verification required:** must be independently established before proceeding.
+- **[L] Future live operation:** requires separate approval; not performed here.
+
+## 1. Establish scope and target identity
+
+**[R]** The runbooks and `target guard` specify:
+
+| Service | Required target |
+|---|---|
+| Neon project | `snowy-frog-04228173` |
+| Neon branch | `br-shy-flower-bjkkupp1` |
+| Database | `neondb` |
+| Independent cleanup login | `neondb_owner` |
+| Hasura project | `harmonise-test` |
+| Hasura source | `default` |
+| GraphQL endpoint | `https://harmonise-test.hasura.app/v1/graphql` |
+| Clerk | Development instance `mighty-sparrow-6930.clerk.accounts.dev` |
+
+**[O]** Before any fixture creation:
+
+1. Independently confirm the Neon project/branch and endpoint mapping in its administration interface.
+2. Confirm Hasura Cloud project identity and inspect source `default`, without retrieving or displaying its connection secret.
+3. Through separately approved read-only checks, establish that the Hasura source and independent owner connection identify the same Neon project, branch and database.
+4. Confirm the Clerk administrative credential belongs to the intended Development instance. A test-key prefix alone is insufficient.
+5. Confirm deployed schema, defaults, constraints, Hasura permissions, presets, conflict constraints and absence of unexpected triggers/rules match the runbooks.
+
+**Production safeguards:** use the explicitly pinned hostname, verified TLS, independent administrative target checks and SQL project/branch/database/role assertions together. Do not rely on a friendly project name or a credential variable’s name.
+
+**[R]** `Hasura CLI configuration` defaults to localhost. It is not target-verification evidence. No CLI migration or metadata application is part of this plan.
+
+**Abort:** any mismatch, unverifiable identity or deployed drift.
+
+## 2. Establish quiescence and the protected-user baseline
+
+**[O]** Identify all potential writers:
+
+- Web browsers, native apps and background/reconnecting clients using fixture identities.
+- Live tests, browser tests and their teardown hooks.
+- Manual API clients and token/session automation.
+- Clerk lifecycle webhooks, Hasura event triggers and external provisioning workers.
+- Scheduled jobs, deployments, administrative scripts and other operators.
+
+Keep these fixture-writing paths inactive through final verification. Do not indiscriminately disable unrelated services.
+
+**[R]** The checked-in `CI workflow` runs ordinary tests, not the live suites. This does **not** establish that external workflows or manually launched jobs are absent.
+
+**[O]** Before creating users:
+
+1. Fully paginate the existing Clerk Development users.
+2. Inventory every existing ID and **all** email aliases.
+3. Inventory existing database account IDs/emails.
+4. Merge them into a protected baseline, explicitly including the three existing configured identities.
+5. Record capture time, provenance and operator sign-off. Prevent relevant concurrent user creation from invalidating the snapshot.
+
+**[R]** SQL checks collisions against the supplied baseline but cannot prove completeness, provenance or truthful review flags.
+
+**JWT limitation:** revoking a session may not immediately invalidate an already-issued JWT accepted by Hasura. Establish token expiry or equivalent isolation; do not assume revocation instantly stops writes.
+
+## 3. Prepare the private ledger and recovery arrangements
+
+**[O]** Prepare a private copy of `the ledger template`:
+
+- Outside the repository.
+- Directory permissions `0700`; ledger `0600`.
+- Fresh 32-character lowercase hexadecimal run ID.
+- Complete protected baseline and capture timestamp.
+- Concrete approval reference.
+- Truthful lifecycle flags.
+- Six intended fixture combinations; exact returned Clerk IDs added during creation.
+
+Never store passwords, JWTs or connection strings in the ledger.
+
+Use the documented email/name conventions in `the creation runbook`. Do not substitute existing users.
+
+**[O]** Identify the recovery operator before starting. The cleanup routine intentionally rejects partial provisioning. An interrupted or unexpected footprint requires a separately inspected recovery plan—not ledger manipulation or broader deletion.
+
+## 4. Create exactly six Clerk Development users
+
+**[L]** After creation approval, use the verified Development dashboard or the documented Clerk user-creation API. Create:
+
+| Account type | Intended state | GraphQL operation |
+|---|---|---|
+| Band | Fully provisioned | `ProvisionBandFixture` |
+| Band | Account only | `CreateAccountOnlyFixture` |
+| Promoter | Fully provisioned | `ProvisionPromoterFixture` |
+| Promoter | Account only | `CreateAccountOnlyFixture` |
+| Venue | Fully provisioned | `ProvisionVenueFixture` |
+| Venue | Account only | `CreateAccountOnlyFixture` |
+
+Record each exact Clerk ID immediately.
+
+**Failure handling:** after a timeout or ambiguous result, inspect the exact intended email and compare against the pre-run baseline. Do not blindly retry, adopt a baseline user or create replacement identities.
+
+## 5. Run the database preflight phase
+
+**[O]** Confirm:
+
+- psql 16+ and the required meta-command support.
+- Secure owner authentication through the pinned endpoint.
+- Appropriate privileges: database TEMPORARY; schema USAGE; catalog/dependency visibility; row-locking privileges; DELETE on the five cleanup tables; required table-lock permissions.
+- No grants are needed or implicitly authorized by this plan.
+
+**[L]** Use the existing command from `the cleanup runbook`, initially with mode `preflight`:
+
+```sh
+cd /home/pea/code/harmonise
+HARMONISE_FIXTURE_LEDGER_JSON="$(cat /ABSOLUTE/PRIVATE/PATH/ledger.json)" \
+HARMONISE_FIXTURE_MODE=preflight \
+env -u PGHOSTADDR -u PGSERVICE -u PGOPTIONS \
+psql -X --no-password \
+  'host=ep-calm-block-bjb0kh11-pooler.c-3.eu-west-2.aws.neon.tech port=5432 dbname=neondb user=neondb_owner sslmode=verify-full' \
+  --file=docs/test-fixtures/fixtures.psql
+```
+
+This is a repository-existing template, **not an execution instruction now**. Replace only the private ledger placeholder and use approved private authentication.
+
+**[R]** Preflight requires zero fixture rows and dependencies. It creates session-local temporary storage and takes locks; it is not a purely read-only transaction.
+
+## 6. Obtain individual JWTs and provision
+
+**[L]** Follow the existing mechanism described in `the creation runbook` and `Clerk token helper`:
+
+1. Resolve the exact ledger email to the exact ledger Clerk ID.
+2. Create that user’s session.
+3. Request its `hasura` template token.
+4. Revoke the created session, including failure paths.
+
+Keep JWTs only in memory. Verify expected subject, user ID and role claims without logging tokens. Hasura must validate their signatures.
+
+**[L]** Submit the appropriate named operation from `the GraphQL template`:
+
+- Individual fixture JWT.
+- `user` role.
+- No Hasura admin secret.
+- No explicit preset IDs.
+- One operation per fixture.
+- Full provisioning uses one three-field mutation against the same source.
+
+Require no GraphQL errors and exact returned-ID matches.
+
+**[L]** Independently inspect persisted state through the owner connection after each operation:
+
+| Fixture state | Account | Base profile | Matching detail | Other details/availability |
+|---|---:|---:|---:|---:|
+| Fully provisioned | 1 | 1 | 1 | 0 |
+| Account only | 1 | 0 | 0 | 0 |
+
+Expected total: **six accounts, three profiles, one row in each detail table, zero availability rows**. No other application writes are expected.
+
+Do not launch the application or invoke `SaveProfile` on account-only fixtures.
+
+**Ambiguous result:** inspect first. Partial or unexpected state means stop and preserve the ledger; do not repeat provisioning automatically.
+
+## 7. Approve cleanup against the actual inventory
+
+**[O]** Re-establish quiescence and validate the ledger against current exact IDs, emails, types and states.
+
+**[R]** `The procedure` enforces:
+
+- Six unique IDs/emails and all six type/state combinations.
+- Protected-user disjointness.
+- Exact account identity and expected profile/detail footprint.
+- Scoped-table locks, root-first fixture row locks and subsequent dependency checks.
+- Incoming-FK child locks followed by checks of both RLS flags.
+- Rejection of RLS-enabled/forced children, naming schema/table.
+- All discovered incoming FK dependencies, including composite keys.
+- No unrelated account/profile using a fixture email.
+- No fixture venue availability or matching reservation email.
+
+Known external FK dependencies include events, applications, bookings, reviews, ticketing grants and venue requests.
+
+**Abort:** any dependency, RLS/configuration surprise, identity mismatch, timeout or partial footprint. Never delete dependencies or bypass safeguards.
+
+## 8. Execute cleanup only after its separate approval
+
+**[L]** Use the same documented command in a **new psql process**, changing mode to `cleanup`.
+
+**[R]** `The entry point` uses:
+
+- One READ COMMITTED transaction.
+- Five-second lock timeout.
+- Thirty-second statement timeout.
+- Stop-on-error.
+- Target assertions before temporary ledger loading.
+- Explicit COMMIT only after successful checks.
+
+Deletion order:
+
+1. Band details.
+2. Promoter details.
+3. Venue details.
+4. Profiles.
+5. Accounts.
+
+Expected deleted counts are **1, 1, 1, 3, 6**, respectively. The procedure compares exact sorted returned-ID sets—not merely counts—and requires zero scoped fixture rows before commit.
+
+Ordinary DML is not globally blocked. Non-FK email checks and post-commit stability still depend on quiescence.
+
+## 9. Independently verify database absence
+
+**[L]** Start another fresh owner connection using the documented command with mode `verify`.
+
+Require:
+
+- Correct role, database, project and branch.
+- Exit status zero.
+- Zero fixture rows across all six scoped tables.
+- No detected dependencies or email collisions.
+
+A fresh client connection may reuse a pooled server backend; it still establishes a new connection/transaction and reruns the target assertions.
+
+**Do not delete any Clerk user before this gate succeeds.**
+
+## 10. Delete only the ledger-matched Clerk users
+
+**[L]** For each of the six IDs:
+
+1. Re-read it through the verified Development administrative interface.
+2. Match ID/email against the protected ledger and baseline.
+3. Delete that exact user through the documented dashboard/API mechanism.
+4. Confirm its exact-ID lookup returns the documented not-found result while administrative access otherwise remains valid.
+
+Authentication failures and timeouts are not absence.
+
+Do not run `the existing browser teardown`; it does not independently verify database cleanup.
+
+## 11. Final verification and evidence closure
+
+**[L]** After relevant asynchronous deliveries have settled, use another fresh owner connection and run mode `verify` again.
+
+**[O]** If webhook processing cannot be bounded or inspected, report final completion as **unverified**, not successful.
+
+Record privately:
+
+- Approved scope, operator and run ID.
+- Target identity checks and deployed metadata/schema comparison.
+- Baseline provenance and completeness attestation.
+- Quiescence arrangements and JWT-expiry rationale.
+- Six exact fixture identities and verified creation footprints.
+- Per-operation outcome and resolved ambiguities.
+- Cleanup phase exit status and independent absence-verification outcomes.
+- Clerk exact-ID deletion/absence results.
+- Final database verification and asynchronous-processing status.
+
+Keep credentials, tokens and connection secrets out of evidence.
+
+## Failure and recovery rules
+
+| Failure | Required response |
+|---|---|
+| Wrong/unverifiable target | Stop before any write. |
+| Incomplete baseline or unexpected integration | Stop before user creation. |
+| Ambiguous user/session/mutation request | Inspect exact state; no automatic retry. |
+| Partial provisioning | Preserve identities and ledger; obtain a separate recovery plan. |
+| Cleanup check, lock or statement failure | Stop; transaction must roll back. Retain Clerk users. |
+| Connection failure around COMMIT | Treat as ambiguous; inspect through a fresh verified owner connection. |
+| Successful cleanup | Use `verify`, not another cleanup attempt. |
+| Clerk deletion failure | Retain ledger; inspect exact user state before retry. |
+| Recreation or unexpected final rows | Stop and investigate; do not delete them to manufacture success. |
+
+## Go/no-go checklist
+
+Proceed to a future approved stage only when:
+
+- [ ] Independent service identities and source mapping match.
+- [ ] Deployed schema/metadata match the reviewed assumptions.
+- [ ] Owner access, psql and secure authentication are verified.
+- [ ] Complete pre-creation protected baseline is attested.
+- [ ] Ledger is private, complete and collision-free.
+- [ ] Fixture writers and lifecycle integrations are controlled.
+- [ ] The actual footprint matches the expected stage.
+- [ ] An authorized recovery operator is available.
+- [ ] That specific live stage has separate approval.
+
+**Remaining blocker:** these operational facts have not been established by this planning inspection. The documented procedure and offline tests are not evidence of a successful live lifecycle.
+
+===========
+PROMPT
+===========
+
+Work in `/home/pea/code/harmonise`.
+
+Perform a read-only verification of the actual test environment:
+
+- Neon project: `snowy-frog-04228173`
+- Neon branch: `br-shy-flower-bjkkupp1`
+- Database: `neondb`
+- Hasura project: `harmonise-test`
+- Hasura source: `default`
+- Clerk instance: `mighty-sparrow-6930.clerk.accounts.dev`
+
+The operator has independently confirmed these target identities.
+
+**Permission rule:** You may inspect repository files, read environment-variable names, use existing authenticated connections, execute read-only SQL catalog queries and retrieve Hasura metadata. Do not ask permission for those read-only actions. Do not expose, print, copy or log secret values.
+
+Do not:
+- Insert, update or delete records.
+- Create or alter database objects, roles, grants or permissions.
+- Apply migrations or metadata.
+- Create users or sessions.
+- Run fixture creation, preflight or cleanup procedures.
+- Change repository files or configuration.
+
+### 1. Verify the database target
+
+Using the independent owner connection, report:
+- `current_user` and `session_user`.
+- `current_database()`.
+- Neon project and branch identifiers, using the available Neon system information.
+- Whether the connection uses the expected verified TLS configuration.
+
+Abort the review if the actual target differs.
+
+### 2. Verify the six scoped tables
+
+Inspect:
+- `user_accounts`
+- `profiles`
+- `band_profiles`
+- `promoter_profiles`
+- `venue_profiles`
+- `venue_availability`
+
+Compare deployed columns, data types, nullability, defaults, primary keys, unique constraints and foreign keys with the fixture SQL and runbooks.
+
+Check all incoming foreign keys, including composite keys and their delete actions.
+
+### 3. Verify other dependencies
+
+Inspect the deployed schema for:
+- Foreign keys referencing any scoped table.
+- Triggers and rewrite rules affecting scoped tables or their dependencies.
+- RLS enabled or forced on scoped tables and incoming-FK child tables.
+- Non-FK dependencies used by cleanup, especially `ticket_reservations.attendee_email`.
+
+Report any additional dependency or unexpected object.
+
+### 4. Verify Hasura metadata
+
+Retrieve deployed metadata without applying or exporting changes to the repository.
+
+Check:
+- Source `default` points to the verified database.
+- All six tables are tracked as expected.
+- The `user` role has the expected insert, select and delete permissions.
+- Column permissions and presets match the fixture GraphQL operations.
+- Presets supply account/profile IDs from JWT claims as expected.
+- The named fixture GraphQL operations match the deployed schema.
+- No unexpected permissions or event triggers affect fixture creation or cleanup.
+
+Do not retrieve or expose database credentials or the Hasura admin secret.
+
+### 5. Verify operational privileges
+
+Using read-only privilege inspection, establish whether `neondb_owner` has the privileges required by the cleanup procedure:
+- Database connection and temporary-table creation.
+- Schema usage.
+- Required table locks.
+- DELETE on the five cleanup tables.
+- Catalog and foreign-key dependency visibility.
+
+Do not grant anything.
+
+### 6. Report
+
+Return a table with PASS, FAIL or UNVERIFIED for every check.
+
+For every failure, include the exact object and discrepancy.
+
+Conclude with one of:
+- **PASS — deployed assumptions match; proceed to the next operator gate.**
+- **NO-GO — discrepancies or unverified requirements remain.**
+
+Do not run the fixture preflight or create any records.
+
+==========
+RESPONSE
+========
+
+## Result
+
+**No deployed schema or Hasura-permission discrepancies were found. However, the required independent owner connection could not be verified.**
+
+The available local database URL authenticates as `harmonise_test_runtime`. No independent owner connection was available through the inspected test configuration, process environment or default libpq connection files. I did not substitute Hasura’s owner connection for that requirement.
+
+### Target and connection checks
+
+| Check | Status | Evidence |
+|---|---|---|
+| Neon project | PASS | Connected server reports `snowy-frog-04228173`. |
+| Neon branch | PASS | Connected server reports `br-shy-flower-bjkkupp1`. |
+| Database | PASS | `current_database()` reports `neondb`. |
+| Available direct connection identity | PASS | Both `current_user` and `session_user` report `harmonise_test_runtime`. |
+| Independent `neondb_owner` authentication | **UNVERIFIED** | Independent owner credential/connection was not available to this session. |
+| Direct connection TLS | PASS | Pinned test hostname, certificate verification enabled and successful, TLS 1.3. |
+| Independent owner TLS | **UNVERIFIED** | No independent owner connection established. |
+| Hasura source mapping | PASS | `harmonise-test`, source `default`, reports the same project, branch and database. |
+| Hasura source role | PASS | Both SQL identities report `neondb_owner`. This connection is **not independent**. |
+| Source configuration | PASS | References `HASURA_GRAPHQL_DATABASE_URL`; no credential value displayed. |
+
+### Schema and dependency checks
+
+| Check | Status | Result |
+|---|---|---|
+| All six scoped tables present | PASS | All are ordinary tables owned by `neondb_owner`. |
+| Columns, types, nullability and defaults | PASS | Match repository definitions and fixture assumptions for all six tables. |
+| Primary and unique constraints | PASS | Expected keys exist, including account/profile composite uniqueness and detail-table primary keys. |
+| Incoming foreign keys | PASS | All 17 expected scoped/incoming FKs found and validated, including composite keys. |
+| Delete actions | PASS | Account/profile/detail and availability cascades match expectations; external application references use NO ACTION. |
+| Unexpected FK dependencies | PASS | None found. |
+| Scoped-table custom triggers | PASS | None found. |
+| Dependency-table custom triggers | PASS | Four expected triggers found; their function bodies match repository migrations. |
+| Internal FK triggers | PASS | All inspected internal triggers are enabled in normal mode. |
+| Rewrite rules | PASS | None on scoped tables, incoming-FK children or `ticket_reservations`. |
+| Enabled or forced RLS | PASS | Neither flag is set on any of the 13 inspected scoped/dependency tables. |
+| Reservation-email dependency | PASS | `public.ticket_reservations.attendee_email` exists as nullable `text`, matching the schema and cleanup predicate. |
+
+The expected dependency-table triggers are `protect_confirmed_booking`, `prevent_event_capacity_below_reservations`, `protect_review` and `protect_ticket_reservation`.
+
+### Hasura checks
+
+| Check | Status | Result |
+|---|---|---|
+| Metadata consistency | PASS | Consistent; zero inconsistent objects. |
+| Six scoped tables tracked | PASS | All present in source `default`. |
+| `user` insert permissions | PASS | Expected five account/profile tables permit the required columns; availability has no direct insert permission. |
+| `user` select permissions | PASS | Account reads are owner-filtered; profile/detail and availability reads match repository metadata. |
+| `user` delete permissions | PASS | None on the six tables, as expected. Cleanup remains owner-only SQL. |
+| ID presets | PASS | Account/profile IDs and detail `profile_id` values are preset from `x-hasura-user-id`, with matching checks. |
+| Fixture GraphQL compatibility | PASS | User-role introspection confirms required mutation fields, input fields, conflict constraints and update-column enums. No mutation was executed. |
+| Unexpected inherited `user` role | PASS | No inherited-role definition for `user`. |
+| Scoped-table event triggers | PASS | None configured. |
+
+### Operational privilege checks
+
+| Check | Status | Result |
+|---|---|---|
+| Owner CONNECT and TEMPORARY | PASS | Both effective privileges are present in catalogs. |
+| Owner schema USAGE | PASS | Present for all inspected tables. |
+| Owner DELETE on five cleanup tables | PASS | Present on every required table. |
+| Owner row/table-lock authorization | PASS | Ownership and effective SELECT/UPDATE/DELETE privileges establish the required authorization. No locks were attempted. |
+| Dependency visibility | PASS | Owner owns all inspected tables and has SELECT; no relevant RLS is enabled. Catalog inspection succeeded. |
+| Independent owner session and catalog access | **UNVERIFIED** | Catalog privileges were inspected, but not through an independently authenticated owner session. |
+
+### Remaining blocker
+
+The independent `neondb_owner` login and its verified TLS connection still require direct verification. Hasura’s working owner connection does not satisfy that recovery/cleanup independence requirement.
+
+No fixture procedures, mutations, migrations or configuration changes were run. No records or database objects were created, modified or deleted.
+
+## **NO-GO — discrepancies or unverified requirements remain.**
