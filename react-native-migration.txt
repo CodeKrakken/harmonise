@@ -2496,3 +2496,265 @@ Hasura’s actual source current_user, metadata consistency and confirmed test t
 Read-only checks cannot prove workflows succeed or that an allowed direct SQL update is authorised. Those require isolated tests after approval.
 
 No files, roles, grants, connections or services were changed. I’ll wait for approval.
+
+======
+PROMPT
+======
+
+# Design separate Neon database roles for Hasura
+
+The read-only audit found that the isolated test Hasura source currently connects as `neondb_owner`, which owns the application database and has extensive inherited privileges.
+
+Before applying the event-cancellation migration, investigate how to establish a proper database-role separation.
+
+## Required design
+
+1. A trusted migration/administration role retaining the privileges necessary to apply migrations and manage Hasura metadata.
+2. A separate non-owner Hasura runtime role with only the privileges required by normal application operations and the approved cancellation function.
+3. Hasura's runtime database connection must use the restricted role.
+4. Ordinary application users must never receive either database role's credentials.
+
+## Investigate
+
+- Whether Neon supports the required dedicated login role and privilege configuration.
+- How to create and configure that role without granting it ownership or inherited administrative privileges.
+- The minimum table, column, sequence and function privileges required by the existing application workflows.
+- Whether Hasura supports separating runtime database credentials from migration execution credentials in this project.
+- How Hasura CLI migrations and metadata application would work with this separation.
+- How to avoid accidentally applying migrations using the restricted runtime role.
+- How to restrict PUBLIC function execution and database connectivity without breaking Neon-managed operations.
+- How to verify the runtime role cannot perform DDL, TRUNCATE, role administration or unauthorised direct updates.
+
+## Constraints
+
+- Isolated test environment only.
+- Never modify production.
+- Do not display credentials, connection strings, tokens or secrets.
+- Do not change any files, database roles, grants, connection settings or services.
+- Do not run write operations.
+- Use the existing project configuration and current Neon/Hasura capabilities; do not assume a particular solution is supported.
+
+## Report
+
+Provide:
+1. Recommended role architecture.
+2. Exact privileges required by the runtime role.
+3. How Hasura runtime and migration connections will be separated.
+4. Any Neon or Hasura limitations.
+5. A safe, ordered implementation procedure.
+6. Read-only verification steps.
+
+Stop and wait for approval.
+
+=======
+RESPONSE
+========
+
+Recommendation
+Use two credentials for the isolated test database:
+
+Migration administrator: retain neondb_owner for reviewed schema changes and grants. Hasura metadata administration also needs the separate Hasura admin secret.
+Hasura runtime: create a SQL login with no ownership, administrative attributes or privileged memberships. Store its credential only in Hasura’s server-side configuration; never distribute either credential to app users.
+Neon supports SQL-created roles without automatic neon_superuser membership. Console-created roles normally receive that membership. See Neon roles.
+
+Proposed runtime privileges
+This is the candidate grant surface, not a proven minimum. The previous audit found 15 tables, five views and no application sequences; I did not reconnect to the database in this review. Test the grants against every enabled workflow before relying on them.
+
+Grant database CONNECT, schema USAGE, and SELECT on those application tables and views. Some functions use SELECT * or RETURNING *. No sequence grants are indicated by the previous audit.
+
+Table	Proposed write privileges
+user_accounts	INSERT: id, email, name, account_type
+profiles	INSERT: id, account_type, name, location, description, genre, profile_image, contact_email, contact_phone, additional_info, is_basic; UPDATE: same except id, account_type
+band_profiles	INSERT: profile_id, website, social_links, media_links, technical_details; UPDATE: same except profile_id
+promoter_profiles	INSERT: profile_id, event_history, typical_event_sizes; UPDATE: event_history, typical_event_sizes
+venue_profiles	INSERT: profile_id, capacity, address, facilities; UPDATE: capacity, address, facilities
+events	INSERT: id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status; UPDATE: title, description, starts_at, location, ticket_price_pence, capacity, status, cancelled_at, status_before_cancellation
+performance_slots	INSERT: id, event_id, title, genre, start_time, duration_minutes, financial_terms, status; UPDATE: same except id, event_id; DELETE for event editing
+gig_applications	INSERT: id, event_id, slot_id, band_id, band_name, message, status; UPDATE: status, invited_at, responded_at, offered_terms, status_before_cancellation
+confirmed_bookings	INSERT: application_id, event_id, event_title, slot_id, slot_title, promoter_id, band_id, band_name, starts_at, financial_terms; UPDATE: status, cancelled_venue_id
+venue_availability	INSERT: venue_id, calendar_enabled, available_dates; UPDATE: calendar_enabled, available_dates
+venue_booking_requests	INSERT: id, event_id, event_title, event_date, venue_id, promoter_name, status; UPDATE: status, responded_at, status_before_cancellation
+reviews	INSERT: booking_id, event_id, venue_promoter_review, reviewer_id, reviewee_id, reliability, communication, professionalism, payment_reliability, organisation, fairness, feedback
+ticket_types	INSERT: id, event_id, name, description, price_pence, quantity
+ticketing_grants	INSERT: event_id, profile_id, active; UPDATE: active
+ticket_reservations	INSERT: id, ticket_type_id, event_id, attendee_name, attendee_email, quantity, unit_price_pence
+Grant EXECUTE on the tracked application functions listed in functions.yaml, plus the nested assert_venue_available helper. Grant cancel_event(uuid, json) and its new column privileges after migration. Do not grant the ticket-retention function to runtime; it needs a separate trusted operator.
+
+The cancellation function locks several tables with FOR UPDATE, requiring an UPDATE privilege on at least one column of each locked table. Its SQL and grant to CURRENT_USER are in up.sql.
+
+Migration separation and security limits
+The source in databases.yaml has one connection reference. Hasura CLI sends migrations through that source using run_sql; it does not select a separate migration login. Apply reviewed SQL using the administrator connection, verify the commit, then mark the exact version applied with --skip-execution and apply matching metadata. These are separate operations: reconcile schema and migration state after any interruption. See Hasura migration documentation.
+
+The runtime role remains trusted. Invoker-mode functions require direct table writes, and a holder of its database credential could forge session JSON or update rows outside Hasura. Column grants cannot enforce per-user ownership; Hasura permissions, server-side checks, credential isolation and network restrictions are essential. Read-only catalog checks cannot establish that ordinary users lack credentials.
+
+Ordered procedure after approval
+Confirm the isolated branch, database, Hasura source and maintenance window. Keep cancellation unavailable during the transition.
+Create the restricted SQL login and credential securely; grant the pre-migration candidate privileges.
+Audit effective and inherited privileges. Review PUBLIC function execution and default ACLs. Restrict PUBLIC CONNECT and TEMPORARY only after preserving required operator and Neon-managed access.
+Apply the cancellation migration as administrator. Confirm its historical-data guard, schema and commit; grant the new runtime privileges.
+Record the verified migration version, apply compatible metadata and switch the test source to the restricted credential. Confirm source identity and metadata consistency before resuming traffic.
+Run isolated workflow, authorization, concurrency and failure-recovery tests. Adjust grants based on evidence.
+The current live non-draft visibility rule could expose a cancelled draft; compatible migration and metadata must be deployed together before cancellation is exposed.
+
+Read-only verification
+After the role exists, inspect role attributes, ownership and inherited/settable memberships; use has_database_privilege, has_schema_privilege, has_table_privilege, has_column_privilege and has_function_privilege. Check absence of schema/database CREATE, TRUNCATE, role administration, BYPASSRLS and privileged memberships, as well as PUBLIC and default ACLs. Confirm Hasura’s source current_user without displaying its connection details.
+
+Neon restricts revocation of built-in pg_catalog function privileges, so a blanket claim that runtime can create no database objects is not supported. Functional and unauthorized-direct-update checks require isolated tests after approval.
+
+No files, roles, grants, connections or services were changed. I’ll wait for approval.
+
+===========
+PROMPT
+========
+
+Use the cheapest capable Copilot model available.
+
+## Objective
+
+Implement the first stage of database role separation for Harmonise, using the isolated test environment only.
+
+The objective is to create a dedicated, restricted PostgreSQL login for Hasura's application runtime. Keep `neondb_owner` exclusively for trusted database administration and migrations.
+
+Do not switch Hasura to the new role yet.
+
+## Strict safety constraints
+
+- Work exclusively with the isolated test Neon database and test Hasura project.
+- Never connect to, inspect, modify or deploy anything to production.
+- Do not modify production configuration, data, credentials or metadata.
+- Never print, log, commit or expose database passwords, connection strings, API keys or other secrets.
+- Do not put credentials in source-controlled files.
+- Do not use the Neon Console's role-creation workflow if it automatically grants `neon_superuser` membership.
+- Do not revoke existing privileges from `neondb_owner`.
+- Do not indiscriminately revoke `PUBLIC` privileges.
+- Do not change the active Hasura database connection.
+- Do not apply the pending cancellation migration.
+- Do not modify Clerk authentication or JWT configuration.
+
+## Stage 1: Inspect the existing setup
+
+Inspect only the relevant database and Hasura configuration.
+
+Confirm:
+- The exact isolated test database and Hasura source.
+- The current database connection role.
+- The existing application schemas, tables, views, sequences and tracked SQL functions.
+- The current Hasura permissions and the database privileges required by the existing application workflows.
+- Whether Neon permits creating a restricted SQL login without privileged role membership.
+
+Do not expose credentials during inspection.
+
+## Stage 2: Create the runtime login
+
+Using the trusted administrator connection, create a dedicated SQL login for Hasura runtime use.
+
+Requirements:
+- Create it using SQL, not the Neon Console role-creation workflow.
+- It must not own the database, schemas, tables, views, sequences or functions.
+- It must not have `CREATEROLE`, `CREATEDB`, `BYPASSRLS`, superuser privileges or privileged role memberships.
+- It must not have schema `CREATE` privileges.
+- It must not inherit `neon_superuser`, `pg_read_all_data`, `pg_write_all_data` or equivalent elevated privileges.
+- Use a securely generated password.
+- Never reveal the password in output or source-controlled files.
+
+If the environment does not support creating this role safely, stop and report the exact obstacle. Do not substitute an existing privileged role.
+
+## Stage 3: Grant application privileges incrementally
+
+Determine the minimum database privileges required by the existing Hasura application workflows.
+
+Grant only what is necessary for:
+- Account and profile operations.
+- Event creation, editing, publishing and reading.
+- Performance slots.
+- Applications and promoter invitations.
+- Confirmed bookings.
+- Venue availability and booking requests.
+- Reviews.
+- Ticket types, ticketing grants and reservations.
+- Existing tracked application functions.
+
+Use table-level and column-level grants where appropriate. Do not grant broad write access merely for convenience.
+
+Do not grant access to administrative or maintenance functions that the application does not need.
+
+The pending cancellation migration is not applied yet. Do not invent grants for its new objects or columns. Report the additional privileges that will be needed after that migration.
+
+Do not change Hasura metadata to compensate for missing database grants.
+
+## Stage 4: Verify the role
+
+Using read-only checks, verify that the new role:
+
+- Can connect to the isolated test database.
+- Has the required application privileges.
+- Has no ownership or elevated role memberships.
+- Cannot create schemas, tables or functions.
+- Cannot alter or drop application objects.
+- Cannot perform unnecessary `TRUNCATE` or unrestricted `DELETE` operations.
+- Cannot access unrelated schemas or administrative functions.
+
+Do not run destructive tests against application data.
+
+Compare its effective privileges with the existing `neondb_owner` role and report any remaining excessive access.
+
+## Stage 5: Stop before switching Hasura
+
+Do not change the Hasura database connection or apply migrations.
+
+Provide a completion report containing:
+
+1. The runtime role name.
+2. The exact SQL operations performed, with passwords and secrets redacted.
+3. The privileges granted, grouped by table/function.
+4. The verification results.
+5. Any privileges that remain broader than intended and why.
+6. Any Neon-specific limitations encountered.
+7. The secure procedure for configuring the new runtime credential in the test Hasura source.
+8. The exact next steps required before switching Hasura to this role.
+
+## Working constraints
+
+- Keep the changes limited to this task.
+- Do not add dependencies or unnecessary abstractions.
+- Do not change application code.
+- Do not run tests, builds, typechecks, Expo commands or E2E tests. I will run verification separately.
+- Do not make assumptions about successful permissions: verify them using the new role.
+- If any operation could affect production or compromise the existing test environment, stop and ask before proceeding.
+
+Stop after completing this stage.
+
+=======
+VERIFICATION CHAT
+=======
+
+The audit remains incomplete. The reviewer inspected definitions and trigger registrations but did not provide the requested per-function evidence or dependency assessment. I cannot reproduce complete definitions or reliably assess signalling, Hasura callability, workflows or recommendations from the available results.
+
+#	Severity	File	Lines	Vulnerability	Confidence
+—	—	—	—	No verified finding reported	—
+The earlier catalog check established that all 22 functions below are in public, are SECURITY INVOKER, and have PUBLIC EXECUTE. Other requested per-function facts remain UNKNOWN.
+
+Function and signature	Security mode	Trigger	Data access	Backend signalling	Hasura callable	Application use	PUBLIC EXECUTE recommendation	Evidence
+apply_to_slot(application_id uuid, requested_slot_id uuid, application_message text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+assert_venue_available(requested_venue_id text, requested_date date)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+complete_event(requested_event_id uuid, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+create_ticket_type(requested_type_id uuid, requested_event_id uuid, ticket_name text, ticket_price integer, ticket_quantity integer, ticket_description text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+decline_applications(requested_application_ids uuid[], hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+edit_event(requested_event_id uuid, event_title text, event_description text, event_starts_at text, event_location text, event_ticket_price_pence integer, event_capacity integer, requested_slots jsonb, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+invite_application(requested_application_id uuid, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+prevent_event_capacity_below_reservations()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+protect_confirmed_booking()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+protect_offered_terms()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+protect_review()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+protect_ticket_data()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+protect_ticket_reservation()	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+publish_event(requested_event_id uuid, event_title text, event_description text, event_starts_at text, event_location text, event_ticket_price_pence integer, event_capacity integer, requested_slots jsonb, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+request_venue(request_id uuid, requested_event_id uuid, requested_venue_id text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+reserve_tickets(requested_reservation_id uuid, requested_type_id uuid, requested_quantity integer, requested_name text, requested_email text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+respond_to_invitation(requested_application_id uuid, decision text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+respond_to_venue_request(requested_request_id uuid, decision text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+save_venue_availability(requested_calendar_enabled boolean, requested_dates date[], hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+set_ticketing_access(requested_event_id uuid, requested_profile_id text, requested_active boolean, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+submit_review(requested_booking_id uuid, requested_reviewee_id text, rating_reliability integer, rating_communication integer, rating_professionalism integer, rating_payment_reliability integer, rating_organisation integer, rating_fairness integer, written_feedback text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+submit_venue_review(requested_event_id uuid, requested_reviewee_id text, rating_reliability integer, rating_communication integer, rating_professionalism integer, rating_payment_reliability integer, rating_organisation integer, rating_fairness integer, written_feedback text, hasura_session json)	Invoker	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	Catalog
+The previous check also found PUBLIC execution of PostgreSQL backend cancellation and termination functions; their effective authorization was not assessed. No grant changes or other modifications were made.
