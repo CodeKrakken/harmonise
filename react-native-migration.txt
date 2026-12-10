@@ -7095,3 +7095,623 @@ The independent `neondb_owner` login and its verified TLS connection still requi
 No fixture procedures, mutations, migrations or configuration changes were run. No records or database objects were created, modified or deleted.
 
 ## **NO-GO — discrepancies or unverified requirements remain.**
+
+=============
+CLOUD CHAT
+==========
+
+User: Read react-native-migration.txt
+
+GitHub Copilot [React native migration plan]: Searched `**/react-native-migration.txt`
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/react-native-mig...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/react-native-migration.txt"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/react-native-mig...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/react-native-migration.txt","forceReadLargeFiles":true}
+
+I read `react-native-migration.txt`. It's a nine-milestone plan for moving Harmonise to React Native with Expo.
+
+**Milestones:**
+1. Expo project configuration
+2. Native authentication
+3. Navigation
+4. Shared storage and backend integration
+5. Profile components
+6. Event and booking components
+7. Dashboards
+8. Ticketing and reviews
+9. Testing and native builds
+
+**Recorded so far:**
+- **Milestone 1 (Expo setup):** Done. It created a `native/` app on Expo SDK 58, React 19.3, React Native 0.88.2 and TypeScript 6.0. Nothing was run.
+- **Milestone 2 (native auth):** Implemented but unverified. It uses Clerk's Expo SDK, SecureStore and a single Hasura provisioning path.
+  - **Setup needed:** Clerk Native API, email/password auth, email codes and Device Trust must be enabled, and `native/.env.local` needs to be filled in.
+  - **Known limits:** MFA isn't implemented, and exactly-once provisioning across devices needs server-side coordination.
+- **Metro fix:** The last prompt, a `metro.config.js` so the app can import shared code outside `native/`, is also done. Expo must be restarted from the repo root.
+
+Every prompt so far said not to run tests, builds, type checks or Expo commands, so none of this work has been verified.
+
+Milestones 3–9 have no prompts yet. What would you like to do with it?
+
+User: Now read in branch copilot-build
+
+GitHub Copilot [React native migration plan]: Ran terminal command: git fetch origin copilot-build 2>&1 | tail -2; git --no-pager ls-tree -r --name-only origin/copilot-build | grep -i migration; git --no-pager show origin/copilot-build:react-native-migration.txt | wc -c
+
+Ran terminal command: git --no-pager ls-tree -r --name-only FETCH_HEAD | grep -i migration; git --no-pager show FETCH_HEAD:react-native-migration.txt > /tmp/rnm.txt; wc -c /tmp/rnm.txt; diff <(cat react-native-migration.txt) /tmp/rnm.txt | head -300
+
+Ran terminal command: grep -nE "^(MILESTONE|# Harmonise|PROMPT|RESPONSE)" /tmp/rnm.txt | awk -F: '$1>900' | head -150; tail -40 /tmp/rnm.txt
+
+The `copilot-build` version of `react-native-migration.txt` is much bigger: about 368 KB and 7,100 lines, against 25 KB locally. Milestones 1 and 2 are unchanged apart from their headings. The branch adds the following:
+
+- **Milestone 3, Navigation:** React Navigation with stack navigation driven by Clerk state. Signing out discards the authenticated tree. A follow-up prompt fixed four failing auth tests, caused by a navigator mock reusing one screen instance across routes.
+- **Milestone 4, Shared storage and backend:** AsyncStorage for ordinary data, with SecureStore kept for auth sessions. It reuses `createHasuraClient` and the existing stores, and uses the `hasura` JWT template.
+- **Milestone 5, Native profile components.**
+- **Milestone 6, Native event and booking components:** the largest section, with about 40 prompt/response pairs through to line 7097.
+- **Ending:** a Hasura and Neon verification report that finishes **NO-GO**. The independent `neondb_owner` login and verified TLS connection are still unverified. All other checks pass, and no mutations or migrations were run.
+
+Milestones 7–9 (dashboards, ticketing and reviews, testing and native builds) have no prompts yet.
+
+I only read the outline and the final report, not every response. I can go through any section in detail, such as the late Milestone 6 or the NO-GO blockers.
+
+User: Perform the final read-only preflight for the six disposable Clerk/Hasura/Neon integration-test fixtures.
+
+Target environment
+
+- Hasura: "harmonise-test"
+- Neon project: "snowy-frog-04228173"
+- Branch: "br-shy-flower-bjkkupp1"
+- Database: "neondb"
+- Runtime role: "harmonise_test_runtime"
+- Independent migration-owner connection: "neondb_owner", independently verified by the operator using "sslmode=verify-full" and system root certificates.
+- Clerk: Development instance "mighty-sparrow-6930.clerk.accounts.dev"
+
+Fixture plan
+Six new disposable Clerk Development users:
+
+- Band: one fully provisioned, one account-only.
+- Promoter: one fully provisioned, one account-only.
+- Venue: one fully provisioned, one account-only.
+
+The three existing Clerk users and their corresponding database records are not fixtures and must not be modified or deleted.
+
+Tasks
+
+1. Inspect the current fixture creation and cleanup runbooks, ledger template, scripts, SQL and GraphQL operations.
+2. Verify that the procedure targets only the six newly created fixture identities and cannot select existing users for deletion.
+3. Verify the creation operations, expected database rows, JWT role claims and Hasura permissions.
+4. Verify the cleanup safeguards, including dependency checks, RLS checks, transaction rollback and exact-ID verification.
+5. Check that the operator can execute the procedure using the independently verified owner connection and restricted runtime role.
+6. Identify any remaining manual steps, missing credentials, configuration changes or unresolved risks.
+7. Give me an ordered execution procedure, specifying exactly where each action must be performed (Clerk Dashboard, Termux, psql or application).
+
+Restrictions
+
+- Read-only inspection only.
+- Do not create users, issue tokens, run mutations, execute SQL that changes data, change permissions, alter configuration or delete anything.
+- Do not use the existing three users as fixtures.
+- Do not assume an operation succeeded without evidence.
+- Do not ask permission for ordinary read-only file inspection or read-only queries.
+- Report GO or NO-GO, with evidence and any blockers.
+
+Do not start fixture creation. Wait for my approval.
+
+GitHub Copilot [React native migration plan]: I'll start by locating the fixture runbooks, ledger, scripts and SQL, in the working tree and on `copilot-build`.
+
+Ran terminal command: git --no-pager branch --show-current; git --no-pager log --oneline -1; git --no-pager ls-tree -r --name-only FETCH_HEAD | grep -iE "fixture|runbook|ledger|cleanup|preflight|integration" ; echo ---local; git ls-files | grep -iE "fixture|runbook|ledger|cleanup|preflight|integration"
+
+The fixture files exist only on `copilot-build`. I'll read them from there without checking out.
+
+Ran terminal command: cd /tmp && for f in create.md cleanup.md; do echo "=== $f"; git -C /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp --no-pager show FETCH_HEAD:docs/test-fixtures/$f; done
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && for f in assert-target.sql fixtures.psql ledger.example.json provision.graphql; do echo "=== $f"; git --no-pager show FETCH_HEAD:docs/test-fixtures/$f; done
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git --no-pager show FETCH_HEAD:docs/test-fixtures/create.md
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git --no-pager show FETCH_HEAD:docs/test-fixtures/cleanup.md
+
+Now the SQL procedure and the most recent preflight report in the migration log.
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git --no-pager show FETCH_HEAD:docs/test-fixtures/fixture-procedure.sql > /tmp/proc.sql; wc -l /tmp/proc.sql; sed -n 1,140p /tmp/proc.sql
+
+Ran terminal command: sed -n 6924,7060p /tmp/rnm.txt
+
+Ran terminal command: sed -n 140,295p /tmp/proc.sql
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git --no-pager show FETCH_HEAD:backend/hasura/clerkTokens.ts | head -150; which psql; psql --version; env | grep -oE '^(PG|HARMONISE|CLERK|HASURA|DATABASE|NEON)[A-Z_]*' 
+Tool execution failed with exit code 1
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git --no-pager grep -nE "operationName|ProvisionBandFixture|provision.graphql|fixtures.psql" FETCH_HEAD -- . ':!react-native-migration.txt' | grep -v "docs/test-fixtures" | head; git --no-pager grep -n "clerk_test" FETCH_HEAD -- backend frontend native | head -5; node -v; git --no-pager log -3 --format='%h %s' FETCH_HEAD
+
+## Preflight result: **NO-GO** (not yet cleared to start)
+
+The repo-side procedure looks sound, but several things can't be confirmed from here, and no script exists for the token and GraphQL steps. I did read-only inspection of `copilot-build` (`docs/test-fixtures/*`, `clerkTokens.ts`). I had no Clerk, Hasura or Neon credentials in this session, so nothing live was checked. `psql` isn't installed here and no relevant environment variables are set.
+
+### What the repo evidence supports
+| Area | Evidence |
+|---|---|
+| Only the six new IDs are targeted | Every SQL statement uses `= ANY(fixture_ids)` built from the ledger. The ledger must hold exactly 6 fixtures, with distinct IDs, emails and type/state pairs. Emails must equal `hm+clerk_test_<run_id>_<b/p/v>_<full/account>@example.com`. Any overlap with protected IDs or emails (case-insensitive) aborts. |
+| Existing users can't be selected for deletion | The SQL has no `WHERE`-less, pattern or email-based delete. In cleanup, account name, email, type and profile footprint must match the ledger exactly. Protected users are never deleted. |
+| Creation operations | Four named GraphQL operations in `provision.graphql`. They send no admin secret, IDs are preset from `x-hasura-user-id`, and each full mutation runs as one transaction. The expected footprint is documented: 6 accounts, 3 profiles, 3 detail rows, 0 availability. |
+| JWT claims | `clerkTokens.ts` requires user ID equal to the ledger ID, default role `user`, and allowed roles exactly `["user"]`. It revokes the session even on failure. |
+| Cleanup safeguards | One transaction with `lock_timeout` 5s and `statement_timeout` 30s. The target check requires `neondb_owner`, `neondb` and the Neon project/branch IDs. It checks RLS and incoming foreign keys on the scoped and child tables. Referenced rows outside the fixture sets abort, as do availability and reservation-email dependencies. Deletes run in order and each `RETURNING` ID set must equal the expected set. It aborts if any fixture rows remain. Any failure rolls back. |
+| Hasura and schema | The earlier read-only report found no discrepancies in schema, FKs, triggers, RLS, `user` permissions or privileges. |
+
+### Blockers and risks
+1. **No script for token minting or GraphQL provisioning (steps 2–3).** `clerkTokens.ts` is only a library, and nothing in the repo calls `operationName` or `provision.graphql`. The operator would have to hand-write the curl or Node calls, which risks mistakes with JWTs and shell history.
+2. **Clerk side is unverified.** I couldn't check the dev instance identity, email/password settings, the `hasura` JWT template, lifecycle webhooks, or that `POST /v1/sessions` is allowed in the dev instance. The baseline of existing Clerk users and emails hasn't been captured, and the ledger flags are operator attestations.
+3. **The cleanup runbook connects through the pooler host** (`ep-calm-block-bjb0kh11-pooler…`). My earlier identity check used the direct host. Confirm `neon.project_id` and `neon.branch_id` resolve through the pooler. If they don't, `assert-target.sql` aborts, which fails safe.
+4. **The `harmonise_test_runtime` role isn't used by this procedure.** Provisioning goes through Hasura, which connects as `neondb_owner`. Cleanup says not to use the runtime credential. So "restricted runtime role" only matters if you run the live tests afterwards.
+5. **psql 16+ is required (`\getenv`, `\ir`).** It's not available in this environment. Check Termux, and check how the repo is checked out there. The runbook hardcodes `/home/pea/code/harmonise`.
+6. **Offline tests haven't been run** (`disposableFixtures.test.ts`), and they only cover PGlite anyway.
+7. **Hasura event triggers on the six tables** were absent as of the last inspection. Re-check them live immediately before running.
+8. **The `+clerk_test_` email pattern** probably triggers Clerk's test-mode code `424242`. The existing live spec relies on that for `+clerk_test` addresses. I haven't confirmed it for this exact form.
+
+### Ordered procedure (once blockers 1–5 are cleared)
+1. **Clerk Dashboard:** confirm the instance is `mighty-sparrow-6930`. Check email/password, the `hasura` JWT template (roles `["user"]`) and webhooks. Export every existing user ID and all their emails.
+2. **Termux:** `umask 077`, and create a private `0700` directory. Copy `ledger.example.json` and generate the `run_id`. Fill in `protected_users`, the baseline time, the approval reference and the three truthful flags. Set up a `0600` `PGPASSFILE` for `neondb_owner`. Check `psql --version` is 16 or later.
+3. **Hasura Console and psql (owner, read-only):** check there are no event triggers and the target settings. Run the offline test: `npm test -- backend/hasura/disposableFixtures.test.ts`.
+4. **Clerk Dashboard:** create the six users with the exact emails and names. Record each exact ID in the ledger.
+5. **Termux, psql:** run `HARMONISE_FIXTURE_MODE=preflight` and require exit 0.
+6. **Termux (script needed, see blocker 1):** for each fixture, mint a JWT, check its claims, then POST the matching operation to `harmonise-test.hasura.app/v1/graphql`. The three full fixtures get a full provision mutation each, and the three account-only fixtures get `CreateAccountOnlyFixture`. Revoke each session.
+7. **Termux, psql:** check the six-row footprint using owner reads.
+8. **Test execution:** run your tests (the runbook forbids the browser teardown).
+9. **Termux, psql:** run `cleanup`, then `verify` on a fresh connection.
+10. **Clerk Dashboard:** delete the six users by exact ID. Confirm each ID is gone, then run `verify` once more.
+
+I haven't started any fixture creation. Tell me if you want me to draft the token and provisioning script for blocker 1, or take any other step, once you approve.
+
+User: Implement the missing local script for creating the six disposable Clerk/Hasura integration-test fixtures.
+
+Read the existing fixture runbooks, ledger template, GraphQL operations and "clerkTokens.ts" first. Follow their existing conventions.
+
+Required behaviour
+
+1. Read the private fixture ledger and validate all six entries before making any network requests.
+2. For each fixture, create a Clerk session using the existing "clerkTokens.ts" functionality.
+3. Verify the JWT claims: correct fixture user ID, default role "user", and allowed roles exactly "["user"]".
+4. Submit the correct GraphQL operation to the configured Hasura test endpoint:
+   - Fully provisioned fixtures: the appropriate role-specific provisioning operation.
+   - Account-only fixtures: "CreateAccountOnlyFixture".
+5. Verify the GraphQL response and report success or failure against that exact fixture.
+6. Revoke each Clerk session in a "finally" path, including after failures.
+7. Stop immediately on an unexpected response. Never silently retry an ambiguous provisioning request; require an inspection of the database before deciding whether to retry.
+8. Never print JWTs, passwords, API secrets or other credentials. Do not put secrets in command-line arguments or shell history.
+9. Never delete Clerk users or database records. Cleanup remains a separate, explicitly invoked process.
+
+Tests
+
+- Add automated tests for successful provisioning, invalid ledger data, incorrect JWT claims, GraphQL errors, network timeouts and session revocation after failures.
+- Mock all external services.
+- Do not contact Clerk, Hasura or Neon while developing or testing this script.
+
+Restrictions
+
+- Do not create users, sessions or database rows.
+- Do not change database schema, Hasura metadata or permissions.
+- Do not modify the existing cleanup procedure.
+- Do not run live operations.
+- Do not ask permission for read-only inspection.
+
+Report the files changed, test results, exact command syntax for a later operator-controlled run, and any remaining blockers. Stop before any live execution.
+
+GitHub Copilot [React native migration plan]: I'll base the work on `copilot-build`, since that branch has the fixture files, after checking the tree is clean.
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && git status --short | head; git switch -c fixture-provision-script FETCH_HEAD 2>&1 | tail -2; ls; ls backend/hasura | head -50; grep -n '"test\|"scripts\|vitest\|"type"\|tsx\|"typecheck\|"lint' package.json; cat vitest.config.* 2>/dev/null | head -30; ls node_modules 2>/dev/null | wc -l
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && cat backend/hasura/clerkTokens.test.ts | head -60; sed -n 1,60p backend/hasura/liveTestConfig.ts; sed -n 1,40p package.json; grep -n "tsx\|ts-node" package.json; git grep -n "clerkTokens" -- . ':!react-native-migration.txt' | head
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && cat backend/hasura/isolatedTestGuard.ts; sed -n 1,80p backend/hasura/hasuraClient.ts; sed -n 60,90p backend/hasura/liveTestConfig.ts; sed -n 1,60p backend/hasura/disposableFixtures.test.ts; sed -n 1,25p backend/hasura/ticketRetention.ts | head -5; grep -n "export\|CliRun" backend/hasura/ticketRetention.ts | tail -8; cat tsconfig.json | head -30
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && grep -rn "YES_ISOLATED_ONLY" backend frontend --include=*.ts | grep -v test | head; sed -n 30,62p backend/hasura/ticketRetention.ts; grep -n "isolated\|ISOLATED" docs/test-fixtures/*.md README.md | head
+
+Now writing the script module.
+
+Created file `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+
+Tidying two small redundancies (a double ledger read and a redundant error check).
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && python3 - <<'E'
+p='backend/hasura/provisionFixtures.ts'
+s=open(p).read()
+s=s.replace("""  if (!isRecord(payload) || (Array.isArray(payload.errors) && payload.errors.length > 0) ||
+    payload.errors !== undefined || !isRecord(payload.data)) {""","""  if (!isRecord(payload) || payload.errors !== undefined || !isRecord(payload.data)) {""")
+s=s.replace("""    const { fixtures } = validateLedger(JSON.parse(await readFile(ledgerPath, "utf8")));
+    if (!execute) {""","""    const ledger: unknown = JSON.parse(await readFile(ledgerPath, "utf8"));
+    const { fixtures } = validateLedger(ledger);
+    if (!execute) {""")
+s=s.replace("""    await provisionFixtures(JSON.parse(await readFile(ledgerPath, "utf8")), {""","""    await provisionFixtures(ledger, {""")
+open(p,'w').write(s)
+E
+
+Now the tests (all external services mocked).
+
+Created file
+
+Running only the new mocked tests and a type check (installing dependencies first, since `node_modules` is absent).
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && npm ci --no-audit --no-fund 2>&1 | tail -3; npx vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts 2>&1 | tail -40; npx tsc --noEmit -p tsconfig.json 2>&1 | head -20
+
+Tests and typecheck pass. One last local check that Node can load the script directly (no arguments, so it only prints usage):
+
+Ran terminal command: cd /workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp && node backend/hasura/provisionFixtures.ts; echo "exit=$?"; git status --short
+
+I added the fixture provisioning script and its tests. The 10 new tests pass and `tsc` is clean. Everything is mocked, and I made no live calls. I created branch `fixture-provision-script` from `copilot-build`, since the fixture files only exist there. Nothing is committed.
+
+**Files added**
+- `backend/hasura/provisionFixtures.ts`
+- `backend/hasura/provisionFixtures.test.ts`
+
+**What it does**
+- Validates the whole ledger before any network call. It applies the same rules as the SQL procedure: the exact run-specific emails, six unique type/state pairs, and no overlap with protected users. It also checks the truthful flags and that the ledger file is mode 0600.
+- For each fixture it calls `createClerkTokenSource(...).mint(email)`. That mints the token, checks the claims (`user` default role, allowed roles exactly `["user"]`) and revokes the session in its own `finally`. The script then also requires the returned Clerk user ID to equal the ledger ID.
+- It POSTs the matching operation from `provision.graphql` with `x-hasura-role: user` and no admin secret. The response must have no errors and the expected IDs for that fixture.
+- It stops at the first failure and never retries. The error names the fixture and says to inspect the database before deciding anything. A timeout is reported as an unknown outcome.
+- It never deletes anything. The Hasura endpoint must pass the existing `isolatedEndpoint` check, which only allows `harmonise-test.hasura.app` (or loopback).
+
+**Operator command (later, from Termux)**
+```sh
+umask 077
+read -rs CLERK_SECRET_KEY; export CLERK_SECRET_KEY   # Development sk_test_ key; not echoed, kept out of history
+export HARMONISE_FIXTURE_CONFIRMATION=YES_ISOLATED_ONLY
+export HARMONISE_FIXTURE_GRAPHQL_ENDPOINT=https://harmonise-test.hasura.app/v1/graphql
+
+node backend/hasura/provisionFixtures.ts /ABSOLUTE/PRIVATE/PATH/ledger.json            # dry run: validation only, no network
+node backend/hasura/provisionFixtures.ts --execute /ABSOLUTE/PRIVATE/PATH/ledger.json  # live
+unset CLERK_SECRET_KEY
+```
+Run the dry run first and the `preflight` SQL phase before `--execute`.
+
+**Tests cover**
+- Successful provisioning, including that no admin secret is sent.
+- Eight kinds of invalid ledger, each rejected with no network calls.
+- Wrong JWT claims, and a Clerk ID that doesn't match the ledger.
+- GraphQL errors, wrong returned IDs, HTTP failures and unreadable responses.
+- A network timeout.
+- Session revocation after each failure.
+- The CLI: dry run by default, a group-readable ledger, a missing key, a non-test endpoint, and no secrets in output.
+
+**Remaining blockers**
+- `mint()` can't revoke a session if its creation response is lost, because it never learns the session ID. Clerk would need to be checked for stray sessions after any such failure.
+- Clerk instance, webhooks, the baseline and the pooler identity check are still unverified (see the earlier preflight). The script can't confirm that the secret key belongs to `mighty-sparrow-6930`; it only checks the `sk_test_` prefix.
+- psql 16+ on Termux and Node 22.18 or later (`node` runs the `.ts` file directly) are still unconfirmed.
+- The `create.md` runbook doesn't mention this script yet. I left the docs alone, so say if you want them updated.
+
+I've stopped before any live execution.
+
+User: Update `docs/test-fixtures/create.md` to incorporate `backend/hasura/provisionFixtures.ts`.
+
+Document:
+
+- Required Node and psql versions.
+- Private ledger requirements and file permissions.
+- Dry-run command and what it validates.
+- Required environment variables and safe secret entry.
+- The exact live execution command.
+- The requirement to complete SQL preflight before provisioning.
+- The six fixture operations and expected database footprint.
+- Failure handling, including ambiguous network timeouts and session revocation limitations.
+- Explicitly state that the script never deletes users or database records.
+Check all commands against the actual implementation. Do not invent flags or environment variables.
+
+Run the relevant mocked tests and `git diff --check`.
+
+Do not execute the script, contact external services, create users or modify database state. Report the documentation changes and test results.
+
+GitHub Copilot [React native migration plan]: I’ll align the runbook with the script’s actual CLI and environment checks, then run only its mocked test file and `git diff --check`.
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/create.md"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.ts","view_range":[1,280]}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/cleanup.md","view_range":[1,150]}
+
+The runbook already requires a SQL preflight before the GraphQL step. I’m adding the script’s dry-run and operator-only execution details after that gate, including its exact env var names and fail-closed behavior.
+
+Applied patch
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts
+
+Ran terminal command: git diff --check && git status --short && git diff --stat
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/create.md","view_range":[60,310]}
+
+Applied patch
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts
+
+Ran terminal command: git diff --check && git diff --stat -- docs/test-fixtures/create.md && git status --short
+
+Updated `docs/test-fixtures/create.md` with the provisioning script’s Node.js 22.18+ and psql 16+ requirements, private-ledger permissions, dry-run checks, exact environment variables and live command, and the requirement to pass SQL preflight first. It documents all six operations and expected footprint, failure and timeout handling, session revocation limits, and that the script never deletes users or records. I also clarified that the lower-level Clerk and GraphQL details describe what the script does, not additional manual requests.
+
+**Validation:** mocked tests passed (10/10); `git diff --check` passed. No script execution or external service calls were made.
+
+User: The disposable fixture provisioning implementation is missing from this checkout.
+
+Previously, the following files were created and tested, but they are not present here:
+
+- "backend/hasura/provisionFixtures.ts"
+- "backend/hasura/provisionFixtures.test.ts"
+
+Recreate them in this repository using the existing implementation requirements and the current source files as the authority.
+
+First inspect:
+
+- "docs/test-fixtures/create.md"
+- "docs/test-fixtures/ledger.example.json"
+- "docs/test-fixtures/provision.graphql"
+- "backend/hasura/clerkTokens.ts"
+- Existing fixture validation and endpoint-safety code
+- Existing test configuration and conventions
+
+Required implementation
+
+1. Validate the complete six-entry ledger before any network calls.
+2. Enforce exact run-specific emails, unique fixture type/state pairs, protected-user collision checks, truthful flags and ledger permissions (0600).
+3. Mint Clerk sessions using the existing "clerkTokens.ts" implementation.
+4. Verify JWT claims and exact Clerk user ID against the ledger.
+5. Submit the correct role-specific GraphQL operation to the isolated Hasura test endpoint, using only the "user" role and no admin secret.
+6. Verify returned IDs and GraphQL errors.
+7. Revoke sessions in "finally" paths.
+8. Stop on the first failure. Never retry ambiguous provisioning requests.
+9. Never delete users or database records.
+10. Never print credentials or tokens.
+
+Tests
+
+Recreate comprehensive mocked tests covering successful provisioning, invalid ledgers, incorrect claims, mismatched Clerk IDs, GraphQL errors, unexpected IDs, HTTP failures, unreadable responses, timeouts and session revocation.
+
+Mock all external services. No live Clerk, Hasura or Neon calls.
+
+Restrictions
+
+- Do not modify the database schema, Hasura metadata, permissions or cleanup procedure.
+- Do not overwrite unrelated files.
+- Do not create users or database records.
+- Do not execute the provisioning script.
+- Do not ask permission for read-only inspection.
+
+Run the new tests and TypeScript checks. Report the files created, test results, and any differences from the previously described implementation. Stop before live execution.
+
+GitHub Copilot [React native migration plan]: I’ll inspect this checkout’s runbook, token helper and safety checks, then recreate any missing implementation and run only mocked tests and TypeScript checks.
+
+Ran terminal command: pwd; git status --short; ls backend/hasura/provisionFixtures* 2>/dev/null; cat backend/hasura/clerkTokens.ts; cat backend/hasura/isolatedTestGuard.ts; cat docs/test-fixtures/ledger.example.json; cat docs/test-fixtures/provision.graphql; cat vitest.config.ts; cat tsconfig.json
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.ts","view_range":[1,270]}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.test.ts","view_range":[1,310]}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/create.md","view_range":[1,330]}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/fixture-procedure.sql","view_range":[1,100]}
+
+Both files are present here, but untracked. I’ll preserve them and tighten gaps in the existing implementation: exact `0600` enforcement, safe error reporting and broader mocked coverage for claims and session failures.
+
+Applied patch
+
+Applied patch
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts backend/hasura/clerkTokens.test.ts
+
+Ran terminal command: npm exec -- tsc --noEmit -p tsconfig.json && git diff --check
+
+The mocked tests and TypeScript check pass. The implementation still uses the existing helper, which revokes a known session before sending the JWT to Hasura. I’ll clarify that ordering and the stricter ledger permissions in the runbook.
+
+Applied patch
+
+Ran terminal command: git diff --check && git status --short && wc -l backend/hasura/provisionFixtures.ts backend/hasura/provisionFixtures.test.ts
+
+Both implementation files are present in this checkout as **untracked files**. I preserved and strengthened them:
+- `backend/hasura/provisionFixtures.ts`
+- `backend/hasura/provisionFixtures.test.ts`
+
+Differences from the previous implementation: exact `0600` regular-file enforcement, sanitized errors, redirect rejection, endpoint checks in the provisioning function, and expanded mocked coverage. Updated `create.md` to clarify permissions and session-revocation ordering.
+
+**Validation:** 36 mocked tests passed across the fixture and Clerk-helper suites; TypeScript and `git diff --check` passed.
+
+No provisioning script execution, live service calls or database changes occurred. Unknown session IDs after ambiguous Clerk session creation still require operator inspection.
+
+User: Reconcile `docs/test-fixtures/create.md` with the current `backend/hasura/provisionFixtures.ts` implementation.
+
+The runbook currently describes manual Clerk user lookup, session creation, JWT retrieval and GraphQL mutations. These are now automated by the provisioning script.
+
+Update the runbook so that:
+
+- Manual Clerk Dashboard user creation remains a separate, explicit step.
+- The script performs token minting, claim validation, GraphQL provisioning and session revocation.
+- The documented commands and environment variables exactly match the script.
+- SQL preflight must pass before script execution.
+- The expected six-user database footprint and all existing safety restrictions remain unchanged.
+- Ambiguous Clerk session creation and GraphQL timeouts retain their documented recovery precautions.
+Inspect the actual script and ledger template rather than guessing. Do not remove any safety requirements.
+
+Run the mocked tests and `git diff --check`. No live calls, user creation or database changes.
+
+GitHub Copilot [React native migration plan]: I’ll compare the current runbook directly with the provisioning script and ledger template, then edit only the documentation and run the requested mocked tests.
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.ts"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/ledger.example.json"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/create.md"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtur...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/docs/test-fixtures/cleanup.md","view_range":[1,140]}
+
+Applied patch
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts backend/hasura/clerkTokens.test.ts
+
+Ran terminal command: git diff --check && git diff --stat -- docs/test-fixtures/create.md && grep -nE 'Expected footprint|Full band|Account-only|Totals:|SQL preflight|--execute|HARMONISE_FIXTURE|session creation|ambiguous|never deletes|DO NOT' docs/test-fixtures/create.md
+
+Reconciled `docs/test-fixtures/create.md` with the current script and ledger. Clerk Dashboard user creation is explicitly separate; token minting, claim validation, GraphQL provisioning and session revocation are documented as script responsibilities. The runbook gives the exact commands and environment variables, requires SQL preflight to pass first, and retains the six-user footprint and safety restrictions, including recovery steps for ambiguous session creation and GraphQL timeouts.
+
+**Validation:** mocked tests passed (36/36); `git diff --check` passed. No live calls, user creation or database changes were made.
+
+User: Restore the missing disposable-fixture provisioning implementation.
+
+The following files exist and are the source of truth:
+
+- `docs/test-fixtures/create.md`
+- `docs/test-fixtures/cleanup.md`
+- `docs/test-fixtures/ledger.example.json`
+- `docs/test-fixtures/provision.graphql`
+- `backend/hasura/clerkTokens.ts`
+- `backend/hasura/clerkTokens.test.ts`
+- `backend/hasura/disposableFixtures.test.ts`
+`backend/hasura/provisionFixtures.ts` and `backend/hasura/provisionFixtures.test.ts` are missing from this checkout.
+
+Read the existing implementation, runbook, tests, package configuration and TypeScript configuration. Reconstruct those two missing files so the provisioning implementation follows the documented procedure exactly.
+
+Requirements:
+
+- Validate the private ledger, permissions, target environment, protected users and all six fixture entries before execution.
+- Support a dry-run mode that performs no external calls.
+- Require an explicit `--execute` flag for live provisioning.
+- Use the existing Clerk token helper and Hasura GraphQL mutation.
+- Validate JWT claims and returned database IDs.
+- Revoke created Clerk sessions in a `finally` path.
+- Stop on the first error. Never retry ambiguous timeouts automatically.
+- Do not delete users or database records.
+- Do not weaken existing SQL, ledger or cleanup safeguards.
+- Sanitize errors; never print secrets or tokens.
+- Do not contact Clerk, Hasura or Neon while implementing or testing.
+Add mocked tests covering successful provisioning, validation failures, API errors, ambiguous failures, session revocation and the dry-run guarantee.
+
+Run the relevant offline tests, TypeScript checks and `git diff --check`. Report exactly which files changed and the results. Do not commit or push.
+
+Cloud: I’ll check the current checkout and its fixture runbooks before restoring anything, preserving any existing changes.
+
+Ran terminal command: git status --short; git branch --show-current; ls -l backend/hasura/provisionFixtures* 2>/dev/null; cat package.json; cat tsconfig.json
+
+Ran terminal command: cat docs/test-fixtures/create.md docs/test-fixtures/ledger.example.json docs/test-fixtures/provision.graphql
+
+Ran terminal command: cat backend/hasura/clerkTokens.ts backend/hasura/clerkTokens.test.ts backend/hasura/isolatedTestGuard.ts
+
+Ran terminal command: cat docs/test-fixtures/cleanup.md; sed -n '1,200p' backend/hasura/disposableFixtures.test.ts; cat vitest.config.ts
+
+Both requested files already exist as untracked files in this checkout, so I’ll preserve them and verify their implementation and offline tests rather than overwrite them.
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.ts"}
+
+Read `/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/p...`
+Completed with input: {"path":"/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp/backend/hasura/provisionFixtures.test.ts"}
+
+Ran terminal command: cat docs/test-fixtures/cleanup.md; cat backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: git ls-files --error-unmatch backend/hasura/provisionFixtures.ts backend/hasura/provisionFixtures.test.ts 2>/dev/null; cat vitest.config.ts
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts backend/hasura/clerkTokens.test.ts backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: npm exec -- tsc --noEmit -p tsconfig.json
+
+Ran terminal command: git diff --check; git diff --no-index --check /dev/null backend/hasura/provisionFixtures.ts; code=$?; if [ "$code" -gt 1 ]; then exit "$code"; fi; git diff --no-index --check /dev/null backend/hasura/provisionFixtures.test.ts; code=$?; if [ "$code" -gt 1 ]; then exit "$code"; fi
+
+Both provisioning files already exist as **untracked files** on `fixture-provision-script`; no files were changed in this turn. `docs/test-fixtures/create.md` remains modified from earlier work.
+
+Offline tests: **51 passed**. TypeScript and `git diff --check` passed. No live calls, commits or pushes were made.
+
+User: On the current branch, `copilot-build`, recreate these two missing files from scratch:
+
+- `backend/hasura/provisionFixtures.ts`
+- `backend/hasura/provisionFixtures.test.ts`
+Read and follow the existing:
+
+- `docs/test-fixtures/create.md`
+- `docs/test-fixtures/cleanup.md`
+- `docs/test-fixtures/ledger.example.json`
+- `docs/test-fixtures/provision.graphql`
+- `backend/hasura/clerkTokens.ts`
+- `backend/hasura/clerkTokens.test.ts`
+- `backend/hasura/disposableFixtures.test.ts`
+Implement the documented provisioning procedure exactly. Include strict ledger and target validation, dry-run by default, explicit `--execute` for live provisioning, Clerk JWT claim validation, authenticated Hasura GraphQL provisioning, returned-ID verification, session revocation in `finally`, sanitized errors and stop-on-first-error behaviour. Never delete anything or automatically retry ambiguous failures.
+
+Add comprehensive mocked tests, including proof that dry-run makes no external calls.
+
+Do not modify existing SQL, cleanup safeguards or unrelated files. Do not contact Clerk, Hasura or Neon. Do not commit or push.
+
+Run the relevant offline tests, TypeScript checks and `git diff --check`. Report the changed files and test results. Do not run live provisioning.
+
+Cloud: I’ll check the active branch and worktree first so the files are created on the intended branch without disturbing existing changes.
+
+Ran terminal command: git branch --show-current; git status --short; git branch --list copilot-build fixture-provision-script; git --no-pager log -1 --oneline; git --no-pager ls-files --error-unmatch backend/hasura/provisionFixtures.ts backend/hasura/provisionFixtures.test.ts 2>/dev/null || true
+
+Ran terminal command: git remote -v; git --no-pager branch -a; git --no-pager log -1 --format='%h %s' FETCH_HEAD; git status --porcelain=v1 -b
+
+Ran terminal command: git fetch origin copilot-build && printf 'current: ' && git rev-parse --short HEAD && printf 'remote:  ' && git rev-parse --short FETCH_HEAD && git --no-pager diff --stat HEAD FETCH_HEAD && git --no-pager ls-tree -r --name-only FETCH_HEAD -- backend/hasura/provisionFixtures.ts backend/hasura/provisionFixtures.test.ts
+
+The checkout was on `fixture-provision-script`, not `copilot-build`. Both point to the same fetched commit, so I can switch branches while preserving the existing untracked implementation and documentation edits.
+
+Ran terminal command: git switch -c copilot-build FETCH_HEAD && git status --short --branch
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts backend/hasura/clerkTokens.test.ts backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: npm exec -- tsc --noEmit -p tsconfig.json
+
+Ran terminal command: git diff --check && git diff --no-index --check /dev/null backend/hasura/provisionFixtures.ts && git diff --no-index --check /dev/null backend/hasura/provisionFixtures.test.ts
+Tool execution failed with exit code 1
+
+Ran terminal command: git diff --check || exit; git diff --no-index --check /dev/null backend/hasura/provisionFixtures.ts; code=$?; if [ "$code" -gt 1 ]; then exit "$code"; fi; git diff --no-index --check /dev/null backend/hasura/provisionFixtures.test.ts; code=$?; if [ "$code" -gt 1 ]; then exit "$code"; fi; printf 'Whitespace checks passed.\n'; git status --short --branch
+
+On `copilot-build`, both provisioning files are present as untracked files. I preserved them and the pre-existing `create.md` modification; no files were recreated or overwritten.
+
+**Checks:** 51 offline tests passed; TypeScript and whitespace checks passed. No live calls, commits or pushes.
+
+User: Why can't I see these files?
+
+Cloud: They’re **untracked in this separate worktree**, not committed or pushed to GitHub:
+
+`/workspaces/harmonise/copilot-worktrees/harmonise/cautious-lamp`
+
+They won’t appear in your `/home/pea/harmonise` checkout or on GitHub until they’re committed and transferred. The local `copilot-build` branch was also created in this worktree.
+
+User: On the current branch, `copilot-build`, locally recreate these two files:
+
+- `backend/hasura/provisionFixtures.ts`
+- `backend/hasura/provisionFixtures.test.ts`
+Read and follow the existing:
+
+- `docs/test-fixtures/create.md`
+- `docs/test-fixtures/cleanup.md`
+- `docs/test-fixtures/ledger.example.json`
+- `docs/test-fixtures/provision.graphql`
+- `backend/hasura/clerkTokens.ts`
+- `backend/hasura/clerkTokens.test.ts`
+- `backend/hasura/disposableFixtures.test.ts`
+Implement the documented provisioning procedure exactly. Include strict ledger and target validation, dry-run by default, explicit `--execute` for live provisioning, Clerk JWT claim validation, authenticated Hasura GraphQL provisioning, returned-ID verification, session revocation in `finally`, sanitized errors and stop-on-first-error behaviour. Never delete anything or automatically retry ambiguous failures.
+
+Add comprehensive mocked tests, including proof that dry-run makes no external calls.
+
+Do not modify existing SQL, cleanup safeguards or unrelated files. Do not contact Clerk, Hasura or Neon. Do not commit or push.
+
+Run the relevant offline tests, TypeScript checks and `git diff --check`. Report the changed files and test results. Do not run live provisioning.
+
+Cloud: The files already exist in my `copilot-build` worktree. I’ll preserve them and rerun the requested offline checks; this environment cannot write to your `/home/pea/harmonise` checkout.
+
+Ran terminal command: npm exec -- vitest run --config vitest.config.ts backend/hasura/provisionFixtures.test.ts backend/hasura/clerkTokens.test.ts backend/hasura/disposableFixtures.test.ts
+
+Ran terminal command: npm exec -- tsc --noEmit -p tsconfig.json
+
+Ran terminal command: git diff --check && git status --short --branch
+
+The two files are present but untracked in my `copilot-build` worktree. I can’t write them into your separate `/home/pea/harmonise` checkout from here.
+
+**Checks:** 51 offline tests passed; TypeScript and `git diff --check` passed. No live calls, commits or pushes.
+
+User: Why can't you write to /home/pea/harmonise?
+
+Cloud: Ran terminal command: if [ -d /home/pea/harmonise ]; then printf 'Directory exists\n'; else printf '/home/pea/harmonise is not an accessible directory in this environment\n'; fi; printf 'Current worktree: '; pwd
+
+`/home/pea/harmonise` isn’t an accessible directory in my environment. I’m operating in a separate worktree under `/workspaces`, not directly on your machine’s filesystem.

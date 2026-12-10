@@ -15,6 +15,7 @@
     "native:android": "npm --prefix native run android",
     "native:ios": "npm --prefix native run ios",
     "native:typecheck": "npm --prefix native run typecheck",
+    "fixture-provision": "node --experimental-strip-types backend/hasura/provisionFixtures.ts",
     "ticket-retention": "node --input-type=module -e 'import { runTicketRetentionCli } from \"./backend/hasura/ticketRetention.ts\"; process.exitCode = await runTicketRetentionCli(process.env, console);'"
   },
   "dependencies": {

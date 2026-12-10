@@ -36,6 +36,30 @@ function fakeClerk(options: { users?: unknown[]; token?: string; tokenStatus?: n
 }
 
 describe("Clerk Development token source", () => {
+  it("keeps an active session available and revokes it only on the caller-controlled lifecycle", async () => {
+    const { calls, fetcher } = fakeClerk();
+    const source = createClerkTokenSource("sk_test_secret", fetcher);
+
+    const active = await source.mintActive("Band@Example.test");
+
+    expect(active.userId).toBe("user_1");
+    expect(calls.some((call) => call.url.endsWith("/revoke"))).toBe(false);
+    await active.revoke();
+    expect(calls.filter((call) => call.url.endsWith("/revoke"))).toHaveLength(1);
+    await active.revoke();
+    expect(calls.filter((call) => call.url.endsWith("/revoke"))).toHaveLength(1);
+  });
+
+  it("revokes a successfully created session when token creation fails", async () => {
+    const { calls, fetcher } = fakeClerk({ tokenStatus: 500 });
+    const source = createClerkTokenSource("sk_test_secret", fetcher);
+
+    await expect(source.mintActive("Band@Example.test")).rejects.toThrow(
+      "Clerk request failed (500)",
+    );
+    expect(calls.filter((call) => call.url.endsWith("/revoke"))).toHaveLength(1);
+  });
+
   it("mints a fresh Hasura-template token from a short-lived session and revokes it", async () => {
     const { calls, fetcher } = fakeClerk();
     const source = createClerkTokenSource("sk_test_secret", fetcher);
