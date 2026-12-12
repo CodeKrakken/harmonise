@@ -324,19 +324,22 @@ function venueRequestFromRow(value: unknown): VenueBookingRequest {
   };
 }
 
-function calendarDate(value: unknown): string {
-  const result = text(value);
-  const parsed = new Date(`${result}T00:00:00.000Z`);
-
+function isCalendarDate(value: unknown): value is string {
   if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(result) ||
-    !Number.isFinite(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== result
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
   ) {
-    throw new Error(INVALID_DATA);
+    return false;
   }
 
-  return result;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value;
+}
+
+function calendarDate(value: unknown): string {
+  if (!isCalendarDate(value)) throw new Error(INVALID_DATA);
+  return value;
 }
 
 function venueAvailabilityFromRow(value: unknown): VenueAvailability {
@@ -608,9 +611,12 @@ function createEventBookingStore(client: HasuraClient) {
     calendarEnabled: boolean,
     availableDates: string[],
   ): Promise<void> {
+    if (!availableDates.every(isCalendarDate)) {
+      throw new Error("Enter valid availability dates.");
+    }
     await mutateOne("save_venue_availability", {
       requested_calendar_enabled: calendarEnabled,
-      requested_dates: availableDates,
+      requested_dates: `{${availableDates.join(",")}}`,
     }, venueId, "venue_id");
   }
 

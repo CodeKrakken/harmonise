@@ -107,9 +107,14 @@ async function routeVenueWorkflow(
     const args = body.variables?.args ?? {};
     if (body.query.includes("mutation save_venue_availability")) {
       expect(token).toBe(expectedToken);
+      if (typeof args.requested_dates !== "string" ||
+        !/^\{(?:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?\}$/.test(args.requested_dates)) {
+        throw new Error("Invalid availability date array.");
+      }
+      const dates = args.requested_dates.slice(1, -1);
       state.availability = {
         calendarEnabled: Boolean(args.requested_calendar_enabled),
-        availableDates: args.requested_dates as string[],
+        availableDates: dates ? dates.split(",") : [],
       };
       await route.fulfill({
         json: { data: { save_venue_availability: [{
