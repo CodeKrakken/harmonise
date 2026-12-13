@@ -11439,3 +11439,69 @@ Implemented native applications and invitations in `ApplyScreen.tsx` and `Applic
 - Live services were not tested.
 
 Backend limits: invitations require an existing application; only one invitation can be active per slot, and bands cannot reapply to the same slot.
+
+============
+PROMPT
+=========
+
+## Implement native Confirmed Bookings
+
+Implement the native Confirmed Bookings functionality for Harmonise, covering both band and promoter accounts.
+
+### Before changing code
+1. Inspect the existing native navigation, Events and Applications screens, and the shared `eventBookingStore.ts` adapter.
+2. Identify the existing operations for retrieving confirmed bookings and the actual state transition when an invitation is accepted.
+3. Reuse the existing adapter and established screen patterns. Do not assume backend behaviour that the code does not support.
+
+### Implementation
+1. Replace the native Bookings placeholder with a functional screen for both band and promoter roles.
+2. Display confirmed bookings using shared Hasura-backed data, including relevant:
+   - Event and slot details.
+   - Date and time.
+   - Other party's name and relevant profile information.
+   - Booking status and agreed terms, where available.
+3. Ensure accepted invitations lead to the appropriate confirmed booking view when the existing backend supports that transition.
+4. Show role-appropriate information for bands and promoters.
+5. Implement loading, empty, error and pull-to-refresh states.
+6. Enforce the existing account and role permissions. Do not expose bookings belonging to unrelated accounts.
+
+### Data and architecture constraints
+- Use the shared remote marketplace adapter as the source of truth.
+- Do not use account-scoped local booking snapshots for marketplace data.
+- Do not add database migrations, Hasura metadata changes or new GraphQL operations unless the existing adapter genuinely cannot support the required functionality. If it cannot, report the specific gap rather than expanding scope.
+- Do not change production configuration or credentials.
+- Avoid unnecessary dependencies, abstractions and TypeScript `any`.
+
+### Tests and verification
+Add focused native tests covering:
+- Band and promoter booking views.
+- Correct booking details and role-specific information.
+- Loading, empty and error states.
+- Refresh behaviour.
+- Navigation from accepted invitations, where supported.
+- Account isolation and permission handling.
+
+Run the relevant native tests, native TypeScript check and native build.
+
+### Completion report
+Summarise:
+- Files changed.
+- Functionality implemented.
+- Tests and verification results.
+- Any backend limitations or work deliberately left incomplete.
+
+Keep the implementation within this scope. Do not start venue availability or venue booking requests as part of this task.
+
+===========
+RESPONSE
+==========
+
+Implemented confirmed bookings for bands and promoters, with pull-to-refresh and navigation from accepted invitations.
+
+Changed `BookingsScreen.tsx`, `ApplicationsScreen.tsx`, `App.tsx`, their tests, `native/README.md`, and `native/tsconfig.json`.
+
+- **83 native tests passed**; TypeScript, web build and offline iOS/Android Expo exports passed.
+- Unit suite: **1,007 passed; one existing venue-bookings test failed**.
+- Native binaries and live services were not tested.
+
+Slot times and locations are current event data, not booking snapshots.

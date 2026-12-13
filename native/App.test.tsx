@@ -85,10 +85,16 @@ vi.mock("./ManageEventsScreen", () => ({
       React.createElement("Button", { title: "Simulate event failure", onPress: () => onSaveFailed("Event save failed.") })),
 }));
 vi.mock("./ApplicationsScreen", () => ({
-  ApplicationsScreen: ({ onMarketplaceChanged }: { onMarketplaceChanged: () => void }) =>
+  ApplicationsScreen: ({ onMarketplaceChanged, onViewBookings }: {
+    onMarketplaceChanged: () => void; onViewBookings: () => void;
+  }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Applications screen"),
-      React.createElement("Button", { title: "Simulate invitation", onPress: onMarketplaceChanged })),
+      React.createElement("Button", { title: "Simulate invitation", onPress: onMarketplaceChanged }),
+      React.createElement("Button", { title: "View confirmed bookings", onPress: onViewBookings })),
+}));
+vi.mock("./BookingsScreen", () => ({
+  BookingsScreen: () => React.createElement("Text", null, "Confirmed bookings screen"),
 }));
 vi.mock("./ApplyScreen", () => ({
   ApplyScreen: ({ eventId, slotId }: { eventId: string; slotId: string }) =>
@@ -251,7 +257,7 @@ describe("native Clerk authentication", () => {
 
     it.each([
       ["Events", "Events discovery screen"],
-      ["Bookings", "This screen is not available yet."],
+      ["Bookings", "Confirmed bookings screen"],
     ])(
       "navigates to %s and back to the dashboard",
       async (destination, expected) => {
@@ -305,6 +311,15 @@ describe("native Clerk authentication", () => {
       await press("Simulate invitation");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
+    });
+
+    it("navigates from an accepted invitation to confirmed bookings", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press("Events");
+      await press("Applications and invitations");
+      await press("View confirmed bookings");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Confirmed bookings screen");
     });
 
     it("discards authenticated navigation history after sign-out", async () => {

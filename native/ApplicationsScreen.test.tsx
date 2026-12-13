@@ -40,6 +40,7 @@ const marketplace = {
 };
 const onMarketplaceChanged = vi.fn();
 const onMutationError = vi.fn();
+const onViewBookings = vi.fn();
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -66,7 +67,7 @@ async function renderApply(account: LocalAccount = band): Promise<void> {
 async function renderApplications(account: LocalAccount = band): Promise<void> {
   await act(async () => {
     renderer = create(<ApplicationsScreen account={account} marketplace={marketplace}
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />);
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />);
   });
 }
 async function press(title: string): Promise<void> {
@@ -181,11 +182,11 @@ describe("applications and invitations", () => {
 
     navigation.focused = false;
     await act(async () => { renderer?.update(<ApplicationsScreen account={band} marketplace={marketplace}
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
     marketplace.getApplications.mockRejectedValueOnce(new Error("Applications offline"));
     navigation.focused = true;
     await act(async () => { renderer?.update(<ApplicationsScreen account={band} marketplace={marketplace}
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
     expect(content()).toContain("Applications offline");
     await press("Retry applications");
     expect(content()).toContain("No applications yet.");
@@ -247,7 +248,13 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([invited]);
     marketplace.respondToInvitation.mockImplementation(async () => {
       marketplace.getApplications.mockResolvedValue([{ ...invited, status: decision === "accept" ? "accepted" : "declined",
-        respondedAt: "2030-02-02T12:00:00Z" }]);
+        respondedAt: "2030-02-02T12:00:00Z",
+        ...(decision === "accept" ? { booking: {
+          id: "booking-1", applicationId: application.id, eventId: event.id, eventTitle: event.title,
+          slotId: "slot-1", slotTitle: "Opening act", promoterId: promoter.id, bandId: band.id,
+          bandName: band.username, startsAt: event.startsAt, financialTerms: event.slots[0].financialTerms,
+          status: "confirmed" as const, confirmedAt: "2030-02-02T12:00:00Z",
+        } } : {}) }]);
       if (decision === "accept") marketplace.getEvents.mockResolvedValue([
         { ...event, slots: [{ ...event.slots[0], status: "filled" }] },
       ]);
@@ -259,6 +266,12 @@ describe("applications and invitations", () => {
     expect(content()).toContain(decision === "accept" ? "accepted" : "declined");
     expect(marketplace.getEvents).toHaveBeenCalledTimes(2);
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    if (decision === "accept") {
+      await press("View confirmed bookings for Opening act");
+      expect(onViewBookings).toHaveBeenCalledOnce();
+    } else {
+      expect(renderer?.root.findAllByProps({ title: "View confirmed bookings for Opening act" })).toHaveLength(0);
+    }
   });
 
   it("allows declining an invitation when event details are unavailable", async () => {
@@ -325,7 +338,7 @@ describe("applications and invitations", () => {
     await press("Invite The Band for Opening act");
     navigation.focused = false;
     await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace}
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
     await act(async () => { reject?.(new Error("Connection lost")); });
     expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
   });

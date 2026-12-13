@@ -24,6 +24,7 @@ import { EventsScreen } from "./EventsScreen";
 import { ManageEventsScreen } from "./ManageEventsScreen";
 import { ApplyScreen } from "./ApplyScreen";
 import { ApplicationsScreen } from "./ApplicationsScreen";
+import { BookingsScreen } from "./BookingsScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -233,15 +234,6 @@ function DashboardScreen({ navigation }: NativeStackScreenProps<MainRoutes, "Das
   );
 }
 
-function PlaceholderScreen({ route }: NativeStackScreenProps<MainRoutes>) {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{route.name}</Text>
-      <Text>This screen is not available yet.</Text>
-    </View>
-  );
-}
-
 function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: string }) {
   const { getToken, signOut } = useAuth();
   const { isLoaded, user } = useUser();
@@ -344,8 +336,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 onEventChanged={() => { setEventError(""); setEventsVersion((value) => value + 1); }} />}
             </MainStack.Screen>
             <MainStack.Screen name="Applications">
-              {() => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
-                onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} />}
+              {({ navigation }) => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
+                onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
+                onViewBookings={() => navigation.navigate("Bookings")} />}
             </MainStack.Screen>
             <MainStack.Screen name="Apply">
               {({ route }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
@@ -353,7 +346,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 slotId={route.params.slotId} onMutationError={setEventError}
                 onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} />}
             </MainStack.Screen>
-            <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
+            <MainStack.Screen name="Bookings">
+              {() => <BookingsScreen key={account?.id} account={account} backend={backend} refreshVersion={eventsVersion} />}
+            </MainStack.Screen>
           </MainStack.Navigator>
         </View>
       </ProfileContext.Provider>

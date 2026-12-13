@@ -15,9 +15,10 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
+  onViewBookings: () => void;
 }) {
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
@@ -143,6 +144,8 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           {application.booking
             ? <Text>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : slot && <Text>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
+          {application.status === "accepted" && application.booking?.status === "confirmed" &&
+            <Button title={`View confirmed bookings for ${application.booking.slotTitle}`} onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
             slot?.status === "available" && (anotherInvited
               ? <Text>Another invitation is active for this slot.</Text>

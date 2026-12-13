@@ -19,6 +19,11 @@ promoters can review applications to their events and invite applicants.
 An invitation can only be sent for an existing pending application, and the
 backend permits only one application per band and slot, even if it is declined.
 Only one invitation can be active per slot.
+Bands and promoters can view their confirmed bookings, including the agreed
+booking snapshot and current event and counterpart profile details. Pull down
+to refresh. Cancelled bookings remain in booking history and are not shown on
+the confirmed bookings screen. Slot start times and event locations are current
+event details, not part of the confirmed-booking snapshot.
 The editor checks for intervening changes before saving, but the existing
 backend edit operation has no atomic version check. Avoid simultaneous edits
 to the same event.

@@ -4,5 +4,5 @@
     "strict": true,
     "types": ["react", "node"]
   },
-  "include": ["App.tsx", "ProfileScreen.tsx", "EventsScreen.tsx", "ManageEventsScreen.tsx", "ApplyScreen.tsx", "ApplicationsScreen.tsx", "index.ts", "authFlow.ts", "account.ts", "backend.ts", "storage.ts", "storageContext.ts", "crypto.ts"]
+  "include": ["App.tsx", "ProfileScreen.tsx", "EventsScreen.tsx", "ManageEventsScreen.tsx", "ApplyScreen.tsx", "ApplicationsScreen.tsx", "BookingsScreen.tsx", "index.ts", "authFlow.ts", "account.ts", "backend.ts", "storage.ts", "storageContext.ts", "crypto.ts"]
 }
