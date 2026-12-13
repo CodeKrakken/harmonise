@@ -22,6 +22,8 @@ import { LocalStoresContext } from "./storageContext";
 import { ProfileContext, ProfileScreen } from "./ProfileScreen";
 import { EventsScreen } from "./EventsScreen";
 import { ManageEventsScreen } from "./ManageEventsScreen";
+import { ApplyScreen } from "./ApplyScreen";
+import { ApplicationsScreen } from "./ApplicationsScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -36,6 +38,8 @@ type MainRoutes = {
   Profiles: undefined;
   Events: undefined;
   ManageEvents: undefined;
+  Applications: undefined;
+  Apply: { eventId: string; slotId: string };
   Bookings: undefined;
 };
 
@@ -321,7 +325,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
             {!!eventError && <>
               <Text accessibilityLiveRegion="polite">{eventError}</Text>
-              <Button title="Dismiss event error" onPress={() => setEventError("")} />
+              <Button title="Dismiss marketplace error" onPress={() => setEventError("")} />
             </>}
             <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
           </View>
@@ -330,12 +334,24 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             <MainStack.Screen name="Profiles" component={ProfileScreen} />
             <MainStack.Screen name="Events">
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
-                onManageEvents={() => navigation.navigate("ManageEvents")} />}
+                onManageEvents={() => navigation.navigate("ManageEvents")}
+                onApplications={() => navigation.navigate("Applications")}
+                onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
               {() => <ManageEventsScreen key={account?.id} account={account} marketplace={backend.marketplace}
                 onSaveFailed={setEventError}
                 onEventChanged={() => { setEventError(""); setEventsVersion((value) => value + 1); }} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="Applications">
+              {() => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
+                onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="Apply">
+              {({ route }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
+                account={account} marketplace={backend.marketplace} eventId={route.params.eventId}
+                slotId={route.params.slotId} onMutationError={setEventError}
+                onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} />}
             </MainStack.Screen>
             <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
           </MainStack.Navigator>

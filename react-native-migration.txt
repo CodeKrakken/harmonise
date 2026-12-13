@@ -11344,3 +11344,98 @@ Changed: `management screen`, `navigation`, `discovery`, `tests`, `navigation te
 - Live services were not tested.
 
 The existing backend lacks atomic edit-version checks; simultaneous edits remain a risk.
+
+===================
+PROMPT
+===========
+
+# Harmonise — Native applications and invitations
+
+Implement the band application and promoter invitation workflows in the Expo React Native app.
+
+## Existing architecture
+
+- Native app: `native/`
+- Events discovery: implemented
+- Promoter event and slot management: implemented
+- Shared marketplace adapter: `eventBookingStore.ts`
+- Authenticated backend: `native/backend.ts`
+- Authentication: Clerk
+- Database: Hasura GraphQL
+- Account roles: band, promoter, venue
+
+## Objective
+
+Complete the application and invitation journey between bands and promoters.
+
+## Requirements
+
+### 1. Band applications
+- Allow authenticated bands to apply for available performance slots.
+- Display relevant event and slot information before applying.
+- Support an optional application message.
+- Prevent duplicate applications where existing backend rules support this.
+- Display application submission status and errors.
+- Allow bands to view their submitted applications and current statuses.
+
+### 2. Promoter application management
+- Add a promoter-facing applications screen.
+- Show applications for the promoter's own events and slots.
+- Display band information, application messages and status.
+- Allow promoters to invite applicants using existing shared operations.
+- Display invitation status and relevant details.
+
+### 3. Band invitations
+- Show invitations received by the authenticated band.
+- Allow bands to accept or decline invitations.
+- Display the resulting status.
+- Refresh relevant application and event data after responses.
+
+### 4. Navigation and permissions
+- Add appropriate navigation destinations for band and promoter accounts.
+- Keep venue accounts out of workflows they cannot access.
+- Enforce role checks in the UI while relying on Hasura permissions for security.
+- Follow existing navigation and styling conventions.
+
+### 5. State handling
+- Include loading, empty, success and error states.
+- Prevent accidental duplicate submissions.
+- Refresh data after successful mutations.
+- Keep marketplace data in the shared backend, not account-scoped local stores.
+
+## Testing
+
+Add focused native tests for:
+- Band application submission.
+- Duplicate application handling.
+- Promoter application listing and invitations.
+- Band invitation listing.
+- Accepting and declining invitations.
+- Role restrictions.
+- Loading, empty and error states.
+- Refreshing data after mutations.
+
+Run relevant native tests and TypeScript.
+
+## Constraints
+
+- Reuse existing `eventBookingStore.ts` operations.
+- Do not create new database tables, migrations or GraphQL operations unless genuinely necessary.
+- Do not modify Hasura configuration or production.
+- Avoid unnecessary dependencies and abstractions.
+- Avoid TypeScript `any`.
+- Keep changes limited to applications and invitations.
+
+Report changed files, test results and any backend limitations.
+
+==========
+PROMPT
+========
+
+Implemented native applications and invitations in `ApplyScreen.tsx` and `ApplicationsScreen.tsx`, with navigation, tests and `documentation` updates.
+
+- **78 native tests passed**; TypeScript and build passed.
+- Unit suite: **1,007 passed; one existing venue-bookings test failed**.
+- Live services were not tested.
+
+Backend limits: invitations require an existing application; only one invitation can be active per slot, and bands cannot reapply to the same slot.

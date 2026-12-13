@@ -1,0 +1,172 @@
+import { useIsFocused } from "@react-navigation/native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
+import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
+import type { createNativeBackend } from "./backend";
+
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
+  "getEvents" | "getApplications" | "invite" | "respondToInvitation">;
+type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; events: LiveEvent[]; applications: GigApplication[]; missingDetails: boolean }
+);
+type Action = "invite" | "accept" | "decline";
+
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError }: {
+  account: LocalAccount | undefined; marketplace: Marketplace;
+  onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
+}) {
+  const focused = useIsFocused();
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const latestState = useRef(state);
+  latestState.current = state;
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
+  const refreshAfterMutation = useRef(false);
+  const mounted = useRef(true);
+  const accountId = account?.accountType === "band" || account?.accountType === "promoter" ? account.id : undefined;
+  const role = account?.accountType;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !accountId || (role !== "band" && role !== "promoter")) return;
+    let active = true;
+    const releasesMutation = refreshAfterMutation.current;
+    setState({ status: "loading", accountId, role });
+    void Promise.all([marketplace.getEvents(), marketplace.getApplications()]).then(([events, applications]) => {
+      if (!active) return;
+      const allowed = role === "band"
+        ? applications.filter((item) => item.bandId === accountId)
+        : applications.filter((item) => events.some((event) => event.id === item.eventId && event.promoterId === accountId));
+      setState({ status: "loaded", accountId, role, events, applications: allowed,
+        missingDetails: role === "promoter" && allowed.length !== applications.length });
+      if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; }
+    }).catch((cause: unknown) => {
+      if (active) {
+        setState({
+          status: "error", accountId, role,
+          message: cause instanceof Error ? cause.message : "Could not load applications.",
+        });
+        if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; }
+      }
+    });
+    return () => { active = false; };
+  }, [focused, accountId, role, marketplace, attempt]);
+
+  async function update(application: GigApplication, action: Action): Promise<void> {
+    const data = latestState.current;
+    if (working.current || !accountId || data.accountId !== accountId || data.role !== role || data.status !== "loaded") return;
+    const current = data.applications.find((item) => item.id === application.id);
+    const event = data.events.find((item) => item.id === application.eventId);
+    const slot = event?.slots.find((item) => item.id === application.slotId);
+    const hasOtherInvitation = data.applications.some((item) =>
+      item.slotId === application.slotId && item.id !== application.id &&
+      (item.status === "invited" || item.status === "accepted"));
+    if (!current) return;
+    if (action === "invite"
+      ? role !== "promoter" || event?.promoterId !== accountId || event.status !== "open" ||
+        slot?.status !== "available" || current.status !== "pending" || hasOtherInvitation
+      : role !== "band" || current.bandId !== accountId || current.status !== "invited" ||
+        (action === "accept" && (event?.status !== "open" || slot?.status !== "available"))) return;
+    working.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (action === "invite") await marketplace.invite(current.id);
+      else await marketplace.respondToInvitation(current.id, action);
+      if (mounted.current) setNotice(action === "invite" ? `Invitation sent to ${current.bandName}.`
+        : action === "accept" ? "Invitation accepted." : "Invitation declined.");
+    } catch (cause) {
+      const description = cause instanceof Error ? cause.message : "Could not update the invitation.";
+      const explanation = `${description} The change may have succeeded; check applications before retrying.`;
+      if (mounted.current) setError(explanation);
+      if (!mounted.current || !focusedRef.current) onMutationError(explanation);
+    } finally {
+      onMarketplaceChanged();
+      if (mounted.current) {
+        refreshAfterMutation.current = true;
+        setState({ status: "loading", accountId, role });
+        setBusy(false);
+        setAttempt((value) => value + 1);
+      } else {
+        working.current = false;
+      }
+    }
+  }
+
+  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
+  if (!accountId) return <Text>Only bands and promoters can view applications.</Text>;
+  const current = state.accountId === accountId && state.role === role;
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.title}>{role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
+    {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
+    {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+    {busy && <ActivityIndicator accessibilityLabel="Updating invitation" />}
+    {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading applications" />}
+    {current && state.status === "error" && <>
+      <Text accessibilityLiveRegion="polite">{state.message}</Text>
+      <Button title="Retry applications" onPress={() => setAttempt((value) => value + 1)} />
+    </>}
+    {current && state.status === "loaded" && state.missingDetails &&
+      <Text>Some application details are unavailable. Refresh before taking action.</Text>}
+    {current && state.status === "loaded" && (state.applications.length === 0 && !state.missingDetails
+      ? <Text>No applications yet.</Text>
+      : state.applications.map((application) => {
+        const event = state.events.find((item) => item.id === application.eventId);
+        const slot = event?.slots.find((item) => item.id === application.slotId);
+        const anotherInvited = state.applications.some((item) =>
+          item.slotId === application.slotId && item.id !== application.id &&
+          (item.status === "invited" || item.status === "accepted"));
+        return <View style={styles.card} key={application.id}>
+          <Text style={styles.heading}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
+          {event && <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
+          <Text>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>
+          {slot && <Text>{slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>}
+          <Text>Band: {application.bandName}</Text>
+          <Text>Application status: {application.status}</Text>
+          {application.message !== "" && <Text>Message: {application.message}</Text>}
+          {application.invitedAt && <Text>Invited: {formatLondonEventTime(application.invitedAt)}</Text>}
+          {application.respondedAt && <Text>Responded: {formatLondonEventTime(application.respondedAt)}</Text>}
+          {application.booking
+            ? <Text>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
+            : slot && <Text>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
+          {role === "promoter" && application.status === "pending" && event?.status === "open" &&
+            slot?.status === "available" && (anotherInvited
+              ? <Text>Another invitation is active for this slot.</Text>
+              : <Button title={`Invite ${application.bandName} for ${slot.title}`} disabled={busy}
+                onPress={() => void update(application, "invite")} />)}
+          {role === "band" && application.status === "invited" && <>
+              {event?.status === "open" && slot?.status === "available" &&
+                <Button title={`Accept invitation for ${slot.title}`} disabled={busy}
+                onPress={() => void update(application, "accept")} />
+              }
+              <Button title={`Decline invitation for ${slot?.title ?? "unavailable slot"}`} disabled={busy}
+                onPress={() => void update(application, "decline")} />
+            </>}
+          {(!event || !slot) && <Text>Some event or slot details are unavailable.</Text>}
+        </View>;
+      }))}
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 24, gap: 12 },
+  title: { fontSize: 24, fontWeight: "bold" },
+  heading: { fontSize: 18, fontWeight: "bold" },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+});
+
+export { ApplicationsScreen };

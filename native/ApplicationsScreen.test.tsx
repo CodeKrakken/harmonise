@@ -1,0 +1,332 @@
+import React, { act } from "react";
+import { create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
+import type { createNativeBackend } from "./backend";
+import { ApplyScreen } from "./ApplyScreen";
+import { ApplicationsScreen } from "./ApplicationsScreen";
+
+const navigation = vi.hoisted(() => ({ focused: true }));
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
+vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator", Button: "Button", ScrollView: "ScrollView",
+  Text: "Text", TextInput: "TextInput", View: "View",
+  StyleSheet: { create: (styles: object) => styles },
+}));
+
+const band: LocalAccount = { id: "band-1", username: "Band", email: "band@example.test", accountType: "band" };
+const promoter: LocalAccount = { id: "promoter-1", username: "Promoter", email: "promoter@example.test", accountType: "promoter" };
+const venue: LocalAccount = { id: "venue-1", username: "Venue", email: "venue@example.test", accountType: "venue" };
+const event: LiveEvent = {
+  id: "event-1", promoterId: promoter.id, title: "Live show", description: "Music",
+  startsAt: "2030-07-01T18:00:00Z", location: "London", ticketPricePence: 1000, capacity: 100,
+  status: "open", slots: [{
+    id: "slot-1", title: "Opening act", genre: "Jazz", startTime: "19:00", durationMinutes: 45,
+    status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 },
+  }],
+};
+const application: GigApplication = {
+  id: "application-1", eventId: event.id, slotId: "slot-1", bandId: band.id, bandName: "The Band",
+  message: "We play jazz", status: "pending", createdAt: "2030-01-01T12:00:00Z",
+};
+type Marketplace = ReturnType<typeof createNativeBackend>["marketplace"];
+const marketplace = {
+  getEvents: vi.fn<Marketplace["getEvents"]>(),
+  getApplications: vi.fn<Marketplace["getApplications"]>(),
+  apply: vi.fn<Marketplace["apply"]>(),
+  invite: vi.fn<Marketplace["invite"]>(),
+  respondToInvitation: vi.fn<Marketplace["respondToInvitation"]>(),
+};
+const onMarketplaceChanged = vi.fn();
+const onMutationError = vi.fn();
+let renderer: ReactTestRenderer | undefined;
+
+beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  navigation.focused = true;
+  marketplace.getEvents.mockResolvedValue([event]);
+  marketplace.getApplications.mockResolvedValue([]);
+  marketplace.apply.mockResolvedValue(undefined);
+  marketplace.invite.mockResolvedValue(undefined);
+  marketplace.respondToInvitation.mockResolvedValue(undefined);
+});
+afterEach(async () => {
+  if (renderer) await act(async () => { renderer?.unmount(); });
+  renderer = undefined;
+});
+
+async function renderApply(account: LocalAccount = band): Promise<void> {
+  await act(async () => {
+    renderer = create(<ApplyScreen account={account} marketplace={marketplace} eventId={event.id} slotId="slot-1"
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />);
+  });
+}
+async function renderApplications(account: LocalAccount = band): Promise<void> {
+  await act(async () => {
+    renderer = create(<ApplicationsScreen account={account} marketplace={marketplace}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />);
+  });
+}
+async function press(title: string): Promise<void> {
+  await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); });
+}
+function content(): string { return JSON.stringify(renderer?.toJSON()); }
+
+describe("band application submission", () => {
+  it("shows event and slot details, submits a message and refreshes application state", async () => {
+    marketplace.apply.mockImplementation(async () => { marketplace.getApplications.mockResolvedValue([application]); });
+    await renderApply();
+    expect(content()).toContain("Live show");
+    expect(content()).toContain("London");
+    expect(content()).toContain("Opening act");
+    expect(content()).toContain("Jazz");
+    expect(content()).toContain("125.00");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Application message" }).props.onChangeText("  We play jazz  ");
+    });
+    await press("Submit application");
+    expect(marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot-1", "We play jazz");
+    expect(content()).toContain("Application submitted.");
+    expect(content()).toContain("Application status: ");
+    expect(content()).toContain("pending");
+    expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+    expect(marketplace.getApplications).toHaveBeenCalledTimes(2);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it.each(["pending", "invited", "accepted", "declined", "cancelled"] as const)(
+    "prevents a duplicate application when the previous status is %s",
+    async (status) => {
+      marketplace.getApplications.mockResolvedValue([{ ...application, status }]);
+      await renderApply();
+      expect(content()).toContain("Already applied.");
+      expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+      expect(marketplace.apply).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([promoter, venue])("blocks $accountType access without requesting data", async (account) => {
+    await renderApply(account);
+    expect(content()).toContain("Only bands can apply");
+    expect(marketplace.getEvents).not.toHaveBeenCalled();
+  });
+
+  it("shows loading, handles load failures and reports an unavailable slot", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.getEvents.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApply();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading slot" })).toBeDefined();
+    await act(async () => { reject?.(new Error("Events offline")); });
+    expect(content()).toContain("Events offline");
+    marketplace.getEvents.mockResolvedValueOnce([{ ...event, slots: [] }]);
+    await press("Retry loading slot");
+    expect(content()).toContain("details are unavailable");
+    expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+  });
+
+  it("prevents double submission and refreshes after a mutation error", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    let resolveReload: ((items: GigApplication[]) => void) | undefined;
+    marketplace.getApplications.mockResolvedValueOnce([])
+      .mockReturnValueOnce(new Promise((done) => { resolveReload = done; }));
+    marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApply();
+    const submit = renderer?.root.findByProps({ title: "Submit application" }).props.onPress;
+    await act(async () => { submit(); submit(); });
+    expect(marketplace.apply).toHaveBeenCalledOnce();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Submitting application" })).toBeDefined();
+    await act(async () => { reject?.(new Error("Network failed")); });
+    expect(content()).toContain("Network failed");
+    expect(content()).toContain("may have succeeded");
+    expect(marketplace.getApplications).toHaveBeenCalledTimes(2);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    await act(async () => { submit(); });
+    expect(marketplace.apply).toHaveBeenCalledOnce();
+    await act(async () => { resolveReload?.([application]); });
+    await act(async () => { submit(); });
+    expect(marketplace.apply).toHaveBeenCalledOnce();
+    expect(content()).toContain("Already applied.");
+  });
+
+  it("does not allow submission when the slot is filled", async () => {
+    marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], status: "filled" }] }]);
+    await renderApply();
+    expect(content()).toContain("no longer available");
+    expect(marketplace.apply).not.toHaveBeenCalled();
+  });
+
+  it("reports an application failure after leaving the screen", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApply();
+    await press("Submit application");
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+});
+
+describe("applications and invitations", () => {
+  it("shows loading, empty and retryable error states", async () => {
+    let resolve: ((events: LiveEvent[]) => void) | undefined;
+    marketplace.getEvents.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    await renderApplications();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading applications" })).toBeDefined();
+    await act(async () => { resolve?.([event]); });
+    expect(content()).toContain("No applications yet.");
+
+    navigation.focused = false;
+    await act(async () => { renderer?.update(<ApplicationsScreen account={band} marketplace={marketplace}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+    marketplace.getApplications.mockRejectedValueOnce(new Error("Applications offline"));
+    navigation.focused = true;
+    await act(async () => { renderer?.update(<ApplicationsScreen account={band} marketplace={marketplace}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+    expect(content()).toContain("Applications offline");
+    await press("Retry applications");
+    expect(content()).toContain("No applications yet.");
+  });
+
+  it("blocks venues without loading any application data", async () => {
+    await renderApplications(venue);
+    expect(content()).toContain("Only bands and promoters");
+    expect(marketplace.getApplications).not.toHaveBeenCalled();
+  });
+
+  it("shows a band's own pending applications and invitations", async () => {
+    marketplace.getApplications.mockResolvedValue([
+      application,
+      { ...application, id: "invitation", slotId: "slot-2", status: "invited", invitedAt: "2030-02-01T12:00:00Z" },
+      { ...application, id: "other", bandId: "other-band", bandName: "Other Band" },
+    ]);
+    marketplace.getEvents.mockResolvedValue([{ ...event, slots: [...event.slots, { ...event.slots[0], id: "slot-2", title: "Headline" }] }]);
+    await renderApplications();
+    expect(content()).toContain("We play jazz");
+    expect(content()).toContain("pending");
+    expect(content()).toContain("invited");
+    expect(content()).not.toContain("Other Band");
+    expect(renderer?.root.findByProps({ title: "Accept invitation for Headline" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Decline invitation for Headline" })).toBeDefined();
+  });
+
+  it("shows only a promoter's applications and invites a pending applicant", async () => {
+    const otherEvent = { ...event, id: "other-event", promoterId: "other-promoter", title: "Other event" };
+    marketplace.getEvents.mockResolvedValue([event, otherEvent]);
+    marketplace.getApplications.mockResolvedValue([application, { ...application, id: "other", eventId: otherEvent.id, bandName: "Other Band" }]);
+    marketplace.invite.mockImplementation(async () => {
+      marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]);
+    });
+    await renderApplications(promoter);
+    expect(content()).toContain("The Band");
+    expect(content()).toContain("We play jazz");
+    expect(content()).not.toContain("Other Band");
+    await press("Invite The Band for Opening act");
+    expect(marketplace.invite).toHaveBeenCalledWith(application.id);
+    expect(content()).toContain("Invitation sent to The Band.");
+    expect(content()).toContain("invited");
+    expect(marketplace.getEvents).toHaveBeenCalledTimes(2);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer a second invitation while one is active", async () => {
+    marketplace.getApplications.mockResolvedValue([
+      application,
+      { ...application, id: "another", bandId: "band-2", status: "invited", invitedAt: "2030-02-01T12:00:00Z" },
+    ]);
+    await renderApplications(promoter);
+    expect(content()).toContain("Another invitation is active");
+    expect(renderer?.root.findAllByProps({ title: "Invite The Band for Opening act" })).toHaveLength(0);
+  });
+
+  it.each(["accept", "decline"] as const)("lets a band %s an invitation and refreshes", async (decision) => {
+    const invited: GigApplication = { ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" };
+    marketplace.getApplications.mockResolvedValue([invited]);
+    marketplace.respondToInvitation.mockImplementation(async () => {
+      marketplace.getApplications.mockResolvedValue([{ ...invited, status: decision === "accept" ? "accepted" : "declined",
+        respondedAt: "2030-02-02T12:00:00Z" }]);
+      if (decision === "accept") marketplace.getEvents.mockResolvedValue([
+        { ...event, slots: [{ ...event.slots[0], status: "filled" }] },
+      ]);
+    });
+    await renderApplications();
+    await press(`${decision === "accept" ? "Accept" : "Decline"} invitation for Opening act`);
+    expect(marketplace.respondToInvitation).toHaveBeenCalledWith(application.id, decision);
+    expect(content()).toContain(decision === "accept" ? "Invitation accepted." : "Invitation declined.");
+    expect(content()).toContain(decision === "accept" ? "accepted" : "declined");
+    expect(marketplace.getEvents).toHaveBeenCalledTimes(2);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("allows declining an invitation when event details are unavailable", async () => {
+    marketplace.getEvents.mockResolvedValue([]);
+    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]);
+    await renderApplications();
+    expect(content()).toContain("Event details unavailable");
+    await press("Decline invitation for unavailable slot");
+    expect(marketplace.respondToInvitation).toHaveBeenCalledWith(application.id, "decline");
+  });
+
+  it("surfaces mutation failures and refreshes rather than claiming success", async () => {
+    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]);
+    marketplace.respondToInvitation.mockRejectedValueOnce(new Error("Invitation changed"));
+    await renderApplications();
+    await press("Accept invitation for Opening act");
+    expect(content()).toContain("Invitation changed");
+    expect(content()).toContain("may have succeeded");
+    expect(content()).not.toContain("Invitation accepted.");
+    expect(marketplace.getApplications).toHaveBeenCalledTimes(2);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("prevents repeated invitation actions while saving and reloading", async () => {
+    let resolveInvite: (() => void) | undefined;
+    let resolveReload: ((items: GigApplication[]) => void) | undefined;
+    marketplace.getApplications.mockResolvedValueOnce([application])
+      .mockReturnValueOnce(new Promise((done) => { resolveReload = done; }));
+    marketplace.invite.mockReturnValueOnce(new Promise((done) => { resolveInvite = done; }));
+    await renderApplications(promoter);
+    const invite = renderer?.root.findByProps({ title: "Invite The Band for Opening act" }).props.onPress;
+    await act(async () => { invite(); invite(); });
+    expect(marketplace.invite).toHaveBeenCalledOnce();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Updating invitation" })).toBeDefined();
+    await act(async () => { resolveInvite?.(); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading applications" })).toBeDefined();
+    expect(renderer?.root.findAllByProps({ title: "Invite The Band for Opening act" })).toHaveLength(0);
+    await act(async () => { invite(); });
+    expect(marketplace.invite).toHaveBeenCalledOnce();
+    await act(async () => { resolveReload?.([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]); });
+    expect(content()).toContain("invited");
+    await act(async () => { invite(); });
+    expect(marketplace.invite).toHaveBeenCalledOnce();
+  });
+
+  it("reports mutation failures if the user leaves while saving", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.getApplications.mockResolvedValue([application]);
+    marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApplications(promoter);
+    await press("Invite The Band for Opening act");
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("reports failures when the screen remains mounted but loses focus", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.getApplications.mockResolvedValue([application]);
+    marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApplications(promoter);
+    await press("Invite The Band for Opening act");
+    navigation.focused = false;
+    await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />); });
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+  });
+});

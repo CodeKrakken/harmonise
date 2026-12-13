@@ -1,0 +1,148 @@
+import { useIsFocused } from "@react-navigation/native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput } from "react-native";
+
+import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
+import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
+import type { createNativeBackend } from "./backend";
+
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "apply">;
+type LoadState = { accountId?: string } & (
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; event?: LiveEvent; applications: GigApplication[] }
+);
+
+function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChanged, onMutationError }: {
+  account: LocalAccount | undefined; marketplace: Marketplace; eventId: string; slotId: string;
+  onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
+}) {
+  const focused = useIsFocused();
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const latestState = useRef(state);
+  latestState.current = state;
+  const [attempt, setAttempt] = useState(0);
+  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
+  const refreshAfterMutation = useRef(false);
+  const mounted = useRef(true);
+  const bandId = account?.accountType === "band" ? account.id : undefined;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !bandId) return;
+    let active = true;
+    const releasesMutation = refreshAfterMutation.current;
+    setState({ status: "loading", accountId: bandId });
+    void Promise.all([marketplace.getEvents(), marketplace.getApplications()]).then(([events, applications]) => {
+      if (active) {
+        setState({
+          status: "loaded", accountId: bandId,
+          event: events.find((item) => item.id === eventId),
+          applications: applications.filter((item) => item.bandId === bandId),
+        });
+        if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; }
+      }
+    }).catch((cause: unknown) => {
+      if (active) {
+        setState({
+          status: "error", accountId: bandId,
+          message: cause instanceof Error ? cause.message : "Could not load the slot.",
+        });
+        if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; }
+      }
+    });
+    return () => { active = false; };
+  }, [focused, bandId, marketplace, eventId, attempt]);
+
+  async function submit(): Promise<void> {
+    const current = latestState.current;
+    if (working.current || !bandId || current.accountId !== bandId || current.status !== "loaded") return;
+    const event = current.event;
+    const slot = event?.slots.find((item) => item.id === slotId);
+    if (!event || event.status !== "open" || !slot || slot.status !== "available" ||
+        current.applications.some((item) => item.slotId === slotId)) return;
+    working.current = true;
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await marketplace.apply(crypto.randomUUID(), slotId, message.trim());
+      if (mounted.current) {
+        setNotice("Application submitted.");
+        setMessage("");
+      }
+    } catch (cause) {
+      const description = cause instanceof Error ? cause.message : "Could not submit the application.";
+      const explanation = `${description} The application may have succeeded; check your applications before retrying.`;
+      if (mounted.current) setError(explanation);
+      if (!mounted.current || !focusedRef.current) onMutationError(explanation);
+    } finally {
+      onMarketplaceChanged();
+      if (mounted.current) {
+        refreshAfterMutation.current = true;
+        setState({ status: "loading", accountId: bandId });
+        setBusy(false);
+        setAttempt((value) => value + 1);
+      } else {
+        working.current = false;
+      }
+    }
+  }
+
+  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
+  if (!bandId) return <Text>Only bands can apply for slots.</Text>;
+  const current = state.accountId === bandId;
+  const event = current && state.status === "loaded" ? state.event : undefined;
+  const slot = event?.slots.find((item) => item.id === slotId);
+  const existing = current && state.status === "loaded"
+    ? state.applications.find((item) => item.slotId === slotId) : undefined;
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.title}>Apply for a slot</Text>
+    {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
+    {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+    {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading slot" />}
+    {current && state.status === "error" && <>
+      <Text accessibilityLiveRegion="polite">{state.message}</Text>
+      <Button title="Retry loading slot" onPress={() => setAttempt((value) => value + 1)} />
+    </>}
+    {current && state.status === "loaded" && (!event || !slot
+      ? <Text>Event or slot details are unavailable.</Text>
+      : <>
+        <Text style={styles.heading}>{event.title}</Text>
+        <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+        <Text>{slot.title} - {slot.genre}</Text>
+        <Text>{slot.startTime} - {slot.durationMinutes} minutes</Text>
+        <Text>{formatFinancialTerms(slot.financialTerms)}</Text>
+        {existing
+          ? <Text>Already applied. Application status: {existing.status}</Text>
+          : event.status !== "open" || slot.status !== "available"
+            ? <Text>This slot is no longer available.</Text>
+            : <>
+              <Text>Application message (optional)</Text>
+              <TextInput accessibilityLabel="Application message" value={message} onChangeText={setMessage}
+                editable={!busy} multiline style={styles.input} />
+              {busy && <ActivityIndicator accessibilityLabel="Submitting application" />}
+              <Button title="Submit application" disabled={busy} onPress={() => void submit()} />
+            </>}
+      </>)}
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 24, gap: 12 },
+  title: { fontSize: 24, fontWeight: "bold" },
+  heading: { fontSize: 18, fontWeight: "bold" },
+  input: { borderWidth: 1, borderColor: "#888888", padding: 8, borderRadius: 4 },
+});
+
+export { ApplyScreen };

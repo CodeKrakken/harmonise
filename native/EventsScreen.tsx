@@ -16,10 +16,12 @@ type EventsState = { accountId: string | undefined } & (
   | { status: "loaded"; events: LiveEvent[]; profiles: Profile[] }
 );
 
-function EventsScreen({ account, backend, onManageEvents, refreshVersion = 0 }: {
+function EventsScreen({ account, backend, onManageEvents, onApplications, onApply, refreshVersion = 0 }: {
   account: LocalAccount | undefined;
   backend: EventsBackend;
   onManageEvents?: () => void;
+  onApplications?: () => void;
+  onApply?: (eventId: string, slotId: string) => void;
   refreshVersion?: number;
 }) {
   const focused = useIsFocused();
@@ -56,6 +58,8 @@ function EventsScreen({ account, backend, onManageEvents, refreshVersion = 0 }: 
       <Text style={styles.title}>Events</Text>
       {account?.accountType === "promoter" && onManageEvents &&
         <Button title="Manage your events" onPress={onManageEvents} />}
+      {(account?.accountType === "band" || account?.accountType === "promoter") && onApplications &&
+        <Button title="Applications and invitations" onPress={onApplications} />}
       <Button title="Refresh events" disabled={!account} onPress={() => setAttempt((value) => value + 1)} />
       {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading events" />}
       {current && state.status === "error" && (
@@ -82,6 +86,8 @@ function EventsScreen({ account, backend, onManageEvents, refreshVersion = 0 }: 
                     <Text>{slot.title} - {slot.genre}</Text>
                     <Text>{slot.startTime} - {slot.durationMinutes} minutes</Text>
                     <Text>{formatFinancialTerms(slot.financialTerms)}</Text>
+                    {account?.accountType === "band" && onApply &&
+                      <Button title={`Apply for ${slot.title}`} onPress={() => onApply(event.id, slot.id)} />}
                   </View>
                 ))}
               </View>

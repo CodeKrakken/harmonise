@@ -202,4 +202,27 @@ describe("native events discovery", () => {
     expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(2);
     expect(content()).toContain("Newly updated event");
   });
+
+  it("offers application submission only to bands and management to bands or promoters", async () => {
+    const apply = vi.fn();
+    const applications = vi.fn();
+    await act(async () => {
+      renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} onApplications={applications} />);
+    });
+    await act(async () => { renderer?.root.findByProps({ title: "Apply for Opening act" }).props.onPress(); });
+    expect(apply).toHaveBeenCalledWith(event.id, "slot-1");
+    await act(async () => { renderer?.root.findByProps({ title: "Applications and invitations" }).props.onPress(); });
+    expect(applications).toHaveBeenCalledOnce();
+    await act(async () => {
+      renderer?.update(<EventsScreen account={promoter} backend={backend} onApply={apply} onApplications={applications} />);
+    });
+    expect(renderer?.root.findAllByProps({ title: "Apply for Opening act" })).toHaveLength(0);
+    expect(renderer?.root.findByProps({ title: "Applications and invitations" })).toBeDefined();
+    await act(async () => {
+      renderer?.update(<EventsScreen account={{ ...account, accountType: "venue" }} backend={backend}
+        onApply={apply} onApplications={applications} />);
+    });
+    expect(renderer?.root.findAllByProps({ title: "Applications and invitations" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Apply for Opening act" })).toHaveLength(0);
+  });
 });

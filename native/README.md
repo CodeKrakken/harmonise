@@ -14,6 +14,11 @@ open events with available slots and their promoters, refreshing on focus or
 on request. Promoters can create events and manage their own open events and
 slots through the authenticated marketplace adapter. The native marketplace
 screens have not been verified against live services.
+Bands can apply to available slots and review applications and invitations;
+promoters can review applications to their events and invite applicants.
+An invitation can only be sent for an existing pending application, and the
+backend permits only one application per band and slot, even if it is declined.
+Only one invitation can be active per slot.
 The editor checks for intervening changes before saving, but the existing
 backend edit operation has no atomic version check. Avoid simultaneous edits
 to the same event.
