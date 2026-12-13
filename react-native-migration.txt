@@ -11031,3 +11031,232 @@ RESPONSE
 - Hosted test uses a different branch, which lacks the cancellation schema. Its runtime role also lacks essential grants.
 - Hosted metadata differs on six tables and lacks `cancel_event`; applying local metadata or switching roles now would break the test source.
 - Hosted smoke tests were not run. No production changes were made.
+
+========
+PROMPT
+========
+
+# Complete Harmonise hosted test Hasura cutover
+
+The isolated restricted-role verification has passed. Now finish the cutover on the existing hosted test environment.
+
+**Target environment**
+- Neon project: `snowy-frog-04228173`
+- Existing shared test branch: `br-shy-flower-bjkkupp1`
+- Database: `neondb`
+- Current Hasura database role: `neondb_owner`
+- Target role: `harmonise_test_runtime`
+
+The disposable branch was used for successful integration testing. Do not confuse it with the shared test branch.
+
+## 1. Verify the target
+
+- Verify the hosted Hasura source and Neon branch identities.
+- Identify the correct owner and runtime connections.
+- Check the current schema, migration history, grants and Hasura metadata.
+- Do not expose credentials.
+
+## 2. Bring the hosted test database up to date
+
+- Compare the hosted schema against the repository migrations and the verified disposable schema.
+- Identify precisely which migrations are missing.
+- Check the six previously unrecorded migration-history entries. Do not blindly apply or mark them as applied.
+- Apply the existing cancellation migration if it is genuinely missing.
+- Do not execute migration SQL twice.
+- Record applied migrations using the repository's existing Hasura CLI conventions.
+- Apply the reviewed runtime grants, including the previously corrected SELECT privileges and cancellation-related permissions.
+- Preserve existing test accounts and data.
+
+## 3. Update hosted Hasura metadata
+
+- Bring the six differing table definitions into line with the repository metadata.
+- Include the `cancel_event` function and its permissions.
+- Check relationships, permissions and metadata consistency.
+- Do not overwrite unrelated configuration.
+
+## 4. Switch the hosted test source
+
+Only after the schema, grants and metadata are verified:
+
+- Change the existing hosted test Hasura source from `neondb_owner` to `harmonise_test_runtime`.
+- Verify the connection.
+- Run account/profile smoke tests for all three roles.
+- Run marketplace and cancellation smoke tests.
+
+## 5. Completion criteria
+
+Declare success only when:
+- The hosted source uses `harmonise_test_runtime`.
+- The hosted schema and metadata are consistent.
+- Migration history is reconciled.
+- Account, profile and marketplace smoke tests pass.
+- Cancellation-aware reads and operations work.
+
+If a prerequisite fails, stop before switching the source and report the exact blocker.
+
+**Restrictions**
+- No production changes.
+- Do not delete existing test data or the retained ledger.
+- Do not create another Neon project or branch.
+- Do not weaken permissions to make tests pass.
+- Do not print credentials or secrets.
+- Keep the work within the existing infrastructure.
+
+Report the final cutover status and test results.
+
+=========
+RESPONSE
+========
+
+**Cutover complete.** Hosted Hasura now uses `harmonise_test_runtime` on the specified test branch.
+
+- All seven migrations are recorded; metadata is consistent.
+- Four restricted-role smoke tests passed, including three-role account/profile reads and marketplace cancellation. Fresh provisioning and profile edits were not tested.
+- Smoke-test records were retained; no production changes were made.
+
+**Deployment caveat:** A full repository metadata apply would restore the owner connection. This is documented in `README.md`.
+
+
+======
+PROMPT
+======
+
+# Harmonise — Milestone 6 progress audit
+
+Inspect the current React Native implementation and establish exactly what remains to complete Milestone 6.
+
+The app is mobile-first, using Expo, React Native, Clerk and Hasura. The hosted test Hasura source now uses `harmonise_test_runtime`.
+
+## Milestone 6 scope
+
+1. Shared marketplace data: events, performance slots, applications and bookings.
+2. Event creation, discovery and management for promoters.
+3. Band applications and promoter invitations.
+4. Band acceptance and declining of invitations.
+5. Shared confirmed bookings.
+6. Venue availability and booking requests.
+7. Cancellation workflows, including preserving booking history.
+8. Complete native screens and navigation for these workflows.
+9. Cross-account integration testing for band, promoter and venue roles.
+
+## Instructions
+
+- Inspect the existing native code, stores, navigation, screens and tests.
+- Check which workflows genuinely work end-to-end, rather than just having screens or placeholder implementations.
+- Identify missing functionality, incomplete integrations and known defects.
+- Check whether existing web components or backend services are still required by the native app.
+- Check the existing tests and distinguish verified functionality from untested functionality.
+- Do not modify code, run migrations, change Hasura metadata or alter database configuration.
+- Do not perform a full Hasura metadata apply: the README documents that this could restore the owner connection.
+
+## Report
+
+Produce:
+
+1. A milestone checklist showing COMPLETE, PARTIAL or NOT STARTED.
+2. The relevant native file paths for each item.
+3. Any outstanding bugs or integration blockers.
+4. A prioritised list of the remaining work, in implementation order.
+5. The single best next development task.
+
+Keep the audit focused on Milestone 6. Do not expand scope into payments, app-store publication or unrelated refactoring.
+
+=============
+RESPONSE
+========
+
+## Milestone checklist
+
+| Area | Status | Evidence / remaining work |
+|---|---|---|
+| Shared marketplace data | **PARTIAL** | `native/backend.ts` exposes the authenticated Hasura store, but no native marketplace screen consumes it. |
+| Promoter events and slots | **PARTIAL** | Publish/edit operations exist in `eventBookingStore.ts`; native creation, discovery and management screens are missing. |
+| Applications and invitations | **PARTIAL** | Shared operations exist; native band and promoter flows are missing. |
+| Accepting and declining invitations | **PARTIAL** | The shared adapter supports both; no native controls exist. |
+| Confirmed bookings | **PARTIAL** | Shared reads exist; the native Bookings destination is a placeholder. |
+| Venue availability and requests | **PARTIAL** | Shared operations exist; native calendar and request screens are missing. |
+| Cancellation and history | **PARTIAL** | Server cancellation and history reads work in hosted smoke testing; native actions and history display are missing. |
+| Native screens and navigation | **NOT STARTED** | Events and Bookings both render `PlaceholderScreen`. There are no marketplace screens. |
+| Cross-account integration | **PARTIAL** | A real Clerk/Hasura three-role marketplace smoke test passed after cutover; native device flows have not been verified. See `marketplaceCancellation.live.ts`. |
+
+## Verification and blockers
+
+- This audit ran **21 native offline tests**, **72 mocked marketplace-store tests**, and native TypeScript: all passed. Native navigation tests explicitly expect placeholders.
+- The previous hosted smoke test exercised event publication, application, invitation acceptance, booking, venue request and cancellation through the restricted role. It did **not** establish native end-to-end operation, fresh provisioning or profile editing.
+- Native needs shared backend access, role-aware screens, loading/error states and tests. Existing account-scoped `local stores` must not become the marketplace source of truth.
+- Native does **not** require web UI components. It does reuse shared TypeScript backend adapters and requires Clerk, Hasura and Neon.
+- A full repository metadata apply could restore the owner connection; see `README.md`. No remote configuration was changed in this audit.
+
+## Remaining work, in order
+
+1. Connect the authenticated marketplace adapter to native screens; implement event and slot discovery.
+2. Add promoter event/slot creation and management.
+3. Add band applications, promoter invitations, and accept/decline flows.
+4. Add bookings, venue availability and venue requests.
+5. Add cancellation confirmation and historical booking views.
+6. Test the complete three-role journeys on native devices against the isolated test environment, including permissions and failure states.
+
+**Best next task:** implement the native Events screen for authenticated event and slot discovery, with loading, empty and error states, using `getEvents()` and focused native tests.
+
+============
+PROMPT
+===========
+
+# Harmonise — Implement native Events discovery
+
+Implement the first real marketplace screen in the Expo React Native app.
+
+## Objective
+
+Replace the Events `PlaceholderScreen` with a functional event and performance-slot discovery screen.
+
+## Existing architecture
+
+- Native app: `native/`
+- Shared marketplace adapter: `eventBookingStore.ts`
+- Authenticated backend access: `native/backend.ts`
+- Existing shared operation: `getEvents()`
+- Authentication: Clerk
+- Database: Hasura GraphQL
+- Account roles: band, promoter, venue
+
+## Requirements
+
+1. Inspect the existing navigation, screen structure, shared adapter and `getEvents()` signature before making changes.
+2. Replace the Events placeholder with a native screen.
+3. Fetch events through the authenticated shared marketplace adapter.
+4. Display available events and their performance slots.
+5. Show relevant information: event title, date, location, promoter and available slot details.
+6. Handle loading, empty and error states.
+7. Refresh data when the screen is revisited or the user explicitly refreshes.
+8. Respect account permissions and existing backend visibility rules.
+9. Keep marketplace data remote and shared. Do not use account-scoped local stores as the source of truth.
+10. Follow existing native styling and navigation conventions.
+
+## Testing
+
+- Add focused tests for loading, successful results, empty results and errors.
+- Test event and slot rendering.
+- Update navigation tests that currently expect the Events placeholder.
+- Run relevant native tests and TypeScript.
+
+## Constraints
+
+- Do not modify backend schemas or Hasura metadata.
+- Do not change authentication or database configuration.
+- Do not implement event creation yet.
+- Do not introduce unnecessary dependencies or abstractions.
+- Avoid TypeScript `any`.
+- Keep changes limited to this task.
+
+Report changed files and test results.
+
+=======
+RESPONSE
+========
+
+Implemented native Events discovery in `EventsScreen.tsx`, with navigation wiring, tests, and documentation updates in `native/`.
+
+- Native tests: **33 passed**; TypeScript and build passed.
+- Unit suite: **1,007 passed, 1 failed, 3 skipped**. The unchanged `venue-bookings test` also fails in isolation.
+- Live services were not tested.

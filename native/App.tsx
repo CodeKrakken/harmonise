@@ -20,6 +20,7 @@ import { checkResult, register, sendCode, signInWithPassword, verifyCode } from 
 import { createLocalStoreAccess } from "./storage";
 import { LocalStoresContext } from "./storageContext";
 import { ProfileContext, ProfileScreen } from "./ProfileScreen";
+import { EventsScreen } from "./EventsScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -319,7 +320,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
           <MainStack.Navigator>
             <MainStack.Screen name="Dashboard" component={DashboardScreen} />
             <MainStack.Screen name="Profiles" component={ProfileScreen} />
-            <MainStack.Screen name="Events" component={PlaceholderScreen} />
+            <MainStack.Screen name="Events">
+              {() => <EventsScreen account={account} backend={backend} />}
+            </MainStack.Screen>
             <MainStack.Screen name="Bookings" component={PlaceholderScreen} />
           </MainStack.Navigator>
         </View>

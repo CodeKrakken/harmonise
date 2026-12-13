@@ -9,8 +9,10 @@ requests and session errors. Use the existing test Hasura endpoint for developme
 
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
 booking, venue availability and venue request operations. Cancellation requires
-the corresponding test-only migration and metadata. No marketplace screens are
-implemented yet, and permissions have not been verified by this change.
+the corresponding test-only migration and metadata. The Events screen shows
+open events with available slots and their promoters, refreshing on focus or
+on request. Other marketplace screens are not implemented yet; the Events
+screen itself has not been verified against live services.
 Use `getBookingHistory()` to include cancelled bookings; `getConfirmedBookings()`
 returns only bookings still confirmed.
 

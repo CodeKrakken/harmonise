@@ -282,9 +282,15 @@ start if the Hasura host, Clerk key or secrets do not match. Ordinary
 (test project), `CLERK_SECRET_KEY` (`sk_test_`) and the three test account
 emails `HARMONISE_TEST_{BAND,PROMOTER,VENUE}_EMAIL`. JWTs are minted at run
 time from the Clerk `hasura` template and are never stored. Apply schema
-changes only with an explicit test endpoint, e.g.
-`hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate apply`
-then `metadata apply --disallow-inconsistent-metadata`.
+changes only after verifying the test endpoint and migration history.
+
+The hosted test source uses the server-side `HARMONISE_TEST_DATABASE_URL`
+with `harmonise_test_runtime`. Repository metadata instead references
+`HASURA_GRAPHQL_DATABASE_URL`, which currently uses the test owner role.
+A full repository metadata apply would restore the owner connection. Preserve
+the hosted source's runtime variable when deploying metadata, then verify the
+actual database role and metadata consistency. Do not copy connection strings
+or secrets into metadata.
 
 Known gap: Clerk Development asks for an email code on a first sign-in from a
 new browser (`needs_client_trust`); the app does not handle it yet, so that
@@ -292,9 +298,10 @@ case is a `test.fixme` in the live browser suite.
 
 #### Shared marketplace cancellation (test environment only)
 
-The cancellation migration and metadata are unverified. Apply them only after
-independently confirming that the test Hasura project points to the isolated
-test database. The migration refuses to proceed if any event is already
+The cancellation migration and metadata are applied to the hosted test
+environment and have passed restricted-role marketplace smoke tests. Verify the
+target and migration history before any future deployment; do not reapply the
+migration. The migration refuses to proceed if any event is already
 cancelled; reconcile such history explicitly rather than inventing timestamps
 or booking statuses. Deploy the compatible shared client and metadata together:
 older clients do not understand cancellation states.
@@ -325,8 +332,7 @@ After securely setting `HASURA_GRAPHQL_ADMIN_SECRET` in the shell from the test
 project (without placing it in command history), use:
 
 ```sh
-hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate apply --database-name default --version 1796630000000
-hasura --project hasura --endpoint https://harmonise-test.hasura.app metadata apply --disallow-inconsistent-metadata
+hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate status --database-name default
 npm test
 npm run build
 npm run native:typecheck

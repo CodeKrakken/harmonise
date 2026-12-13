@@ -63,13 +63,17 @@ vi.mock("./ProfileScreen", () => ({
   ProfileContext: React.createContext(null),
   ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
 }));
+vi.mock("./EventsScreen", () => ({
+  EventsScreen: () => React.createElement("Text", null, "Events discovery screen"),
+}));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
     Screen: () => null,
     Navigator: ({ children }: { children: React.ReactNode }) => {
       const screens = React.Children.toArray(children) as React.ReactElement<{
         name: string;
-        component: React.ElementType;
+        component?: React.ElementType;
+        children?: () => React.ReactNode;
       }>[];
       const [history, setHistory] = React.useState([screens[0].props.name]);
       const name = history[history.length - 1];
@@ -84,7 +88,9 @@ vi.mock("@react-navigation/native-stack", () => ({
         React.Fragment,
         null,
         React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
-        React.createElement(screen.props.component, { key: name, route: { name }, navigation }),
+        screen.props.component
+          ? React.createElement(screen.props.component, { key: name, route: { name }, navigation })
+          : screen.props.children?.(),
         name === "Dashboard" && mocks.storageProbe ? React.createElement(mocks.storageProbe) : null,
       );
     },
@@ -208,14 +214,16 @@ describe("native Clerk authentication", () => {
       expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
     });
 
-    it.each(["Events", "Bookings"])(
+    it.each([
+      ["Events", "Events discovery screen"],
+      ["Bookings", "This screen is not available yet."],
+    ])(
       "navigates to %s and back to the dashboard",
-      async (destination) => {
+      async (destination, expected) => {
         mocks.auth.isSignedIn = true;
         await renderApp();
         await press(destination);
-        expect(JSON.stringify(renderer.toJSON())).toContain("This screen is not available yet.");
-        expect(JSON.stringify(renderer.toJSON())).toContain(destination);
+        expect(JSON.stringify(renderer.toJSON())).toContain(expected);
         await act(async () => {
           renderer.root.findByType("MockNavigationBack").props.onPress();
         });
