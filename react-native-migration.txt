@@ -11645,3 +11645,102 @@ Changed: `BookingHistoryScreen.tsx`, `BookingHistoryScreen.test.tsx`, `ManageEve
 **Verification:** 143 native tests passed; TypeScript passed; iOS and Android Expo exports succeeded. No device or live-service testing was performed.
 
 **Backend limits:** Individual band and venue cancellations, cancellation reasons, and separate booking/request cancellation timestamps are not supported.
+
+=============
+PROMPT
+========
+
+## Milestone 6: Native Marketplace Integration Testing
+
+Verify the completed Harmonise native marketplace against the existing test environment, using real Clerk accounts and the restricted-role Hasura test backend.
+
+### Objective
+
+Test complete marketplace journeys across band, promoter and venue accounts. Identify and fix genuine integration problems without expanding the feature scope.
+
+### 1. Inspect before testing
+
+Review:
+- Native marketplace screens and navigation.
+- Shared `eventBookingStore.ts` operations.
+- Authentication and Hasura request handling.
+- Existing native tests and live integration tests.
+- Test environment configuration.
+
+Confirm that all test requests use the test Clerk instance and test Hasura endpoint. Do not access or modify production services.
+
+### 2. Test complete account journeys
+
+Use the existing test accounts, one for each role.
+
+**Promoter**
+- Sign in.
+- Create an event and slots.
+- View and manage applications.
+- Invite a band.
+- View confirmed bookings.
+- Discover available venues and submit a venue booking request.
+- Cancel an event and verify the resulting state.
+- View booking history.
+
+**Band**
+- Sign in.
+- Discover events and slots.
+- Apply for a slot.
+- View invitations and accept or decline an invitation.
+- View confirmed bookings.
+- Verify booking history and cancellation status.
+
+**Venue**
+- Sign in.
+- Manage venue availability.
+- View promoter venue discovery and submitted booking requests.
+- Respond to requests where supported.
+- View relevant booking history.
+
+### 3. Verify cross-account behaviour
+
+Explicitly test that:
+- Each role sees the correct shared marketplace data.
+- Applications and invitations appear to the correct accounts.
+- Booking changes are visible to the relevant parties.
+- Users cannot read or modify unrelated accounts' private records.
+- Unauthorised mutations are rejected by Hasura.
+
+Do not use synthetic JWTs as a substitute for real Clerk authentication in the end-to-end account journeys.
+
+### 4. Fixing problems
+
+- Fix genuine native integration bugs within the existing architecture.
+- Reuse existing backend operations.
+- Do not introduce new database migrations, Hasura metadata changes or backend features.
+- Do not weaken permissions to make tests pass.
+- Do not change production configuration or credentials.
+- Do not silently skip failed tests or weaken existing assertions.
+- If a failure requires backend changes or a missing capability, report it separately rather than expanding scope.
+
+### 5. Verification
+
+Run:
+- Relevant native tests.
+- Native TypeScript check.
+- iOS and Android Expo exports.
+- Available live integration tests against the test environment.
+
+Clearly distinguish mocked tests, synthetic-JWT permission tests and real Clerk-authenticated tests.
+
+### 6. Completion report
+
+Provide a table showing each journey and its result:
+
+| Journey | Result | Evidence |
+|---|---|---|
+| Promoter | PASS/FAIL/BLOCKED | |
+| Band | PASS/FAIL/BLOCKED | |
+| Venue | PASS/FAIL/BLOCKED | |
+| Cross-account access | PASS/FAIL/BLOCKED | |
+| Cancellation | PASS/FAIL/BLOCKED | |
+
+List any remaining defects, backend limitations and unverified behaviour.
+
+Do not declare Milestone 6 complete unless all required journeys and access-control checks have passed.
