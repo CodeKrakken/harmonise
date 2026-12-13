@@ -1,0 +1,321 @@
+import { useIsFocused } from "@react-navigation/native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+
+import { formatFinancialTerms, formatLondonEventTime, londonWallTime, validateEvent } from "../shared.functions";
+import type { FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
+import type { createNativeBackend } from "./backend";
+
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "publish" | "edit">;
+type SlotDraft = {
+  id: string;
+  status: PerformanceSlot["status"];
+  title: string;
+  genre: string;
+  startTime: string;
+  duration: string;
+  arrangement: FinancialTerms["type"];
+  fee: string;
+  minimum: string;
+  percentage: string;
+};
+type LoadState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; events: LiveEvent[] };
+
+function londonInput(value: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+function slotDraft(slot?: PerformanceSlot): SlotDraft {
+  const terms = slot?.financialTerms;
+  return {
+    id: slot?.id ?? crypto.randomUUID(),
+    status: slot?.status ?? "available",
+    title: slot?.title ?? "",
+    genre: slot?.genre ?? "",
+    startTime: slot?.startTime ?? "",
+    duration: slot ? String(slot.durationMinutes) : "",
+    arrangement: terms?.type ?? "fixed_fee",
+    fee: terms?.type === "fixed_fee" ? (terms.amountPence / 100).toFixed(2) : "",
+    minimum: terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : "",
+    percentage: terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage"
+      ? String(terms.percentage) : terms?.type === "door_split" ? String(terms.bandPercentage) : "",
+  };
+}
+
+function money(value: string, label: string): number {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) throw new Error(`Enter a valid ${label} in pounds.`);
+  const amount = Math.round(Number(value) * 100);
+  if (!Number.isSafeInteger(amount) || amount > 2147483647) throw new Error(`${label} is too large.`);
+  return amount;
+}
+
+function positiveInteger(value: string, label: string): number {
+  if (!/^\d+$/.test(value.trim())) throw new Error(`Enter a valid ${label}.`);
+  const number = Number(value);
+  if (!Number.isInteger(number) || number <= 0 || number > 2147483647) {
+    throw new Error(`${label} must be a positive whole number.`);
+  }
+  return number;
+}
+
+function slotTerms(slot: SlotDraft): FinancialTerms {
+  if (slot.arrangement === "no_guarantee") return { type: "no_guarantee" };
+  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee") };
+  if (!/^\d+(?:\.\d+)?$/.test(slot.percentage.trim())) throw new Error("Enter a valid percentage.");
+  const percentage = Number(slot.percentage);
+  if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
+  if (slot.arrangement === "door_split") return { type: "door_split", bandPercentage: percentage };
+  if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage };
+  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage };
+}
+
+function comparableEvent(event: LiveEvent): string {
+  return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
+}
+
+function Field({ label, value, onChange, busy, numeric = false, multiline = false }: {
+  label: string; value: string; onChange: (value: string) => void; busy: boolean;
+  numeric?: boolean; multiline?: boolean;
+}) {
+  return <View style={styles.field}>
+    <Text>{label}</Text>
+    <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!busy}
+      keyboardType={numeric ? "decimal-pad" : "default"} multiline={multiline} style={styles.input} />
+  </View>;
+}
+
+const arrangements: { type: FinancialTerms["type"]; label: string }[] = [
+  { type: "fixed_fee", label: "Fixed fee" },
+  { type: "percentage_ticket_revenue", label: "Percentage of ticket revenue" },
+  { type: "door_split", label: "Door split" },
+  { type: "guaranteed_minimum_plus_percentage", label: "Guarantee plus percentage" },
+  { type: "no_guarantee", label: "No guarantee" },
+];
+
+function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed }: {
+  account: LocalAccount; marketplace: Marketplace; initialEvent?: LiveEvent;
+  onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
+}) {
+  const [eventId] = useState(() => initialEvent?.id ?? crypto.randomUUID());
+  const [title, setTitle] = useState(initialEvent?.title ?? "");
+  const [description, setDescription] = useState(initialEvent?.description ?? "");
+  const [startsAt, setStartsAt] = useState(initialEvent ? londonInput(initialEvent.startsAt).replace("T", " ") : "");
+  const [location, setLocation] = useState(initialEvent?.location ?? "");
+  const [price, setPrice] = useState(initialEvent ? (initialEvent.ticketPricePence / 100).toFixed(2) : "");
+  const [capacity, setCapacity] = useState(initialEvent ? String(initialEvent.capacity) : "");
+  const [slots, setSlots] = useState<SlotDraft[]>(() => initialEvent
+    ? initialEvent.slots.map((slot) => slotDraft(slot)) : [slotDraft()]);
+  const [occurrence, setOccurrence] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function updateSlot(id: string, changes: Partial<SlotDraft>): void {
+    setSlots((current) => current.map((slot) => slot.id === id ? { ...slot, ...changes } : slot));
+  }
+
+  async function save(): Promise<void> {
+    if (saving.current || account.accountType !== "promoter") return;
+    setError("");
+    let event: LiveEvent;
+    try {
+      const time = londonWallTime(startsAt.trim().replace(" ", "T"));
+      if (time.status === "invalid") throw new Error("Enter a valid London date and time as YYYY-MM-DD HH:MM.");
+      if (time.status === "skipped") throw new Error("This London time does not exist when the clocks go forward.");
+      const originalTime = initialEvent && londonInput(initialEvent.startsAt) === startsAt.trim().replace(" ", "T")
+        ? initialEvent.startsAt : undefined;
+      const originalMinute = originalTime
+        ? new Date(Math.floor(Date.parse(originalTime) / 60000) * 60000).toISOString() : "";
+      const selected = occurrence || originalMinute;
+      if (time.status === "ambiguous" && !time.instants.includes(selected)) {
+        throw new Error("This London time occurs twice. Choose an occurrence.");
+      }
+      const instant = time.status === "unique" ? time.instant : selected;
+      const resolved = originalTime && (!occurrence || occurrence === originalMinute) ? originalTime : instant;
+      if (!initialEvent && Date.parse(resolved) <= Date.now()) throw new Error("Choose a future event date and time.");
+      if (!initialEvent && slots.length === 0) throw new Error("Add a performance slot.");
+      event = {
+        ...(initialEvent ?? { id: eventId, promoterId: account.id, status: "open" as const }),
+        title: title.trim(), description: description.trim(), startsAt: resolved,
+        location: location.trim(), ticketPricePence: money(price, "ticket price"),
+        capacity: positiveInteger(capacity, "Capacity"),
+        slots: slots.map((slot) => ({
+          id: slot.id, status: slot.status, title: slot.title.trim(), genre: slot.genre.trim(),
+          startTime: slot.startTime.trim(), durationMinutes: positiveInteger(slot.duration, "Slot duration"),
+          financialTerms: slotTerms(slot),
+        })),
+      };
+      const errors = validateEvent(event);
+      if (errors.length) throw new Error(errors.join(" "));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Check the event details.");
+      return;
+    }
+
+    saving.current = true;
+    setBusy(true);
+    try {
+      if (initialEvent) {
+        const latest = (await marketplace.getEvents()).find((item) => item.id === initialEvent.id);
+        if (!latest || latest.promoterId !== account.id || latest.status !== "open" ||
+            comparableEvent(latest) !== comparableEvent(initialEvent)) {
+          throw new Error("This event changed or is no longer editable. Cancel and reload your events before editing again.");
+        }
+        await marketplace.edit(event);
+      } else {
+        await marketplace.publish(event);
+      }
+      onSaved(initialEvent ? "Event updated." : "Event published.");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not save the event.";
+      const explanation = `${message} If a save was attempted, check your events before retrying.`;
+      if (mounted.current) setError(explanation);
+      else onSaveFailed(explanation);
+    } finally {
+      saving.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  const time = londonWallTime(startsAt.trim().replace(" ", "T"));
+  return <View style={styles.section}>
+    <Text style={styles.heading}>{initialEvent ? "Edit event" : "Create event"}</Text>
+    <Text>Publishing as {account.username}</Text>
+    <Field label="Event title" value={title} onChange={setTitle} busy={busy} />
+    <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline />
+    <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
+      onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />
+    {time.status === "ambiguous" && time.instants.map((instant, index) =>
+      <Button key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatLondonEventTime(instant)})`}
+        disabled={busy} onPress={() => setOccurrence(instant)} />)}
+    {occurrence !== "" && <Text>Selected: {formatLondonEventTime(occurrence)}</Text>}
+    <Field label="Location" value={location} onChange={setLocation} busy={busy} />
+    <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric />
+    <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric />
+    {slots.map((slot, index) => {
+      const prefix = `Slot ${index + 1}`;
+      return <View key={slot.id} style={styles.card}>
+        <Text style={styles.heading}>{prefix} ({slot.status})</Text>
+        <Field label={`${prefix} title`} value={slot.title} busy={busy}
+          onChange={(value) => updateSlot(slot.id, { title: value })} />
+        <Field label={`${prefix} genre`} value={slot.genre} busy={busy}
+          onChange={(value) => updateSlot(slot.id, { genre: value })} />
+        <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
+          onChange={(value) => updateSlot(slot.id, { startTime: value })} />
+        <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric
+          onChange={(value) => updateSlot(slot.id, { duration: value })} />
+        <Text>Financial arrangement: {arrangements.find((item) => item.type === slot.arrangement)?.label}</Text>
+        {arrangements.map((item) => <Button key={item.type} title={`${prefix}: ${item.label}`} disabled={busy}
+          onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
+        {slot.arrangement === "fixed_fee" && <Field label={`${prefix} fixed fee (GBP)`} value={slot.fee}
+          busy={busy} numeric onChange={(value) => updateSlot(slot.id, { fee: value })} />}
+        {slot.arrangement === "guaranteed_minimum_plus_percentage" &&
+          <Field label={`${prefix} guaranteed minimum (GBP)`} value={slot.minimum} busy={busy} numeric
+            onChange={(value) => updateSlot(slot.id, { minimum: value })} />}
+        {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
+          <Field label={`${prefix} percentage`} value={slot.percentage} busy={busy} numeric
+            onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
+      </View>;
+    })}
+    <Button title="Add performance slot" disabled={busy} onPress={() => setSlots((current) => [...current, slotDraft()])} />
+    {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
+    {busy && <ActivityIndicator accessibilityLabel="Saving event" />}
+    <Button title={initialEvent ? "Save event" : "Publish event"} disabled={busy} onPress={() => void save()} />
+    <Button title="Cancel editing" disabled={busy} onPress={onCancel} />
+  </View>;
+}
+
+function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed }: {
+  account: LocalAccount | undefined; marketplace: Marketplace; onEventChanged: () => void;
+  onSaveFailed: (message: string) => void;
+}) {
+  const focused = useIsFocused();
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [editor, setEditor] = useState<{ kind: "create" } | { kind: "edit"; event: LiveEvent }>();
+  const [notice, setNotice] = useState("");
+  const promoterId = account?.accountType === "promoter" ? account.id : undefined;
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!focused || !promoterId) return;
+    let active = true;
+    setState({ status: "loading" });
+    void marketplace.getEvents().then((events) => {
+      if (active) setState({ status: "loaded", events: events.filter((event) => event.promoterId === promoterId) });
+    }).catch((cause: unknown) => {
+      if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : "Could not load your events." });
+    });
+    return () => { active = false; };
+  }, [focused, promoterId, marketplace, attempt]);
+
+  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
+  if (!promoterId) return <View style={styles.content}><Text>Only promoters can manage events.</Text></View>;
+
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.title}>Manage events</Text>
+    {editor ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
+      marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
+      onSaveFailed={onSaveFailed}
+      onCancel={() => { setEditor(undefined); setAttempt((value) => value + 1); }}
+      onSaved={(message) => {
+        onEventChanged();
+        if (mounted.current) {
+          setEditor(undefined);
+          setNotice(message);
+          setAttempt((value) => value + 1);
+        }
+      }} /> : <>
+      {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
+      <Button title="Create event" onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
+      {state.status === "loading" && <ActivityIndicator accessibilityLabel="Loading your events" />}
+      {state.status === "error" && <View style={styles.section}>
+        <Text accessibilityLiveRegion="polite">{state.message}</Text>
+        <Button title="Retry loading events" onPress={() => setAttempt((value) => value + 1)} />
+      </View>}
+      {state.status === "loaded" && (state.events.length === 0
+        ? <Text>You have not published any events.</Text>
+        : state.events.map((event) => <View key={event.id} style={styles.card}>
+          <Text style={styles.heading}>{event.title}</Text>
+          <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          <Text>Status: {event.status}</Text>
+          {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
+            <Text>{slot.title} - {slot.genre} - {slot.status}</Text>
+            <Text>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
+          </View>)}
+          {event.status === "open" && <Button title={`Edit ${event.title}`}
+            onPress={() => { setNotice(""); setEditor({ kind: "edit", event }); }} />}
+        </View>))}
+    </>}
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 24, gap: 12 },
+  title: { fontSize: 24, fontWeight: "bold" },
+  heading: { fontSize: 18, fontWeight: "bold" },
+  section: { gap: 12 },
+  field: { gap: 4 },
+  input: { borderWidth: 1, borderColor: "#888888", padding: 8, borderRadius: 4 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+});
+
+export { ManageEventsScreen };

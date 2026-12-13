@@ -11,8 +11,12 @@ requests and session errors. Use the existing test Hasura endpoint for developme
 booking, venue availability and venue request operations. Cancellation requires
 the corresponding test-only migration and metadata. The Events screen shows
 open events with available slots and their promoters, refreshing on focus or
-on request. Other marketplace screens are not implemented yet; the Events
-screen itself has not been verified against live services.
+on request. Promoters can create events and manage their own open events and
+slots through the authenticated marketplace adapter. The native marketplace
+screens have not been verified against live services.
+The editor checks for intervening changes before saving, but the existing
+backend edit operation has no atomic version check. Avoid simultaneous edits
+to the same event.
 Use `getBookingHistory()` to include cancelled bookings; `getConfirmedBookings()`
 returns only bookings still confirmed.
 

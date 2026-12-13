@@ -11260,3 +11260,87 @@ Implemented native Events discovery in `EventsScreen.tsx`, with navigation wirin
 - Native tests: **33 passed**; TypeScript and build passed.
 - Unit suite: **1,007 passed, 1 failed, 3 skipped**. The unchanged `venue-bookings test` also fails in isolation.
 - Live services were not tested.
+
+
+========
+PROMPT
+=======
+
+# Harmonise — Native promoter event and slot management
+
+Implement event creation and management for promoter accounts in the Expo React Native app.
+
+## Existing architecture
+
+- Native app: `native/`
+- Events discovery: `EventsScreen.tsx` (already implemented)
+- Shared marketplace adapter: `eventBookingStore.ts`
+- Authenticated backend: `native/backend.ts`
+- Backend: Clerk + Hasura GraphQL
+- Account roles: band, promoter, venue
+
+## Objective
+
+Allow authenticated promoters to create events, add performance slots and manage their published events.
+
+## Requirements
+
+1. Inspect the existing Events screen, navigation and shared adapter operations before making changes.
+2. Add a promoter-only event creation screen.
+3. Support the existing event fields, including:
+   - Title
+   - Description
+   - Date and start time
+   - Location
+   - Ticket price
+   - Capacity
+4. Allow promoters to create performance slots with:
+   - Title
+   - Genre
+   - Start time
+   - Duration
+   - Financial terms
+5. Allow promoters to view and edit their own events and slots using existing shared adapter operations.
+6. Validate required fields and sensible date, time and numeric values.
+7. Provide loading, success and error states.
+8. Refresh event discovery after successful creation or editing.
+9. Enforce promoter permissions in the UI while relying on existing backend permissions for actual security.
+10. Follow existing native navigation and styling conventions.
+
+## Testing
+
+Add focused tests covering:
+- Promoter access and non-promoter restrictions.
+- Event creation and validation.
+- Slot creation and validation.
+- Editing existing events and slots.
+- Loading and error states.
+- Refreshing event discovery after changes.
+
+Run relevant native tests and TypeScript.
+
+## Constraints
+
+- Reuse existing `eventBookingStore.ts` operations.
+- Do not create new database tables, migrations or GraphQL operations unless an existing operation genuinely cannot support the requirement.
+- Do not use account-scoped local stores as the marketplace source of truth.
+- Do not modify production or Hasura configuration.
+- Avoid unnecessary dependencies and abstractions.
+- Avoid TypeScript `any`.
+- Keep changes limited to promoter event and slot management.
+
+Report changed files and test results.
+
+==========
+RESPONSE
+=========
+
+Implemented promoter event and slot management, including validation and discovery refresh.
+
+Changed: `management screen`, `navigation`, `discovery`, `tests`, `navigation tests`, `discovery tests`, `configuration`, and `documentation`.
+
+- Native tests: **52 passed**. Native TypeScript and build passed.
+- Unit suite: **1,007 passed; one existing venue-bookings test failed**.
+- Live services were not tested.
+
+The existing backend lacks atomic edit-version checks; simultaneous edits remain a risk.

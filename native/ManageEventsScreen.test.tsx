@@ -1,0 +1,273 @@
+import React, { act } from "react";
+import { create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { LiveEvent, LocalAccount } from "../shared.types";
+import type { createNativeBackend } from "./backend";
+import { ManageEventsScreen } from "./ManageEventsScreen";
+
+vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator", Button: "Button", ScrollView: "ScrollView",
+  Text: "Text", TextInput: "TextInput", View: "View",
+  StyleSheet: { create: (styles: object) => styles },
+}));
+
+const promoter: LocalAccount = {
+  id: "promoter-1", username: "Promoter", email: "promoter@example.test", accountType: "promoter",
+};
+const event: LiveEvent = {
+  id: "event-1", promoterId: promoter.id, title: "Existing event", description: "Live music",
+  startsAt: "2030-07-01T18:00:00.000Z", location: "London", ticketPricePence: 1000,
+  capacity: 100, status: "open", slots: [{
+    id: "slot-1", title: "Headliner", genre: "Jazz", startTime: "20:00",
+    durationMinutes: 45, status: "available", financialTerms: { type: "fixed_fee", amountPence: 5000 },
+  }],
+};
+const marketplace = {
+  getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
+  publish: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publish"]>(),
+  edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
+};
+const onEventChanged = vi.fn();
+const onSaveFailed = vi.fn();
+let renderer: ReactTestRenderer | undefined;
+
+beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  marketplace.getEvents.mockResolvedValue([event]);
+  marketplace.publish.mockResolvedValue(undefined);
+  marketplace.edit.mockResolvedValue(undefined);
+});
+afterEach(async () => {
+  if (renderer) await act(async () => { renderer?.unmount(); });
+  renderer = undefined;
+});
+
+async function render(account: LocalAccount = promoter): Promise<void> {
+  await act(async () => {
+    renderer = create(<ManageEventsScreen account={account} marketplace={marketplace}
+      onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} />);
+  });
+}
+async function press(title: string): Promise<void> {
+  await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); });
+}
+async function enter(label: string, value: string): Promise<void> {
+  await act(async () => { renderer?.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value); });
+}
+function content(): string { return JSON.stringify(renderer?.toJSON()); }
+
+async function fillEvent(): Promise<void> {
+  await enter("Event title", "New event");
+  await enter("Description", "A night of music");
+  await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
+  await enter("Location", "Manchester");
+  await enter("Ticket price (GBP)", "12.50");
+  await enter("Capacity", "200");
+  await enter("Slot 1 title", "Support");
+  await enter("Slot 1 genre", "Soul");
+  await enter("Slot 1 start time (HH:MM)", "19:30");
+  await enter("Slot 1 duration (minutes)", "45");
+  await enter("Slot 1 fixed fee (GBP)", "125.00");
+}
+
+describe("native promoter event management", () => {
+  it.each(["band", "venue"] as const)("blocks %s accounts without loading events", async (role) => {
+    await render({ ...promoter, accountType: role });
+    expect(content()).toContain("Only promoters can manage events.");
+    expect(marketplace.getEvents).not.toHaveBeenCalled();
+    expect(renderer?.root.findAllByProps({ title: "Create event" })).toHaveLength(0);
+  });
+
+  it("shows loading, errors, and only the promoter's own events", async () => {
+    let resolve: ((events: LiveEvent[]) => void) | undefined;
+    marketplace.getEvents.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    await render();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading your events" })).toBeDefined();
+    await act(async () => { resolve?.([event, { ...event, id: "other", promoterId: "other", title: "Other event" }]); });
+    expect(content()).toContain("Existing event");
+    expect(content()).not.toContain("Other event");
+
+    await press("Edit Existing event");
+    marketplace.getEvents.mockRejectedValueOnce(new Error("Cannot load events"));
+    await press("Cancel editing");
+    expect(content()).toContain("Cannot load events");
+    await press("Retry loading events");
+    expect(content()).toContain("Existing event");
+  });
+
+  it("validates and publishes an event with multiple slots", async () => {
+    await render();
+    await press("Create event");
+    await press("Publish event");
+    expect(content()).toContain("valid London date and time");
+    await fillEvent();
+    await enter("Slot 1 start time (HH:MM)", "25:00");
+    await press("Publish event");
+    expect(content()).toContain("valid slot start time");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await enter("Slot 1 start time (HH:MM)", "19:30");
+    await press("Add performance slot");
+    await enter("Slot 2 title", "Headliner");
+    await enter("Slot 2 genre", "Rock");
+    await enter("Slot 2 start time (HH:MM)", "20:30");
+    await enter("Slot 2 duration (minutes)", "60");
+    await press("Slot 2: Door split");
+    await enter("Slot 2 percentage", "55");
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledOnce();
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      promoterId: promoter.id, title: "New event", startsAt: "2030-07-01T18:00:00.000Z",
+      ticketPricePence: 1250, capacity: 200,
+      slots: [
+        expect.objectContaining({ title: "Support", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
+        expect.objectContaining({ title: "Headliner", status: "available", financialTerms: { type: "door_split", bandPercentage: 55 } }),
+      ],
+    }));
+    expect(onEventChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Event published.");
+  });
+
+  it("rejects malformed or missing numbers and daylight-saving gaps", async () => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-03-31 01:30");
+    await press("Publish event");
+    expect(content()).toContain("does not exist");
+    await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
+    await enter("Ticket price (GBP)", "1.999");
+    await press("Publish event");
+    expect(content()).toContain("valid ticket price");
+    await enter("Ticket price (GBP)", "0");
+    await enter("Slot 1 duration (minutes)", "0");
+    await press("Publish event");
+    expect(content()).toContain("Slot duration must be");
+    await enter("Slot 1 duration (minutes)", "45");
+    await enter("Slot 1 title", " ");
+    await press("Publish event");
+    expect(content()).toContain("Add a performance slot title");
+    await enter("Slot 1 title", "Support");
+    await enter("Event title", " ");
+    await press("Publish event");
+    expect(content()).toContain("Add an event title");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Percentage of ticket revenue", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5 }],
+    ["Guarantee plus percentage", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20 }],
+    ["No guarantee", "", { type: "no_guarantee" }],
+  ])("publishes the %s financial arrangement", async (label, percentage, terms) => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press(`Slot 1: ${label}`);
+    if (percentage) await enter("Slot 1 percentage", percentage);
+    if (label === "Guarantee plus percentage") await enter("Slot 1 guaranteed minimum (GBP)", "50");
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      slots: [expect.objectContaining({ financialTerms: terms })],
+    }));
+  });
+
+  it("rejects out-of-range slot percentages", async () => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Slot 1: Door split");
+    await enter("Slot 1 percentage", "101");
+    await press("Publish event");
+    expect(content()).toContain("between 0 and 100");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+  });
+
+  it("requires a choice for ambiguous London times", async () => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-10-27 01:30");
+    await press("Publish event");
+    expect(content()).toContain("Choose an occurrence");
+    const first = renderer?.root.findAllByType("Button").find((button) => button.props.title.startsWith("First occurrence"));
+    await act(async () => { first?.props.onPress(); });
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({ startsAt: "2030-10-27T00:30:00.000Z" }));
+  });
+
+  it("edits event and slot details while preserving slot identities and statuses", async () => {
+    const filled = { ...event.slots[0], id: "slot-2", title: "Booked", status: "filled" as const };
+    const original = { ...event, slots: [...event.slots, filled] };
+    marketplace.getEvents.mockResolvedValue([original]);
+    await render();
+    await press("Edit Existing event");
+    await enter("Event title", "Updated event");
+    await enter("Slot 1 title", "Opening act");
+    await enter("Slot 1 fixed fee (GBP)", "75.00");
+    await press("Save event");
+    expect(marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
+      id: event.id, title: "Updated event", startsAt: event.startsAt,
+      slots: [
+        expect.objectContaining({ id: "slot-1", title: "Opening act", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
+        expect.objectContaining({ id: "slot-2", title: "Booked", status: "filled" }),
+      ],
+    }));
+    expect(onEventChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Event updated.");
+  });
+
+  it("rejects stale edits without overwriting newer slots", async () => {
+    marketplace.getEvents.mockResolvedValueOnce([event])
+      .mockResolvedValueOnce([{ ...event, slots: [...event.slots, { ...event.slots[0], id: "new-slot" }] }]);
+    await render();
+    await press("Edit Existing event");
+    await press("Save event");
+    expect(content()).toContain("This event changed");
+    expect(marketplace.edit).not.toHaveBeenCalled();
+  });
+
+  it("shows saving and preserves the form when a save fails", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.publish.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Saving event" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Publish event" }).props.disabled).toBe(true);
+    await act(async () => { reject?.(new Error("Backend unavailable")); });
+    expect(content()).toContain("Backend unavailable");
+    expect(content()).toContain("check your events before retrying");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
+    expect(onEventChanged).not.toHaveBeenCalled();
+  });
+
+  it("notifies discovery if a save completes after leaving the screen", async () => {
+    let resolve: (() => void) | undefined;
+    marketplace.publish.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await act(async () => { resolve?.(); });
+    expect(onEventChanged).toHaveBeenCalledOnce();
+  });
+
+  it("reports a save failure after leaving the screen", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.publish.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await act(async () => { reject?.(new Error("Backend unavailable")); });
+    expect(onSaveFailed).toHaveBeenCalledWith(expect.stringContaining("Backend unavailable"));
+    expect(onEventChanged).not.toHaveBeenCalled();
+  });
+});

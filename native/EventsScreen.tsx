@@ -16,9 +16,11 @@ type EventsState = { accountId: string | undefined } & (
   | { status: "loaded"; events: LiveEvent[]; profiles: Profile[] }
 );
 
-function EventsScreen({ account, backend }: {
+function EventsScreen({ account, backend, onManageEvents, refreshVersion = 0 }: {
   account: LocalAccount | undefined;
   backend: EventsBackend;
+  onManageEvents?: () => void;
+  refreshVersion?: number;
 }) {
   const focused = useIsFocused();
   const [attempt, setAttempt] = useState(0);
@@ -46,12 +48,14 @@ function EventsScreen({ account, backend }: {
       }
     })();
     return () => { active = false; };
-  }, [account?.id, backend, focused, attempt]);
+  }, [account?.id, backend, focused, attempt, refreshVersion]);
 
   const current = account && state.accountId === account.id;
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.title}>Events</Text>
+      {account?.accountType === "promoter" && onManageEvents &&
+        <Button title="Manage your events" onPress={onManageEvents} />}
       <Button title="Refresh events" disabled={!account} onPress={() => setAttempt((value) => value + 1)} />
       {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading events" />}
       {current && state.status === "error" && (

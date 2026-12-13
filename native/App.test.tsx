@@ -64,7 +64,20 @@ vi.mock("./ProfileScreen", () => ({
   ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
 }));
 vi.mock("./EventsScreen", () => ({
-  EventsScreen: () => React.createElement("Text", null, "Events discovery screen"),
+  EventsScreen: ({ onManageEvents, refreshVersion }: { onManageEvents: () => void; refreshVersion: number }) =>
+    React.createElement(React.Fragment, null,
+      React.createElement("Text", null, "Events discovery screen"),
+      React.createElement("Text", null, `Event version ${refreshVersion}`),
+      React.createElement("Button", { title: "Manage your events", onPress: onManageEvents })),
+}));
+vi.mock("./ManageEventsScreen", () => ({
+  ManageEventsScreen: ({ onEventChanged, onSaveFailed }: {
+    onEventChanged: () => void; onSaveFailed: (message: string) => void;
+  }) =>
+    React.createElement(React.Fragment, null,
+      React.createElement("Text", null, "Promoter management screen"),
+      React.createElement("Button", { title: "Simulate event save", onPress: onEventChanged }),
+      React.createElement("Button", { title: "Simulate event failure", onPress: () => onSaveFailed("Event save failed.") })),
 }));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
@@ -73,7 +86,7 @@ vi.mock("@react-navigation/native-stack", () => ({
       const screens = React.Children.toArray(children) as React.ReactElement<{
         name: string;
         component?: React.ElementType;
-        children?: () => React.ReactNode;
+        children?: (props: { navigation: { navigate: (next: string) => void } }) => React.ReactNode;
       }>[];
       const [history, setHistory] = React.useState([screens[0].props.name]);
       const name = history[history.length - 1];
@@ -90,7 +103,7 @@ vi.mock("@react-navigation/native-stack", () => ({
         React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
         screen.props.component
           ? React.createElement(screen.props.component, { key: name, route: { name }, navigation })
-          : screen.props.children?.(),
+          : screen.props.children?.({ navigation }),
         name === "Dashboard" && mocks.storageProbe ? React.createElement(mocks.storageProbe) : null,
       );
     },
@@ -230,6 +243,33 @@ describe("native Clerk authentication", () => {
         expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
       },
     );
+
+    it("navigates from event discovery to promoter management and back", async () => {
+      mocks.auth.isSignedIn = true;
+      mocks.loadAccount.mockResolvedValue({
+        id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
+      });
+      await renderApp();
+      await press("Events");
+      await press("Manage your events");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
+      await press("Simulate event save");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
+    });
+
+    it("surfaces and dismisses a save failure after leaving event management", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press("Events");
+      await press("Manage your events");
+      await press("Simulate event failure");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      expect(JSON.stringify(renderer.toJSON())).toContain("Event save failed.");
+      await press("Dismiss event error");
+      expect(JSON.stringify(renderer.toJSON())).not.toContain("Event save failed.");
+    });
 
     it("discards authenticated navigation history after sign-out", async () => {
       mocks.auth.isSignedIn = true;

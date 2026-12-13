@@ -177,4 +177,29 @@ describe("native events discovery", () => {
     expect(content()).not.toContain("Live at the hall");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading events" })).toBeDefined();
   });
+
+  it("only offers management to promoters", async () => {
+    const manage = vi.fn();
+    await act(async () => {
+      renderer = create(<EventsScreen account={account} backend={backend} onManageEvents={manage} />);
+    });
+    expect(renderer?.root.findAllByProps({ title: "Manage your events" })).toHaveLength(0);
+    await act(async () => {
+      renderer?.update(<EventsScreen account={promoter} backend={backend} onManageEvents={manage} />);
+    });
+    await act(async () => { renderer?.root.findByProps({ title: "Manage your events" }).props.onPress(); });
+    expect(manage).toHaveBeenCalledOnce();
+  });
+
+  it("reloads discovery when a saved event changes while focused", async () => {
+    await act(async () => {
+      renderer = create(<EventsScreen account={account} backend={backend} refreshVersion={0} />);
+    });
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, title: "Newly updated event" }]);
+    await act(async () => {
+      renderer?.update(<EventsScreen account={account} backend={backend} refreshVersion={1} />);
+    });
+    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(2);
+    expect(content()).toContain("Newly updated event");
+  });
 });
