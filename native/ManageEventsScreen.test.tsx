@@ -28,6 +28,7 @@ const marketplace = {
   getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
   publish: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publish"]>(),
   edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
+  cancel: vi.fn<(eventId: string) => Promise<void>>(),
 };
 const onEventChanged = vi.fn();
 const onSaveFailed = vi.fn();
@@ -39,6 +40,7 @@ beforeEach(() => {
   marketplace.getEvents.mockResolvedValue([event]);
   marketplace.publish.mockResolvedValue(undefined);
   marketplace.edit.mockResolvedValue(undefined);
+  marketplace.cancel.mockResolvedValue(undefined);
 });
 afterEach(async () => {
   if (renderer) await act(async () => { renderer?.unmount(); });
@@ -74,11 +76,53 @@ async function fillEvent(): Promise<void> {
 }
 
 describe("native promoter event management", () => {
+  it("requires confirmation and cancels only an owned open or draft event", async () => {
+    marketplace.getEvents.mockResolvedValue([event, { ...event, id: "other", promoterId: "other", title: "Other" },
+      { ...event, id: "completed", title: "Completed", status: "completed" },
+      { ...event, id: "draft", title: "Draft", status: "draft" }]);
+    await render();
+    expect(renderer?.root.findAllByProps({ title: "Cancel event Other" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Cancel event Completed" })).toHaveLength(0);
+    expect(renderer?.root.findByProps({ title: "Cancel event Draft" })).toBeDefined();
+    await press("Cancel event Existing event");
+    expect(marketplace.cancel).not.toHaveBeenCalled();
+    expect(content()).toContain("Related confirmed bookings");
+    await press("Keep event");
+    expect(marketplace.cancel).not.toHaveBeenCalled();
+    await press("Cancel event Existing event");
+    marketplace.getEvents.mockResolvedValue([{ ...event, status: "cancelled" }]);
+    await press("Confirm cancellation of Existing event");
+    expect(marketplace.cancel).toHaveBeenCalledExactlyOnceWith(event.id);
+    expect(content()).toContain("Event cancelled.");
+    expect(content()).toContain('"Status: ","cancelled"');
+    expect(renderer?.root.findAllByProps({ title: "Cancel event Existing event" })).toHaveLength(0);
+    expect(onEventChanged).toHaveBeenCalledOnce();
+  });
+
+  it("prevents duplicate submissions and stays locked after an ambiguous failure until a successful reload", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.cancel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await render();
+    await press("Cancel event Existing event");
+    const confirm = renderer?.root.findByProps({ title: "Confirm cancellation of Existing event" });
+    await act(async () => { confirm?.props.onPress(); confirm?.props.onPress(); });
+    expect(marketplace.cancel).toHaveBeenCalledOnce();
+    marketplace.getEvents.mockRejectedValueOnce(new Error("Reload failed"));
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(content()).toContain("may have succeeded");
+    expect(content()).toContain("Reload failed");
+    expect(renderer?.root.findByProps({ title: "Create event" }).props.disabled).toBe(true);
+    await press("Retry loading events");
+    expect(renderer?.root.findByProps({ title: "Cancel event Existing event" }).props.disabled).toBe(false);
+    expect(onEventChanged).toHaveBeenCalledOnce();
+  });
+
   it.each(["band", "venue"] as const)("blocks %s accounts without loading events", async (role) => {
     await render({ ...promoter, accountType: role });
     expect(content()).toContain("Only promoters can manage events.");
     expect(marketplace.getEvents).not.toHaveBeenCalled();
     expect(renderer?.root.findAllByProps({ title: "Create event" })).toHaveLength(0);
+    expect(marketplace.cancel).not.toHaveBeenCalled();
   });
 
   it("shows loading, errors, and only the promoter's own events", async () => {

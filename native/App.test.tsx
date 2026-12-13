@@ -96,6 +96,12 @@ vi.mock("./ApplicationsScreen", () => ({
 vi.mock("./BookingsScreen", () => ({
   BookingsScreen: () => React.createElement("Text", null, "Confirmed bookings screen"),
 }));
+vi.mock("./BookingHistoryScreen", () => ({
+  BookingHistoryScreen: () => React.createElement("Text", null, "Booking history screen"),
+}));
+vi.mock("./VenueBookingsScreen", () => ({
+  VenueBookingsScreen: () => React.createElement("Text", null, "Venue bookings screen"),
+}));
 vi.mock("./ApplyScreen", () => ({
   ApplyScreen: ({ eventId, slotId }: { eventId: string; slotId: string }) =>
     React.createElement("Text", null, `Apply to ${eventId} ${slotId}`),
@@ -320,6 +326,32 @@ describe("native Clerk authentication", () => {
       await press("Applications and invitations");
       await press("View confirmed bookings");
       expect(JSON.stringify(renderer.toJSON())).toContain("Confirmed bookings screen");
+    });
+
+    it.each(["venue", "promoter"])("opens venue bookings for %s accounts", async (role) => {
+      mocks.auth.isSignedIn = true;
+      mocks.loadAccount.mockResolvedValue({
+        id: "user-1", username: "User", email: "user@example.com", accountType: role,
+      });
+      await renderApp();
+      await press("Venue bookings");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Venue bookings screen");
+    });
+
+    it.each(["band", "promoter", "venue"])("opens booking history for %s accounts", async (role) => {
+      mocks.auth.isSignedIn = true;
+      mocks.loadAccount.mockResolvedValue({
+        id: "user-1", username: "User", email: "user@example.com", accountType: role,
+      });
+      await renderApp();
+      await press("Booking history");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Booking history screen");
+    });
+
+    it("does not offer venue bookings to bands", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      expect(renderer.root.findAllByProps({ title: "Venue bookings" })).toHaveLength(0);
     });
 
     it("discards authenticated navigation history after sign-out", async () => {

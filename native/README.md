@@ -24,6 +24,19 @@ booking snapshot and current event and counterpart profile details. Pull down
 to refresh. Cancelled bookings remain in booking history and are not shown on
 the confirmed bookings screen. Slot start times and event locations are current
 event details, not part of the confirmed-booking snapshot.
+Venues can manage available dates and respond to booking requests from Venue
+bookings. Promoters can browse venue profiles for their open events, request a
+venue, and see request statuses. Availability is advisory: the backend checks
+for conflicts when requests are made or accepted. Profile details are edited
+through Profiles. Event date and location are shown when the event is visible;
+otherwise venues should confirm these details with the promoter before responding.
+Booking history shows booking snapshots and separately labels current event and
+slot details. A completed label reflects the current event status, not a stored
+booking status. Promoters can cancel their own draft or open events in Manage
+events after confirmation; this also cancels related confirmed bookings and
+active applications and venue requests. The backend does not support individual
+band or venue cancellations, cancellation reasons, or separate cancellation
+timestamps for bookings and requests. Event cancellation time is shown when visible.
 The editor checks for intervening changes before saving, but the existing
 backend edit operation has no atomic version check. Avoid simultaneous edits
 to the same event.

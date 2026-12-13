@@ -6,7 +6,7 @@ import { formatFinancialTerms, formatLondonEventTime, londonWallTime, validateEv
 import type { FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
-type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "publish" | "edit">;
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "publish" | "edit" | "cancel">;
 type SlotDraft = {
   id: string;
   status: PerformanceSlot["status"];
@@ -19,10 +19,11 @@ type SlotDraft = {
   minimum: string;
   percentage: string;
 };
-type LoadState =
+type LoadState = { promoterId?: string; marketplace?: Marketplace } & (
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "loaded"; events: LiveEvent[] };
+  | { status: "loaded"; events: LiveEvent[] }
+);
 
 function londonInput(value: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -247,8 +248,14 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const [attempt, setAttempt] = useState(0);
   const [editor, setEditor] = useState<{ kind: "create" } | { kind: "edit"; event: LiveEvent }>();
   const [notice, setNotice] = useState("");
+  const [cancelId, setCancelId] = useState<string>();
+  const [cancelling, setCancelling] = useState(false);
   const promoterId = account?.accountType === "promoter" ? account.id : undefined;
   const mounted = useRef(true);
+  const working = useRef(false);
+  const reloadAfterCancellation = useRef(false);
+  const identity = useRef({ promoterId, marketplace, focused });
+  identity.current = { promoterId, marketplace, focused };
 
   useEffect(() => {
     mounted.current = true;
@@ -256,23 +263,71 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   }, []);
 
   useEffect(() => {
+    working.current = false;
+    reloadAfterCancellation.current = false;
+    setCancelId(undefined);
+    setCancelling(false);
+    setNotice("");
+    setEditor(undefined);
+  }, [promoterId, marketplace]);
+
+  useEffect(() => {
     if (!focused || !promoterId) return;
     let active = true;
-    setState({ status: "loading" });
+    setState({ status: "loading", promoterId, marketplace });
     void marketplace.getEvents().then((events) => {
-      if (active) setState({ status: "loaded", events: events.filter((event) => event.promoterId === promoterId) });
+      if (active) {
+        setState({ status: "loaded", promoterId, marketplace, events: events.filter((event) => event.promoterId === promoterId) });
+        if (reloadAfterCancellation.current) {
+          reloadAfterCancellation.current = false;
+          working.current = false;
+          setCancelling(false);
+        }
+      }
     }).catch((cause: unknown) => {
-      if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : "Could not load your events." });
+      if (active) setState({ status: "error", promoterId, marketplace,
+        message: cause instanceof Error ? cause.message : "Could not load your events." });
     });
     return () => { active = false; };
   }, [focused, promoterId, marketplace, attempt]);
 
+  async function cancelEvent(eventId: string): Promise<void> {
+    if (working.current || !focused || !promoterId || cancelId !== eventId ||
+      state.status !== "loaded" || state.promoterId !== promoterId || state.marketplace !== marketplace) return;
+    const event = state.events.find((item) => item.id === eventId && item.promoterId === promoterId);
+    if (!event || (event.status !== "draft" && event.status !== "open")) return;
+    working.current = true;
+    setCancelling(true);
+    setNotice("");
+    const isCurrent = () => mounted.current && identity.current.promoterId === promoterId &&
+      identity.current.marketplace === marketplace;
+    let failure = "";
+    try {
+      await marketplace.cancel(eventId);
+      if (isCurrent()) setNotice("Event cancelled. Related bookings and active requests were cancelled.");
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : "Could not cancel the event.";
+      failure = `${reason} The cancellation may have succeeded; refresh events before retrying.`;
+      if (isCurrent()) setNotice(failure);
+    } finally {
+      if (isCurrent()) {
+        reloadAfterCancellation.current = true;
+        setCancelId(undefined);
+        setState({ status: "loading", promoterId, marketplace });
+        setAttempt((value) => value + 1);
+        onEventChanged();
+        if (failure && !identity.current.focused) onSaveFailed(failure);
+      }
+    }
+  }
+
   if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
   if (!promoterId) return <View style={styles.content}><Text>Only promoters can manage events.</Text></View>;
+  const current = state.promoterId === promoterId && state.marketplace === marketplace;
 
   return <ScrollView contentContainerStyle={styles.content}>
     <Text style={styles.title}>Manage events</Text>
-    {editor ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
+    {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
       onSaveFailed={onSaveFailed}
       onCancel={() => { setEditor(undefined); setAttempt((value) => value + 1); }}
@@ -285,13 +340,14 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         }
       }} /> : <>
       {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
-      <Button title="Create event" onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
-      {state.status === "loading" && <ActivityIndicator accessibilityLabel="Loading your events" />}
-      {state.status === "error" && <View style={styles.section}>
+      <Button title="Create event" disabled={cancelling} onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
+      {cancelling && <ActivityIndicator accessibilityLabel="Cancelling event" />}
+      {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading your events" />}
+      {current && state.status === "error" && <View style={styles.section}>
         <Text accessibilityLiveRegion="polite">{state.message}</Text>
         <Button title="Retry loading events" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
-      {state.status === "loaded" && (state.events.length === 0
+      {current && state.status === "loaded" && (state.events.length === 0
         ? <Text>You have not published any events.</Text>
         : state.events.map((event) => <View key={event.id} style={styles.card}>
           <Text style={styles.heading}>{event.title}</Text>
@@ -302,7 +358,17 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
             <Text>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
           {event.status === "open" && <Button title={`Edit ${event.title}`}
+            disabled={cancelling}
             onPress={() => { setNotice(""); setEditor({ kind: "edit", event }); }} />}
+          {(event.status === "draft" || event.status === "open") && (cancelId === event.id
+            ? <>
+              <Text>Cancel this event? Related confirmed bookings and active applications and venue requests will also be cancelled.</Text>
+              <Button title={`Confirm cancellation of ${event.title}`} disabled={cancelling}
+                onPress={() => void cancelEvent(event.id)} />
+              <Button title="Keep event" disabled={cancelling} onPress={() => setCancelId(undefined)} />
+            </>
+            : <Button title={`Cancel event ${event.title}`} disabled={cancelling}
+              onPress={() => { setNotice(""); setCancelId(event.id); }} />)}
         </View>))}
     </>}
   </ScrollView>;

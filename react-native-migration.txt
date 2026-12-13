@@ -11505,3 +11505,143 @@ Changed `BookingsScreen.tsx`, `ApplicationsScreen.tsx`, `App.tsx`, their tests, 
 - Native binaries and live services were not tested.
 
 Slot times and locations are current event data, not booking snapshots.
+
+
+========
+PROMPT
+========
+
+## Implement native Venue Availability and Booking Requests
+
+Implement venue availability and booking request functionality in the Harmonise React Native app.
+
+### Before changing code
+1. Inspect the existing native navigation and screen patterns.
+2. Inspect `eventBookingStore.ts` and identify the existing venue availability and venue request operations.
+3. Check the existing data models, permissions and workflow before implementing anything. Reuse existing backend functionality rather than inventing a new workflow.
+
+### Implementation
+
+**For venue accounts:**
+- Add a native screen to view and manage venue availability.
+- Allow venues to publish and update available dates and relevant booking details, using existing backend operations.
+- Display existing booking requests.
+- Allow venues to respond to requests where supported by the backend.
+
+**For promoter accounts:**
+- Add a way to discover available venues.
+- Display relevant venue profiles, availability and booking details.
+- Allow promoters to submit booking requests using the existing backend operations.
+- Display the status of their submitted requests.
+
+**For both roles:**
+- Add appropriate navigation and role-specific screen access.
+- Implement loading, empty, error and pull-to-refresh states.
+- Display request statuses clearly.
+- Prevent users from accessing or modifying records belonging to unrelated accounts.
+
+### Architecture constraints
+- Use the shared Hasura-backed marketplace adapter as the source of truth.
+- Do not use account-scoped local snapshots for shared marketplace data.
+- Do not add database migrations, Hasura metadata changes or new GraphQL operations unless the existing adapter genuinely cannot support the functionality. If there is a backend gap, report it rather than expanding scope.
+- Do not change production configuration or credentials.
+- Avoid unnecessary dependencies, abstractions and TypeScript `any`.
+
+### Tests and verification
+Add focused native tests covering:
+- Venue availability management.
+- Promoter venue discovery and booking requests.
+- Venue request responses.
+- Both account roles and their permissions.
+- Request status changes.
+- Loading, empty, error and refresh states.
+- Navigation and account isolation.
+
+Run the relevant native tests, native TypeScript check and native build.
+
+### Completion report
+Summarise files changed, functionality implemented, verification results and any backend limitations.
+
+Keep the implementation within this scope. Do not start cancellation/history UI or payments as part of this task.
+
+=========
+RESPONSE
+==========
+
+Implemented role-specific venue availability, discovery and booking requests.
+
+Changed: `VenueBookingsScreen.tsx`, `VenueBookingsScreen.test.tsx`, `App.tsx`, `App.test.tsx`, `tsconfig.json`, and `README.md`.
+
+**Verification:** 131 native tests passed; native TypeScript passed; iOS and Android Expo exports succeeded.
+
+**Limitation:** Event date and location may be unavailable to a venue; the screen advises confirming them with the promoter. Live services and devices were not tested.
+
+=========
+PROMPT
+========
+
+## Implement Native Cancellation and Booking History
+
+Complete the remaining cancellation and booking history functionality in the Harmonise React Native app.
+
+### Before changing code
+1. Inspect the existing native booking, application and venue screens.
+2. Inspect `eventBookingStore.ts` and identify the existing cancellation operations and history queries.
+3. Check the backend cancellation rules, permissions and data returned. Reuse existing functionality; do not assume behaviour that is not implemented.
+
+### Implementation
+
+**Cancellation**
+- Add appropriate cancellation controls for bands, promoters and venues, respecting existing backend permissions.
+- Require confirmation before submitting a cancellation.
+- Collect a cancellation reason if supported by the existing backend.
+- Display clear success and error feedback.
+- Refresh affected booking and event data after cancellation.
+- Prevent duplicate or unauthorised cancellation attempts.
+
+**Booking history**
+- Display past and cancelled bookings for the relevant account.
+- Show event, slot, counterpart, date, status and cancellation details where available.
+- Clearly distinguish confirmed, completed and cancelled bookings.
+- Ensure historical information is presented accurately. In particular, identify when dates or locations come from current event data rather than immutable booking snapshots.
+
+**Navigation**
+- Make booking history accessible from the appropriate account navigation.
+- Ensure cancellation updates are reflected in the relevant booking and event screens.
+
+### Architecture constraints
+- Use the shared Hasura-backed marketplace adapter as the source of truth.
+- Do not use account-scoped local snapshots for shared marketplace data.
+- Do not add database migrations, Hasura metadata changes or new GraphQL operations unless the existing adapter genuinely cannot support the functionality. Report any backend gap rather than expanding scope.
+- Do not change production configuration or credentials.
+- Avoid unnecessary dependencies, abstractions and TypeScript `any`.
+
+### Tests and verification
+Add focused native tests covering:
+- Cancellation permissions for each applicable role.
+- Confirmation and cancellation submission.
+- Cancellation success and failure.
+- Duplicate cancellation prevention.
+- Booking history for bands, promoters and venues.
+- Correct status and cancellation details.
+- Loading, empty, error and refresh states.
+- Account isolation and navigation.
+
+Run the relevant native tests, native TypeScript check and native build.
+
+### Completion report
+Summarise files changed, functionality implemented, verification results and any backend limitations.
+
+Keep the implementation within this scope. Do not start payments or release preparation.
+
+===========
+RESPONSE
+=========
+
+Implemented promoter event cancellation with confirmation, and booking history for bands, promoters and venues.
+
+Changed: `BookingHistoryScreen.tsx`, `BookingHistoryScreen.test.tsx`, `ManageEventsScreen.tsx`, `ManageEventsScreen.test.tsx`, `App.tsx`, `App.test.tsx`, `tsconfig.json`, and `README.md`.
+
+**Verification:** 143 native tests passed; TypeScript passed; iOS and Android Expo exports succeeded. No device or live-service testing was performed.
+
+**Backend limits:** Individual band and venue cancellations, cancellation reasons, and separate booking/request cancellation timestamps are not supported.

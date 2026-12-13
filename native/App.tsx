@@ -25,6 +25,8 @@ import { ManageEventsScreen } from "./ManageEventsScreen";
 import { ApplyScreen } from "./ApplyScreen";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import { BookingsScreen } from "./BookingsScreen";
+import { BookingHistoryScreen } from "./BookingHistoryScreen";
+import { VenueBookingsScreen } from "./VenueBookingsScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -42,6 +44,8 @@ type MainRoutes = {
   Applications: undefined;
   Apply: { eventId: string; slotId: string };
   Bookings: undefined;
+  BookingHistory: undefined;
+  VenueBookings: undefined;
 };
 
 const AuthStack = createNativeStackNavigator<AuthRoutes>();
@@ -223,13 +227,18 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
   );
 }
 
-function DashboardScreen({ navigation }: NativeStackScreenProps<MainRoutes, "Dashboard">) {
+function DashboardScreen({ navigation, account }: NativeStackScreenProps<MainRoutes, "Dashboard"> & {
+  account: LocalAccount | undefined;
+}) {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Dashboard</Text>
       <Button title="Profiles" onPress={() => navigation.navigate("Profiles")} />
       <Button title="Events" onPress={() => navigation.navigate("Events")} />
       <Button title="Bookings" onPress={() => navigation.navigate("Bookings")} />
+      {account && <Button title="Booking history" onPress={() => navigation.navigate("BookingHistory")} />}
+      {(account?.accountType === "venue" || account?.accountType === "promoter") &&
+        <Button title="Venue bookings" onPress={() => navigation.navigate("VenueBookings")} />}
     </View>
   );
 }
@@ -322,7 +331,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
           </View>
           <MainStack.Navigator>
-            <MainStack.Screen name="Dashboard" component={DashboardScreen} />
+            <MainStack.Screen name="Dashboard">
+              {(props) => <DashboardScreen {...props} account={account} />}
+            </MainStack.Screen>
             <MainStack.Screen name="Profiles" component={ProfileScreen} />
             <MainStack.Screen name="Events">
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
@@ -348,6 +359,15 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             </MainStack.Screen>
             <MainStack.Screen name="Bookings">
               {() => <BookingsScreen key={account?.id} account={account} backend={backend} refreshVersion={eventsVersion} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="BookingHistory" options={{ title: "Booking history" }}>
+              {() => <BookingHistoryScreen key={`${account?.id}:${account?.accountType}`} account={account}
+                backend={backend} refreshVersion={eventsVersion} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="VenueBookings" options={{ title: "Venue bookings" }}>
+              {() => <VenueBookingsScreen key={`${account?.id}:${account?.accountType}`} account={account} backend={backend}
+                refreshVersion={eventsVersion} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
+                onMutationError={setEventError} />}
             </MainStack.Screen>
           </MainStack.Navigator>
         </View>
