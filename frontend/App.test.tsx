@@ -757,7 +757,7 @@ describe("App routes", () => {
       screen.getByRole("button", { name: "Sign in" }),
     );
 
-    expect(screen.getByRole("status"))
+    expect(await screen.findByRole("status"))
       .toHaveTextContent("Signed in as Lantern Room.");
     expect(
       screen.getByRole("button", { name: "Sign out" }),

@@ -1,0 +1,11 @@
+{
+  "jwk_url": "https://mighty-sparrow-6930.clerk.accounts.dev/.well-known/jwks.json",
+  "issuer": "https://mighty-sparrow-6930.clerk.accounts.dev",
+  "extra_required_claims": ["issuer"],
+  "claims_map": {
+    "x-hasura-allowed-roles": ["user"],
+    "x-hasura-default-role": "user",
+    "x-hasura-user-id": { "path": "$.sub" },
+    "x-hasura-session-id": { "path": "$.sid" }
+  }
+}

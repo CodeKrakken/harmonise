@@ -631,7 +631,7 @@ describe("createEventBookingStore", () => {
     expect(request.mock.calls[0][1]).toEqual({
       args: {
         requested_calendar_enabled: true,
-        requested_dates: "{2027-07-15,2027-07-16}",
+        requested_dates: ["2027-07-15", "2027-07-16"],
       },
     });
   });
@@ -644,7 +644,7 @@ describe("createEventBookingStore", () => {
 
     await store.saveVenueAvailability("venue", false, []);
     expect(request.mock.calls[0][1]).toEqual({
-      args: { requested_calendar_enabled: false, requested_dates: "{}" },
+      args: { requested_calendar_enabled: false, requested_dates: [] },
     });
     await expect(store.saveVenueAvailability("venue", true, ["2027-02-30"]))
       .rejects.toThrow("Enter valid availability dates.");

@@ -88,6 +88,31 @@ function createClerkInstanceReader(
   };
 }
 
+function createClerkSessionReader(
+  secretKey: string | undefined,
+  fetcher: typeof fetch = fetch,
+): (sessionId: string, expectedUserId: string) => Promise<{ id: string; userId: string; expiresAt: number }> {
+  return async (sessionId, expectedUserId) => {
+    if (!secretKey?.startsWith("sk_test_")) {
+      throw new Error("Clerk Development credentials are required.");
+    }
+    if (!/^sess_[A-Za-z0-9]+$/.test(sessionId) || !/^user_[A-Za-z0-9]+$/.test(expectedUserId)) {
+      throw new Error("Clerk session identity is invalid.");
+    }
+    const session = object(await clerkRead(`/sessions/${encodeURIComponent(sessionId)}`, secretKey, fetcher));
+    const now = Date.now();
+    if (session.object !== "session" || session.id !== sessionId ||
+        session.user_id !== expectedUserId || session.status !== "active" ||
+        session.actor !== null ||
+        typeof session.expire_at !== "number" || !Number.isSafeInteger(session.expire_at) ||
+        typeof session.abandon_at !== "number" || !Number.isSafeInteger(session.abandon_at) ||
+        session.expire_at <= now || session.abandon_at <= now) {
+      throw new Error("Clerk session is inactive, expired, impersonated or does not match.");
+    }
+    return { id: sessionId, userId: expectedUserId, expiresAt: Math.min(session.expire_at, session.abandon_at) };
+  };
+}
+
 function createClerkUsersReader(
   secretKey: string | undefined,
   fetcher: typeof fetch = fetch,
@@ -113,4 +138,4 @@ function createClerkUsersReader(
   };
 }
 
-export { createClerkFixtureReader, createClerkInstanceReader, createClerkUsersReader };
+export { createClerkFixtureReader, createClerkInstanceReader, createClerkSessionReader, createClerkUsersReader };

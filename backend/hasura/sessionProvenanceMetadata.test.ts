@@ -1,0 +1,34 @@
+// @vitest-environment node
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+
+describe("test-only authentication metadata", () => {
+  it("maps signed Clerk session and user claims without identity defaults", async () => {
+    const config: unknown = JSON.parse(await readFile("hasura/test-only/jwt-config.json", "utf8"));
+    expect(config).toEqual({
+      jwk_url: "https://mighty-sparrow-6930.clerk.accounts.dev/.well-known/jwks.json",
+      issuer: "https://mighty-sparrow-6930.clerk.accounts.dev",
+      extra_required_claims: ["issuer"],
+      claims_map: {
+        "x-hasura-allowed-roles": ["user"],
+        "x-hasura-default-role": "user",
+        "x-hasura-user-id": { path: "$.sub" },
+        "x-hasura-session-id": { path: "$.sid" },
+      },
+    });
+  });
+
+  it("exposes each test mutation only to the user role with a hidden session argument", async () => {
+    const metadata = await readFile("hasura/test-only/metadata/functions.yaml", "utf8");
+    const migration = await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8");
+    const names = Array.from(migration.matchAll(/CREATE FUNCTION public\.(test_[a-z_]+)\(/g), (match) => match[1]);
+    const entries = metadata.trim().split("\n- function:");
+    expect(names).toHaveLength(11);
+    expect(entries).toHaveLength(names.length);
+    for (const [index, entry] of entries.entries()) {
+      expect(entry).toContain(`name: ${names[index]}`);
+      expect(entry).toContain("exposed_as: mutation, session_argument: hasura_session");
+      expect(entry).toMatch(/permissions:\s+- role: user\s*$/);
+    }
+  });
+});

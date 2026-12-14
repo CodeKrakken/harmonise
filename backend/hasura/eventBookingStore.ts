@@ -616,7 +616,7 @@ function createEventBookingStore(client: HasuraClient) {
     }
     await mutateOne("save_venue_availability", {
       requested_calendar_enabled: calendarEnabled,
-      requested_dates: `{${availableDates.join(",")}}`,
+      requested_dates: availableDates,
     }, venueId, "venue_id");
   }
 

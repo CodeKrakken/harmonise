@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { createClerkFixtureReader, createClerkInstanceReader, createClerkUsersReader } from "./clerkFixtureReader";
+import { createClerkFixtureReader, createClerkInstanceReader, createClerkSessionReader, createClerkUsersReader } from "./clerkFixtureReader";
 
 const email = "fixture@example.test";
 const user = {
@@ -45,6 +45,40 @@ describe("Clerk fixture reader", () => {
   });
 
   describe("Clerk authenticated instance and inventory readers", () => {
+    it("reads a matching active Development session from the Backend API", async () => {
+      const now = Date.now();
+      const session = {
+        object: "session", id: "sess_test", user_id: "user_fixture", status: "active",
+        actor: null, expire_at: now + 60_000, abandon_at: now + 30_000,
+      };
+      const fetcher = fetchResponse(session);
+      await expect(createClerkSessionReader("sk_test_secret", fetcher)(session.id, session.user_id))
+        .resolves.toEqual({ id: session.id, userId: session.user_id, expiresAt: session.abandon_at });
+      expect(String(fetcher.mock.calls[0][0])).toBe("https://api.clerk.com/v1/sessions/sess_test");
+      expect(fetcher.mock.calls[0][1]?.redirect).toBe("error");
+    });
+
+    it("rejects foreign, inactive, expired, impersonated or incomplete sessions", async () => {
+      const now = Date.now();
+      const session = {
+        object: "session", id: "sess_test", user_id: "user_fixture", status: "active",
+        actor: null, expire_at: now + 60_000, abandon_at: now + 60_000,
+      };
+      for (const invalid of [
+        { ...session, id: "sess_other" }, { ...session, user_id: "user_other" },
+        { ...session, status: "revoked" }, { ...session, expire_at: now - 1 },
+        { ...session, abandon_at: now - 1 }, { ...session, actor: { sub: "user_other" } },
+        { ...session, actor: undefined }, { ...session, expire_at: "invalid" },
+      ]) {
+        await expect(createClerkSessionReader("sk_test_secret", fetchResponse(invalid))("sess_test", "user_fixture"))
+          .rejects.toThrow(/session/);
+      }
+      const fetcher = fetchResponse(session);
+      await expect(createClerkSessionReader("sk_live_secret", fetcher)("sess_test", "user_fixture")).rejects.toThrow();
+      await expect(createClerkSessionReader("sk_test_secret", fetcher)("../sessions", "user_fixture")).rejects.toThrow();
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("reads the current instance from Clerk and preserves its environment", async () => {
       const fetcher = fetchResponse({ object: "instance", id: "ins_approved", environment_type: "development" });
       await expect(createClerkInstanceReader("test-secret", fetcher)()).resolves.toEqual({

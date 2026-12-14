@@ -15,10 +15,37 @@ type Header = {
   kind: "run";
   runId: string;
   approvalId: string;
-  target: { project: string; branch: string; database: string; hasuraHost: string; metadataDatabase: string };
+  target: {
+    project: string;
+    branch: string;
+    database: string;
+    hasuraHost: string;
+    metadataDatabase: string;
+    identity?: ExistingTestIdentityEvidence;
+  };
   baselineCapturedAt: string;
   baselineComplete: true;
   protectedUsers: Identity[];
+};
+
+type ExistingTestIdentityEvidence = {
+  kind: "existing-test";
+  verifiedAt: string;
+  neon: { project: string; branch: string; database: string };
+  hasura: { endpoint: string; source: string; role: string };
+  clerk: { instanceId: string; domain: string; development: true };
+  accounts: { band: string; promoter: string; venue: string };
+};
+
+const EXISTING_TEST_IDENTITY = {
+  neon: { project: "snowy-frog-04228173", branch: "br-shy-flower-bjkkupp1", database: "neondb" },
+  hasura: { endpoint: "harmonise-test.hasura.app/v1/graphql", source: "default", role: "harmonise_test_runtime" },
+  clerk: { domain: "mighty-sparrow-6930.clerk.accounts.dev", development: true as const },
+  accounts: {
+    band: "user_3NCFaE9CfjuK2zfTFxlk1DM4yWd",
+    promoter: "user_3NCHELukSMVhUMljqjxzWVcOUck",
+    venue: "user_3NCHYu2ESwFuPGbXeAV9OX45xGl",
+  },
 };
 type ClerkCreation =
   | { kind: "clerk-creation"; status: "started"; operationId: string; runId: string;
@@ -59,7 +86,8 @@ const TABLES = new Set([
 const ACTIONS = new Set([
   "register", "provision", "save_profile", "publish", "insert_draft", "apply",
   "invite", "respond_invitation", "request_venue", "respond_venue", "cancel",
-  "permission_probe", "transaction", "verify_cleanup",
+  "edit", "complete", "decline_applications", "save_venue_availability",
+  "respond_venue", "permission_probe", "transaction", "verify_cleanup",
 ]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -80,22 +108,77 @@ function validTime(value: unknown): value is string {
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 }
 
+function assertExistingTestIdentity(value: unknown, target: Record<string, unknown>, protectedUsers: readonly Identity[]): void {
+  if (!Object.hasOwn(target, "identity")) {
+    if (target.branch === "br-shy-flower-bjkkupp1" || target.project === "snowy-frog-04228173" ||
+        target.hasuraHost === "harmonise-test.hasura.app") {
+      throw new Error("Shared test target requires independently verified existing-test identity evidence.");
+    }
+    return;
+  }
+  if (!isObject(value) || !isObject(target.identity)) {
+    throw new Error("Existing-test identity evidence is incomplete.");
+  }
+  const evidence = target.identity;
+  if (!hasKeys(evidence, ["kind", "verifiedAt", "neon", "hasura", "clerk", "accounts"]) ||
+      evidence.kind !== "existing-test" || !validTime(evidence.verifiedAt)) {
+    throw new Error("Existing-test identity evidence is incomplete.");
+  }
+  if (!isObject(evidence.neon) || !isObject(evidence.hasura) ||
+      !isObject(evidence.clerk) || !isObject(evidence.accounts)) {
+    throw new Error("Existing-test identity evidence is incomplete.");
+  }
+  if (!hasKeys(evidence.neon, ["project", "branch", "database"]) ||
+      evidence.neon.project !== EXISTING_TEST_IDENTITY.neon.project ||
+      evidence.neon.branch !== EXISTING_TEST_IDENTITY.neon.branch ||
+      evidence.neon.database !== EXISTING_TEST_IDENTITY.neon.database ||
+      target.project !== evidence.neon.project || target.branch !== evidence.neon.branch ||
+      target.database !== evidence.neon.database) {
+    throw new Error("Existing-test Neon identity is mismatched or missing.");
+  }
+  if (!hasKeys(evidence.hasura, ["endpoint", "source", "role"]) ||
+      evidence.hasura.endpoint !== EXISTING_TEST_IDENTITY.hasura.endpoint ||
+      evidence.hasura.source !== EXISTING_TEST_IDENTITY.hasura.source ||
+      evidence.hasura.role !== EXISTING_TEST_IDENTITY.hasura.role ||
+      target.hasuraHost !== "harmonise-test.hasura.app") {
+    throw new Error("Existing-test Hasura identity is mismatched or missing.");
+  }
+  if (!hasKeys(evidence.clerk, ["instanceId", "domain", "development"]) ||
+      typeof evidence.clerk.instanceId !== "string" ||
+      !/^ins_[a-zA-Z0-9]+$/.test(evidence.clerk.instanceId) ||
+      evidence.clerk.domain !== EXISTING_TEST_IDENTITY.clerk.domain ||
+      evidence.clerk.development !== true) {
+    throw new Error("Existing-test Clerk identity is mismatched or missing.");
+  }
+  if (!hasKeys(evidence.accounts, ["band", "promoter", "venue"]) ||
+      evidence.accounts.band !== EXISTING_TEST_IDENTITY.accounts.band ||
+      evidence.accounts.promoter !== EXISTING_TEST_IDENTITY.accounts.promoter ||
+      evidence.accounts.venue !== EXISTING_TEST_IDENTITY.accounts.venue) {
+    throw new Error("Existing-test account identity is mismatched or missing.");
+  }
+  const protectedIds = new Set(protectedUsers.map((user) => user.id));
+  const accountIds = Object.values(evidence.accounts);
+  if (protectedIds.size !== 3 ||
+      accountIds.some((id) => typeof id !== "string" || !protectedIds.has(id as string))) {
+    throw new Error("Existing-test account evidence does not match the protected baseline.");
+  }
+}
+
 function validateHeader(value: unknown): asserts value is Header {
   if (!isObject(value) || !hasKeys(value, ["kind", "runId", "approvalId", "target", "baselineCapturedAt", "baselineComplete", "protectedUsers"]) ||
       value.kind !== "run" || typeof value.runId !== "string" || !/^[0-9a-f]{32}$/.test(value.runId) ||
       typeof value.approvalId !== "string" || !UUID.test(value.approvalId) ||
       !isObject(value.target) ||
-      !hasKeys(value.target, ["project", "branch", "database", "hasuraHost", "metadataDatabase"]) ||
+      !(hasKeys(value.target, ["project", "branch", "database", "hasuraHost", "metadataDatabase"]) ||
+        hasKeys(value.target, ["project", "branch", "database", "hasuraHost", "metadataDatabase", "identity"])) ||
       typeof value.target.project !== "string" || !/^[-a-z0-9]+$/.test(value.target.project) ||
       typeof value.target.branch !== "string" || !/^br-[-a-z0-9]+$/.test(value.target.branch) ||
-      value.target.branch === "br-shy-flower-bjkkupp1" ||
       typeof value.target.database !== "string" || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value.target.database) ||
       typeof value.target.metadataDatabase !== "string" ||
       !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value.target.metadataDatabase) ||
       value.target.metadataDatabase === value.target.database ||
       typeof value.target.hasuraHost !== "string" ||
       !/^[a-z0-9.-]+$/.test(value.target.hasuraHost) ||
-      value.target.hasuraHost === "harmonise-test.hasura.app" ||
       value.baselineComplete !== true || typeof value.baselineCapturedAt !== "string" ||
       !Number.isFinite(Date.parse(value.baselineCapturedAt)) ||
       Date.parse(value.baselineCapturedAt) > Date.now() ||
@@ -108,6 +191,8 @@ function validateHeader(value: unknown): asserts value is Header {
       new Set(value.protectedUsers.map((user: Identity) => user.id)).size < 3) {
     throw new Error("Invalid or incomplete protected-user baseline.");
   }
+  assertExistingTestIdentity(value, value.target as unknown as Record<string, unknown>,
+    value.protectedUsers as Identity[]);
 }
 
 function validateEntry(value: unknown, header: Header, entries: Entry[]): asserts value is Entry {
@@ -353,6 +438,9 @@ function openPrivate(path: string, flags: number): number {
 
 function createLedger(path: string, header: Header): void {
   validateHeader(header);
+  if (header.target.identity) {
+    throw new Error("Existing-test ledger initialization requires authenticated infrastructure evidence.");
+  }
   const fd = openPrivate(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL);
   try {
     writeFileSync(fd, `${JSON.stringify(header)}\n`);
@@ -416,6 +504,9 @@ function appendEntry(path: string, entry: Entry): void {
       closeSync(directory);
     }
     const { header, entries } = readLedgerUnlocked(path);
+    if (header.target.identity) {
+      throw new Error("Existing-test ledger writes require fresh authenticated infrastructure evidence.");
+    }
     validateEntry(entry, header, entries);
     const fd = openPrivate(path, constants.O_WRONLY | constants.O_APPEND);
     try {
@@ -436,14 +527,21 @@ function appendLedger(path: string, entry: Entry): void {
   if (entry.kind === "clerk-creation" && entry.status === "verified") {
     throw new Error("Clerk verification cannot be supplied as a ledger entry.");
   }
+  if (entry.kind === "reconciliation") {
+    throw new Error("Reconciliation requires independently verified evidence.");
+  }
+  if (entry.kind === "operation" && entry.status === "failed") {
+    throw new Error("A failed mutation outcome requires independently verified evidence.");
+  }
   appendEntry(path, entry);
 }
 
 function unresolvedOperations(entries: Entry[]): string[] {
   const operations = new Map<string, "started" | "succeeded" | "failed" | "unknown">();
   for (const entry of entries) {
-    if (entry.kind === "operation") operations.set(entry.id, entry.status);
-    if (entry.kind === "reconciliation") operations.delete(entry.operationId);
+    if (entry.kind === "operation") {
+      operations.set(entry.id, entry.status === "failed" ? "unknown" : entry.status);
+    }
     if (entry.kind === "clerk-creation") {
       operations.set(entry.operationId, entry.status === "verified" ? "succeeded" : "unknown");
     }
@@ -758,5 +856,5 @@ async function assertClerkCleanupEligible(
   await assertClerkInstance(secretKey, instanceId);
 }
 
-export { appendLedger, assertClerkCleanupEligible, createJournaledClerkUser, createLedger, readLedger, registerJournaledClerkUser, unresolvedOperations, validateLedgerData };
-export type { ClerkCreation, Entry, Header };
+export { appendLedger, assertClerkCleanupEligible, assertExistingTestIdentity, createJournaledClerkUser, createLedger, readLedger, registerJournaledClerkUser, unresolvedOperations, validateLedgerData, EXISTING_TEST_IDENTITY };
+export type { ClerkCreation, Entry, ExistingTestIdentityEvidence, Header };

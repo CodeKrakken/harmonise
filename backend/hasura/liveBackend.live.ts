@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-import type { AccountType, LocalAccount, Profile } from "../../shared.types";
+import type { AccountType } from "../../shared.types";
 import { createAccountProfileStore } from "./accountProfileStore";
 import { createClerkTokenSource } from "./clerkTokens";
 import type { TokenIdentity } from "./clerkTokens";
@@ -16,8 +16,6 @@ refuseUnpreparedLiveTests();
 const config = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
 const tokens = createClerkTokenSource(config.clerkSecretKey);
 const roles: AccountType[] = ["band", "promoter", "venue"];
-const edit = "Live test profile edit";
-
 type GraphQLResult = { status: number; body: { data?: Record<string, unknown>; errors?: { message: string }[] } };
 
 async function graphql(query: string, headers: Record<string, string> = {}): Promise<GraphQLResult> {
@@ -43,30 +41,6 @@ function storeFor(identity: TokenIdentity) {
     endpoint: config.endpoint,
     getAccessToken: async () => identity.token,
   }));
-}
-
-function accountFor(role: AccountType, identity: TokenIdentity): LocalAccount {
-  return { id: identity.userId, username: `Live ${role}`, email: config.emails[role], accountType: role };
-}
-
-function edited(profile: Profile): Profile {
-  const common = { location: "Live test location", description: edit };
-  if (profile.accountType === "band") {
-    return { ...profile, ...common, socialLinks: [{ label: "Live", url: "https://example.test/live-band" }] };
-  }
-  if (profile.accountType === "promoter") return { ...profile, ...common, typicalEventSizes: "Live capacity" };
-  return { ...profile, ...common, capacity: 42 };
-}
-
-// The app's account-loading effect: look up first, provision only when absent.
-async function findOrProvision(role: AccountType, identity: TokenIdentity): Promise<LocalAccount> {
-  const store = storeFor(identity);
-  const existing = await store.getAccountById(identity.userId);
-  if (existing) return existing;
-  await store.provisionAccount(accountFor(role, identity));
-  const created = await store.getAccountById(identity.userId);
-  if (!created) throw new Error("Provisioned account was not readable.");
-  return created;
 }
 
 let current: Record<AccountType, TokenIdentity>;
@@ -97,40 +71,14 @@ describe("live Clerk Development tokens and Hasura test project", () => {
 });
 
 describe("live account provisioning, profiles and permissions", () => {
-  it("provisions each account type once with the Clerk user ID", async () => {
+  it("requires the three established accounts and profiles without provisioning or editing", async () => {
     for (const role of roles) {
-      const account = await findOrProvision(role, current[role]);
-      expect(account.id).toBe(current[role].userId);
-      expect(account.accountType).toBe(role);
+      const accountStore = storeFor(current[role]);
+      const account = await accountStore.getAccountById(current[role].userId);
+      expect(account?.id).toBe(current[role].userId);
+      expect(account?.accountType).toBe(role);
       const profile = await storeFor(current[role]).getProfileById(current[role].userId);
       expect(profile?.accountType).toBe(role);
-    }
-  });
-
-  it("does not provision again when an account already exists", async () => {
-    for (const role of roles) {
-      const before = await graphql("query { user_accounts { id } }", bearer(current[role].token));
-      await findOrProvision(role, current[role]);
-      await findOrProvision(role, current[role]);
-      const after = await graphql("query { user_accounts { id } }", bearer(current[role].token));
-      expect(after.body.data).toEqual(before.body.data);
-      expect(after.body.data?.user_accounts).toEqual([{ id: current[role].userId }]);
-    }
-    await expect(storeFor(current.band).provisionAccount(accountFor("band", current.band)))
-      .rejects.toThrow(/unique|duplicate|constraint/i);
-  });
-
-  it("creates, edits and reads role-specific profiles", async () => {
-    for (const role of roles) {
-      const store = storeFor(current[role]);
-      const profile = await store.getProfileById(current[role].userId);
-      if (!profile) throw new Error("Profile missing.");
-      await store.saveProfile(edited(profile));
-      const saved = await store.getProfileById(current[role].userId);
-      expect(saved).toMatchObject({ id: current[role].userId, accountType: role, description: edit });
-      if (saved?.accountType === "band") expect(saved.socialLinks[0].url).toBe("https://example.test/live-band");
-      if (saved?.accountType === "promoter") expect(saved.typicalEventSizes).toBe("Live capacity");
-      if (saved?.accountType === "venue") expect(saved.capacity).toBe(42);
     }
   });
 
@@ -142,13 +90,16 @@ describe("live account provisioning, profiles and permissions", () => {
       ]);
     }
     for (const [first, second] of [["band", "promoter"], ["promoter", "venue"], ["venue", "band"]] as const) {
+      const firstProfile = await storeFor(current[first]).getProfileById(current[first].userId);
+      const secondProfile = await storeFor(current[second]).getProfileById(current[second].userId);
+      if (!firstProfile || !secondProfile) throw new Error("Protected profile is missing.");
       await checkIsolatedAccountProfileIsolation("YES_ISOLATED_ONLY", config.endpoint, {
         firstId: current[first].userId,
         secondId: current[second].userId,
         firstToken: current[first].token,
         secondToken: current[second].token,
-        firstProfileDescription: edit,
-        secondProfileDescription: edit,
+        firstProfileDescription: firstProfile.description,
+        secondProfileDescription: secondProfile.description,
       });
     }
   });
@@ -157,26 +108,9 @@ describe("live account provisioning, profiles and permissions", () => {
     await checkIsolatedPermissions("YES_ISOLATED_ONLY", config.endpoint, current.band.token);
   });
 
-  it("rejects writes to another account's data", async () => {
-    const victim = current.promoter.userId;
-    const attacks = [
-      `mutation { update_profiles(where: {id: {_eq: "${victim}"}}, _set: {description: "hijacked"}) { affected_rows } }`,
-      `mutation { insert_user_accounts_one(object: {id: "${victim}x", email: "x@example.test", name: "x", account_type: "band"}) { id } }`,
-    ];
-    for (const query of attacks) {
-      const result = await graphql(query, bearer(current.band.token));
-      const affected = (result.body.data?.update_profiles as { affected_rows: number } | undefined)?.affected_rows;
-      expect(result.body.errors !== undefined || affected === 0).toBe(true);
-    }
-    const profile = await storeFor(current.promoter).getProfileById(victim);
-    expect(profile?.description).toBe(edit);
-  });
-
   it("rejects unauthorised operations", async () => {
     const userHeaders = bearer(current.band.token);
     for (const [query, headers] of [
-      ["mutation { delete_user_accounts(where: {}) { affected_rows } }", userHeaders],
-      ["mutation { insert_user_accounts_one(object: {id: \"x\", email: \"x@example.test\", name: \"x\", account_type: \"band\"}) { id } }", {}],
       ["query { user_accounts { id } }", { ...userHeaders, "x-hasura-role": "admin" }],
       ["query { user_accounts { id } }", { "x-hasura-admin-secret": "wrong" }],
     ] as const) {
@@ -194,7 +128,7 @@ describe("live persistence", () => {
       expect(again[role].userId).toBe(current[role].userId);
       expect(again[role].token === current[role].token).toBe(false);
       const profile = await storeFor(again[role]).getProfileById(again[role].userId);
-      expect(profile).toMatchObject({ accountType: role, description: edit });
+      expect(profile).toMatchObject({ accountType: role });
     }
   });
 
@@ -205,6 +139,5 @@ describe("live persistence", () => {
       storeFor(second.venue).getProfileById(second.venue.userId),
     ]);
     expect(a).toEqual(b);
-    expect(a?.description).toBe(edit);
   });
 });

@@ -1,0 +1,66 @@
+- function:
+    name: test_publish_event
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_edit_event
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_complete_event
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_cancel_event
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_apply_to_slot
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_invite_application
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_respond_to_invitation
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_decline_applications
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_save_venue_availability
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_request_venue
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_respond_to_venue_request
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user

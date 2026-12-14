@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { appendLedger, createLedger, readLedger, unresolvedOperations, validateLedgerData } from "./disposableLedger";
-import type { ClerkCreation, Header } from "./disposableLedger";
+import { appendLedger, createLedger, readLedger, unresolvedOperations, validateLedgerData, EXISTING_TEST_IDENTITY } from "./disposableLedger";
+import type { ClerkCreation, Header, ExistingTestIdentityEvidence } from "./disposableLedger";
 import { journaledMutation } from "./journaledMutation";
+import { journalMarketplaceMutation, reconcileInterruptedMarketplaceRun } from "./marketplaceRunJournal";
 
 const directories: string[] = [];
 function pathForTest(): string {
@@ -49,6 +50,62 @@ const creationObserved: ClerkCreation = {
 };
 
 describe("private fixture ledger", () => {
+  it("keeps a lost marketplace outcome unresolved without trusted reconciliation", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const eventId = "cb00d71c-1891-4020-a25c-7f2e43d7c34c";
+    await expect(journalMarketplaceMutation(path, "publish", `publish:${eventId}`, [eventId],
+      async () => { throw new Error("lost response"); },
+      () => [])).rejects.toThrow("lost response");
+    expect(unresolvedOperations(readLedger(path).entries)).toHaveLength(1);
+    let lookupCalled = false;
+    const recovered = await reconcileInterruptedMarketplaceRun(path, async () => { lookupCalled = true; return { state: "present", records: [
+      { kind: "record", table: "events", id: eventId, parents: [] },
+    ] }; });
+    expect(lookupCalled).toBe(false);
+    expect(recovered).toEqual([expect.objectContaining({ status: "manual-review" })]);
+    expect(unresolvedOperations(readLedger(path).entries)).toHaveLength(1);
+  });
+
+  it("keeps lost or unknown outcomes in manual review", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const eventId = "d3000000-0000-4000-8000-000000000001";
+    await expect(journalMarketplaceMutation(path, "publish", `publish:${eventId}`, [eventId],
+      async () => { throw new Error("response lost"); }, () => [])).rejects.toThrow();
+    const unknown = await reconcileInterruptedMarketplaceRun(path, async () => ({ state: "unknown" }));
+    expect(unknown).toEqual([expect.objectContaining({ status: "manual-review" })]);
+    expect(unresolvedOperations(readLedger(path).entries)).toHaveLength(1);
+  });
+
+  it("does not accept caller-asserted absence or foreign-run record evidence", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const eventId = "d3000000-0000-4000-8000-000000000002";
+    await expect(journalMarketplaceMutation(path, "publish", `publish:${eventId}`, [eventId],
+      async () => { throw new Error("response lost"); }, () => [])).rejects.toThrow();
+    const absent = await reconcileInterruptedMarketplaceRun(path, async () => ({ state: "absent" }));
+    expect(absent).toEqual([expect.objectContaining({ status: "manual-review" })]);
+    expect(unresolvedOperations(readLedger(path).entries)).toHaveLength(1);
+
+    const foreignId = "d3000000-0000-4000-8000-000000000003";
+    const foreign = await reconcileInterruptedMarketplaceRun(path, async () => ({ state: "present", records: [
+      { kind: "record", table: "events", id: foreignId, parents: [] },
+    ] }));
+    expect(foreign).toEqual([expect.objectContaining({ status: "manual-review" })]);
+    expect(readLedger(path).entries.some((entry) => entry.kind === "record")).toBe(false);
+  });
+
+  it("rejects duplicate marketplace operation attempts after restart", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const eventId = "d3000000-0000-4000-8000-000000000004";
+    await journalMarketplaceMutation(path, "publish", `publish:${eventId}`, [eventId],
+      async () => undefined,
+      () => [{ kind: "record", table: "events", id: eventId, parents: [] }]);
+    await expect(journalMarketplaceMutation(path, "publish", `publish:${eventId}`, [eventId],
+      async () => undefined, () => [])).rejects.toThrow(/Duplicate|same marketplace operation/);
+  });
   it("durably records a creation observation but keeps it unresolved and cleanup blocked", () => {
     const path = pathForTest();
     createLedger(path, header);
@@ -186,12 +243,80 @@ describe("private fixture ledger", () => {
     expect(() => readLedger(path)).toThrow(/interrupted/);
   });
 
-  it("rejects a shared database target and repository paths", () => {
+  it("refuses caller-supplied existing-test evidence and reads stale historical ledgers without resuming", () => {
     const path = pathForTest();
-    expect(() => createLedger(path, {
-      ...header, target: { ...header.target, branch: "br-shy-flower-bjkkupp1" },
+    const identity: ExistingTestIdentityEvidence = {
+      kind: "existing-test",
+      verifiedAt: new Date().toISOString(),
+      neon: EXISTING_TEST_IDENTITY.neon,
+      hasura: EXISTING_TEST_IDENTITY.hasura,
+      clerk: { ...EXISTING_TEST_IDENTITY.clerk, instanceId: "ins_verifiedtest" },
+      accounts: EXISTING_TEST_IDENTITY.accounts,
+    };
+    const existing: Header = {
+      ...header,
+      target: {
+        project: EXISTING_TEST_IDENTITY.neon.project,
+        branch: EXISTING_TEST_IDENTITY.neon.branch,
+        database: EXISTING_TEST_IDENTITY.neon.database,
+        hasuraHost: "harmonise-test.hasura.app",
+        metadataDatabase: "hasura_metadata",
+        identity,
+      },
+      protectedUsers: [
+        { id: EXISTING_TEST_IDENTITY.accounts.band, email: "band@example.test" },
+        { id: EXISTING_TEST_IDENTITY.accounts.promoter, email: "promoter@example.test" },
+        { id: EXISTING_TEST_IDENTITY.accounts.venue, email: "venue@example.test" },
+      ],
+    };
+    expect(() => createLedger(path, existing)).toThrow(/authenticated infrastructure evidence/);
+    expect(() => createLedger(join(path, "other"), existing)).toThrow();
+    expect(() => createLedger(pathForTest(), {
+      ...existing,
+      target: { ...existing.target, branch: "br-shy-flower-bjkkupp1-similar" },
+    })).toThrow();
+    expect(() => createLedger(pathForTest(), {
+      ...existing,
+      target: { ...existing.target, identity: {
+        ...identity,
+        hasura: { ...identity.hasura, endpoint: "harmonise-test.hasura.app.example.test/v1/graphql" },
+      } },
+    })).toThrow();
+    expect(() => createLedger(pathForTest(), {
+      ...existing,
+      target: { ...existing.target, identity: {
+        ...identity,
+        verifiedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+      } },
+    })).toThrow();
+    expect(() => createLedger(pathForTest(), {
+      ...existing,
+      target: { ...existing.target, identity: undefined },
+    })).toThrow();
+    expect(() => createLedger(pathForTest(), {
+      ...existing,
+      target: { ...existing.target,
+        project: "production-project",
+        identity: {
+          ...identity,
+          neon: { project: "production-project", branch: "br-production", database: "neondb" },
+        },
+      },
     })).toThrow();
     expect(() => createLedger(join(process.cwd(), "ledger.jsonl"), header)).toThrow();
+    const stale = {
+      ...existing,
+      target: { ...existing.target, identity: {
+        ...identity, verifiedAt: "2025-01-01T00:00:00.000Z",
+      } },
+    };
+    writeFileSync(path, `${JSON.stringify(stale)}\n`, { mode: 0o600 });
+    expect(readLedger(path).header).toEqual(stale);
+    expect(() => appendLedger(path, { kind: "cleanup", status: "pending" }))
+      .toThrow(/fresh authenticated infrastructure evidence/);
+    expect(readLedger(path).header).toEqual(stale);
+    expect(() => validateLedgerData({ ...existing, target: { ...existing.target, unexpected: true } }, []))
+      .toThrow();
   });
 
   it("records intent before a mutation and persists created records and outcome", async () => {
@@ -218,9 +343,25 @@ describe("private fixture ledger", () => {
     await expect(journaledMutation(path, "publish", [], async () => { called = true; }, () => []))
       .rejects.toThrow(/reconciliation/);
     expect(called).toBe(false);
-    appendLedger(path, { kind: "reconciliation", operationId: pending[0], outcome: "confirmed_absent" });
-    expect(unresolvedOperations(readLedger(path).entries)).toEqual([]);
-    await expect(journaledMutation(path, "publish", [], async () => "ok", () => [])).resolves.toBe("ok");
+    expect(() => appendLedger(path, { kind: "reconciliation", operationId: pending[0], outcome: "confirmed_absent" }))
+      .toThrow(/independently verified/);
+    expect(unresolvedOperations(readLedger(path).entries)).toEqual(pending);
+  });
+
+  it("does not trust legacy reconciliation or failed-outcome assertions", () => {
+    const path = pathForTest();
+    const id = "b5265e36-d722-4efb-ab5f-c8ad566a9c5d";
+    const started = { kind: "operation", id, action: "publish", status: "started", records: [] as string[] } as const;
+    const failed = { ...started, status: "failed" } as const;
+    createLedger(path, header);
+    appendLedger(path, started);
+    expect(() => appendLedger(path, failed)).toThrow(/independently verified/);
+    writeFileSync(path, [header, started, failed].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+    expect(unresolvedOperations(readLedger(path).entries)).toEqual([id]);
+    const unknown = { ...started, status: "unknown" } as const;
+    const assertion = { kind: "reconciliation", operationId: id, outcome: "confirmed_absent" } as const;
+    writeFileSync(path, [header, started, unknown, assertion].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+    expect(unresolvedOperations(readLedger(path).entries)).toEqual([id]);
   });
 
   it("does not start another mutation while an earlier operation is in flight", async () => {
@@ -278,8 +419,9 @@ describe("private fixture ledger", () => {
     appendLedger(path, { kind: "operation", id: operationId, action: "publish", status: "unknown", records: [eventId] });
     expect(() => appendLedger(path, { kind: "reconciliation", operationId, outcome: "confirmed_applied" })).toThrow(/evidence/);
     appendLedger(path, { kind: "record", table: "events", id: eventId, parents: [] });
-    appendLedger(path, { kind: "reconciliation", operationId, outcome: "confirmed_applied" });
-    expect(unresolvedOperations(readLedger(path).entries)).toEqual([]);
+    expect(() => appendLedger(path, { kind: "reconciliation", operationId, outcome: "confirmed_applied" }))
+      .toThrow(/independently verified/);
+    expect(unresolvedOperations(readLedger(path).entries)).toEqual([operationId]);
   });
 
   it("retains an unknown outcome if indirect-record discovery fails", async () => {

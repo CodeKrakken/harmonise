@@ -11,6 +11,506 @@ tests do not inspect a live service or prove isolation. Do not remove the gates
 merely because their unit tests pass. No infrastructure, account or data deletion
 is automated here.
 
+## Minimal existing-account assessment for Milestone 6
+
+**Assessment date:** 2026-12-14
+
+**Verdict: NOT SAFE — do not proceed with the existing live suites or test
+accounts.** This is a focused read-only assessment, not approval to enable or
+run live tests.
+
+### Live deployment attempt - 2026-12-14
+
+Read-only identity checks confirmed the Hasura test source is `neondb`,
+runtime role `harmonise_test_runtime`, Neon project `snowy-frog-04228173`, and
+Neon branch `br-shy-flower-bjkkupp1`. The Clerk Development publishable domain
+and JWKS domain are `mighty-sparrow-6930.clerk.accounts.dev`.
+
+The reviewed test-only migration was **not applied**. The database source has
+no `harmonise_test_operator` role, and its `harmonise_test_runtime` login
+lacks `CREATEROLE`, so the runtime source cannot create the separately
+privileged role required by the migration. The deployed Clerk secret was
+rejected by the Clerk Backend API with HTTP 403, preventing exact account or
+session verification. The live JWT configuration requires external test-project
+deployment to map `sid` and `sub` securely. The live suite guard remains
+enabled and no live marketplace mutation, Clerk session enrollment or Clerk
+account change occurred.
+
+### Existing test accounts verified from the deployed database
+
+These account and profile IDs were returned by an admin-authenticated read-only
+Hasura `run_sql` query against source `default`.
+
+| Role | Account ID | Profile ID |
+| --- | --- | --- |
+| Band | `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd` | `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd` |
+| Promoter | `user_3NCHELukSMVhUMljqjxzWVcOUck` | `user_3NCHELukSMVhUMljqjxzWVcOUck` |
+| Venue | `user_3NCHYu2ESwFuPGbXeAV9OX45xGl` | `user_3NCHYu2ESwFuPGbXeAV9OX45xGl` |
+
+This proves the deployed account/profile rows and role types. It does not
+independently prove their Clerk instance provenance because `CLERK_SECRET_KEY`
+and test account email variables were not available for a protected-identity
+inventory.
+
+### Read-only source and role verification
+
+The Hasura source was queried through `run_sql` with `read_only: true`.
+It reported `current_user` and `session_user` as
+`harmonise_test_runtime`, database `neondb`, Neon project
+`snowy-frog-04228173` and branch `br-shy-flower-bjkkupp1`. The deployed
+Hasura metadata has one `default` PostgreSQL source and its authentication
+configuration has the admin secret and JWT configured.
+
+The runtime role is not a superuser, role creator, database creator or
+RLS-bypass role. It can log in but is not the owner role. Catalog inspection
+confirmed effective `EXECUTE` for the native marketplace functions:
+`publish_event`, `edit_event`, `complete_event`, `cancel_event`,
+`apply_to_slot`, `invite_application`, `respond_to_invitation`,
+`save_venue_availability`, `request_venue` and
+`respond_to_venue_request`. Deployed Hasura `user` metadata includes select
+permissions for events, performance slots, applications, confirmed bookings,
+venue availability and venue booking requests.
+
+The direct PostgreSQL catalog showed that some marketplace tables and
+write-sensitive table operations do not have direct runtime table privileges;
+native reads and mutations also depend on the granted functions and Hasura
+permissions. This is insufficient evidence to declare all native marketplace
+operations operational. **No behavioral mutation or live native journey was
+executed.**
+
+Production credentials and production database connections were not used.
+The observed source target was the specified test project and branch.
+
+### Existing marketplace records
+
+Read-only inventory found records belonging to the three account IDs:
+
+| Record type | Count | Existing account ownership |
+| --- | ---: | --- |
+| Events | 4 | Promoter `user_3NCHELukSMVhUMljqjxzWVcOUck` |
+| Applications | 2 | Band `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd` |
+| Confirmed-booking history | 2 | Band/promoter above |
+| Venue requests | 4 | Promoter above and venue `user_3NCHYu2ESwFuPGbXeAV9OX45xGl` |
+| Venue availability | 0 | No existing availability row |
+
+The existing event IDs are `11317145-d162-4b99-9a07-2678a91f8232`,
+`1b72537c-01d3-4f62-afe2-cb735e066e43`,
+`47bcd948-6339-43cf-9f9a-9ef6278abd1c`, and
+`483d28f9-3d8a-4803-b8b3-00e48631cb4d`. Existing applications,
+confirmed bookings and venue requests use separate IDs and are also retained
+as test history.
+
+The native adapter can create random-ID events and slot/application/request
+IDs, so isolated records may be possible in principle. This assessment does
+not prove database emptiness, record isolation or that creation will not
+interact with protected records. The live suite currently uses the existing
+accounts and does not have a run-owned ledger or complete cleanup.
+
+### Concrete suite risks
+
+- `liveBackend.live.ts` overwrites the three existing profiles with fixed test
+  descriptions and role-specific fields. It may provision missing accounts,
+  creates and revokes Clerk sessions, and contains a broad
+  `delete_user_accounts(where: {})` negative probe. It has no profile
+  restoration or account cleanup.
+- `marketplaceCancellation.live.ts` creates events, slots, applications,
+  invitations, bookings and venue requests using the three existing accounts,
+  retains history, cancels created events, and uses direct owner-connection SQL
+  for drafts and concurrency tests. It has no complete mutation journal or
+  cleanup. Interrupted or failed mutations can leave records.
+- `registration.live.spec.ts` creates a fourth Clerk band account and may
+  provision database/profile rows. Its teardown deletes the account only after
+  lookup and does not verify database absence before Clerk deletion.
+
+All live entry points remain disabled by
+`refuseUnpreparedLiveTests()` in `backend/hasura/isolatedTestGuard.ts`.
+The marketplace suite also requires a private disposable ledger and
+`connectVerifiedDatabase()`, which currently refuses execution. No live suite
+was run.
+
+### Minimum conditions before reconsideration
+
+1. Do not use the existing test accounts or this shared test database for
+   live Milestone 6 journeys.
+2. Prepare an independently proven disposable branch/database and separate
+   Hasura instance/metadata store; remove the existing-account profile
+   overwrite and broad account deletion probes or replace them with a
+   run-owned fixture set.
+3. Complete a protected-user and Clerk identity baseline for the proposed
+   identities, including account and profile IDs.
+4. Verify database effective privileges and behavioral read/mutation operations
+   for the restricted runtime role, including direct GraphQL reads and all
+   native marketplace functions.
+5. Add a complete mutation journal and exact-ID cleanup/reconciliation for
+   events, slots, applications, bookings, venue requests and sessions before
+   enabling a runner.
+
+## Existing-account integration safety preparation
+
+The existing marketplace live suite has been narrowed to prevent persistent
+account or profile mutation:
+
+- Existing profiles are not read for modification or rewritten. Profile-edit
+  live tests were removed.
+- Account provisioning was removed from the live account/profile suite.
+- Broad `delete_user_accounts(where: {})` and cross-account account/profile
+  mutation probes were removed.
+- The registration browser suite no longer creates Clerk users or account
+  rows. Its file remains behind the unconditional live guard.
+- The marketplace suite no longer opens owner-level PostgreSQL connections,
+  inserts drafts, executes cancellation transactions directly, or runs direct
+  lock/concurrency SQL. It uses the existing restricted GraphQL runtime
+  connection for marketplace operations.
+- Marketplace fixture IDs are generated for the current run, but the
+  in-memory record set and cleanup planner do not independently prove
+  ownership. Nonempty cleanup plans are refused, and automatic cleanup is
+  disabled and reports incomplete cleanup.
+- The suite does not delete application, booking or venue-request history and
+  does not attempt broad database or account cleanup.
+
+This preparation is not sufficient to authorize execution. The existing
+accounts and records are still outside a disposable fixture baseline, the
+live guard remains enabled, no run-owned database branch is established, and
+the no-delete backend gap means cancellation is the only non-destructive
+logical cleanup currently available. No live suite is enabled or has been run.
+
+## Marketplace mutation journaling and reconciliation
+
+The marketplace live suite uses `journalMarketplaceMutation` for each
+Hasura-backed mutation. It records intent before a mutation and records IDs,
+dependencies and outcomes after the callback returns. These entries are not
+yet authoritative proof of provider-generated ownership: callers supply both
+the mutation and the record observations, and records are not bound to their
+originating operation in a tamper-evident history.
+
+Automatic reconciliation now returns `manual-review` for unresolved marketplace
+operations. A caller-supplied lookup cannot mark an operation applied or absent,
+and public ledger append rejects reconciliation entries. Historical reconciliation
+and failed-outcome assertions do not clear unresolved operations. Ledger persistence
+failures, duplicate operation attempts and interrupted writes remain blocking.
+No cleanup action is authorized by the in-memory planner.
+
+Remaining limitation: the backend has no marketplace row-delete operation.
+Cancellation and booking-history records must be retained where physical
+deletion is unsupported. Reconciliation and cleanup are explicit and report
+manual-investigation records rather than broad deletion.
+
+## Focused Milestone 6 existing-environment decision
+
+**Decision: NOT SAFE TO RUN**
+
+### Minimal controlled workflow — current preparation
+
+**Decision: NOT READY.** Use the previously verified existing test target and
+the three established accounts; this assessment did not reconnect to providers
+or repeat the infrastructure investigation.
+
+The smallest proposed run is:
+
+1. Generate a unique run ID, event ID, slot ID and application ID. Persist the
+   start time and mutation intent in a private run record before publishing.
+2. Publish one labelled event and slot as the promoter. Read back the exact
+   event, promoter and slot IDs and their relationship before continuing.
+3. Apply as the band. Read back the exact application, event, slot and band
+   IDs before inviting it; read back the invitation state before accepting.
+4. Accept as the band. Read the database-generated booking ID and verify its
+   exact application, event, slot, promoter and band relationships from both
+   accounts.
+5. After establishing that every affected child record belongs to the run,
+   cancel the exact event. Verify the event, application and booking states
+   and preserved booking history from both band and promoter accounts.
+6. Record each step's outcome, all created IDs and dependencies, unresolved
+   outcomes and final completion status. Stop on a failed readback, unexpected
+   record or ambiguous mutation; do not retry an uncertain operation or delete
+   any row. Preserve cancelled event and booking history.
+
+Venue availability is a shared per-venue record and is excluded. Venue requests
+are also excluded from this minimal journey.
+
+**Blocking safety boundary:** published events are visible to other users.
+`cancel_event` updates every active application, confirmed booking and venue
+request attached to the event, not only the records created by the run. Another
+client can add a child after a read-only check but before cancellation; the
+current backend has no atomic expected-child-ID check. A unique event ID,
+test-labelled title or pre-cancellation query alone does not close this race.
+The minimum practical prerequisite is an enforceable quiet test window covering
+all other clients and sessions that can interact with the event throughout the
+run; if that cannot be guaranteed, an atomic server-side check of the exact
+allowed affected records is required before cancellation. Such a backend change
+needs separate authorization.
+
+**Run preparation remains incomplete:** the existing suite includes negative
+mutations, extra events and venue operations, relies on caller-supplied record
+IDs without complete readback, and does not check the three account IDs against
+the established IDs. Its existing-test ledger initialization and writes are
+currently refused, and the ledger does not record a run start time or final
+completion status. Before a controlled run, narrow the suite to the steps
+above, add the exact readbacks and account-ID checks, and adapt the existing
+private run record to capture the required start, outcomes and completion.
+Keep the live guard enabled until the boundary and run record are reviewed and
+the controlled test is separately authorized. No new ledger system is needed.
+
+### Test-only session and cancellation safeguards
+
+The separately located
+[migration](../../hasura/test-only/migrations/1796640000000_session_provenance/up.sql),
+[metadata fragment](../../hasura/test-only/metadata/functions.yaml), and
+[JWT configuration](../../hasura/test-only/jwt-config.json) are for review
+only. They are outside the normal Hasura migration and metadata paths. They
+have not been applied and do not authorize a live test.
+
+The migration requires separate existing `harmonise_test_operator` NOLOGIN and
+restricted `harmonise_test_runtime` roles, with no membership between them.
+A trusted schema owner installs the SQL. A separately authorized operator
+login inherits the operator role; neither that login nor its credentials may
+be accessible to Hasura, clients, or the runtime role. The operator-only
+SQL files must be run as one transaction with errors stopping execution; the
+migration owner must also be authorized to execute the existing marketplace
+functions, including the restricted `public.cancel_event`. The operator-only
+`create_run` approves one account of each type and records the database login.
+The [operator enrollment command](../../backend/hasura/operatorSessionEnrollment.ts)
+checks the Clerk Development instance, user and active non-impersonated session
+using the Backend API before calling `enrol_session`. Each session ID can be
+enrolled only once; the run expires within eight hours and the binding expires
+at the earliest of the provider expiry, run expiry, or 15 minutes. A different
+session must be enrolled separately. Enrollment also checks the configured
+operator connection against the exact Neon project, branch, database and
+provider-reported direct writable endpoint. The command needs `NEON_API_KEY`,
+`CLERK_SECRET_KEY`, `HARMONISE_ENROLL_DATABASE_URL`,
+`HARMONISE_ENROLL_CONFIRMATION=YES_OPERATOR_ONLY`, `HARMONISE_ENROLL_RUN_ID`,
+`HARMONISE_ENROLL_SESSION_ID`, `HARMONISE_ENROLL_USER_ID`,
+`HARMONISE_ENROLL_EMAIL`, and the separately approved
+`HARMONISE_ENROLL_CLERK_INSTANCE_ID`. Run it only on a trusted operator
+machine with `node --experimental-strip-types
+backend/hasura/operatorSessionEnrollment.ts`. Never put these credentials
+or session identifiers in client builds or logs.
+
+An enrollment transport or cleanup error can occur after commit. Before any
+retry, use the operator-only `harmonise_test.enrollment_status(run_id,
+session_id)` to check the exact persisted binding. The operator-only
+`harmonise_test.run_records(run_id)` returns exact created IDs and parent event
+IDs for read-only reconciliation; it does not authorize deletion. Both
+functions, and the operator-only `harmonise_test.run_history(run_id)` audit
+reader, exclude the private capability.
+
+Each `public.test_*` function receives Hasura's hidden `hasura_session` JSON,
+looks up the exact enrolled `sid` and `sub`, and sets a database-generated
+capability only for the operation. Private triggers record creation and
+updates in the same transaction, including indirect bookings. They refuse to
+adopt existing unmarked rows, modify records belonging to another run, or
+delete marked records. Venue availability already present before a run cannot
+be changed by that run. Existing ordinary cancellation remains available for
+unmarked events; ordinary operations cannot mutate marked records.
+
+The test cancellation locks the event first, checks all slots, applications,
+bookings and venue requests for exact same-run provenance and verifies booking
+relationships, then calls the existing cancellation function. Child triggers
+also acquire the parent event lock before inspecting provenance, including
+unmarked inserts. Test operations require READ COMMITTED isolation so each
+post-lock check observes committed concurrent work. Errors roll back the
+complete transaction; cancellation and booking history remains.
+
+#### Session-claim investigation
+
+Clerk documents `sid` as the session ID in a signed session token, but
+[its JWT-template documentation](https://clerk.com/docs/guides/sessions/jwt-templates)
+states that custom JWTs do not include session-bound `sid`. The existing test
+token source requests a custom `hasura` template. A decoded JWT is not proof
+that Hasura validates its signature or that its session claim reaches SQL.
+
+The test-only JWT configuration maps the signed session token's `$.sid` to
+`x-hasura-session-id` and `$.sub` to `x-hasura-user-id`, with only the
+existing `user` Hasura role. It has no default for either identity claim.
+Hasura documents that `claims_map` overrides namespace-based mapping, so this
+is not a drop-in addition to the current template. Test clients must obtain
+a Clerk **session token** (`getToken()` without the `hasura` template) and
+call the test-only operations. The existing app still requests the custom
+template and is not changed. See
+[Hasura JWT configuration](https://hasura.io/docs/2.0/auth/authentication/jwt/#claims_map)
+and [Clerk session-token claims](https://clerk.com/docs/guides/sessions/session-tokens).
+
+Hasura documents that a tracked function's configured `session_argument` is
+populated with session variables and omitted from GraphQL arguments. Before a
+separately approved deployment, confirm that the deployed Hasura version
+supports `extra_required_claims`, configure its test-only
+`HASURA_GRAPHQL_JWT_SECRET` from the checked-in JSON, and merge the test-only
+function fragment into the **test** source's metadata. Verify the JWKS,
+issuer, signature, expiration, `sid` and `sub` mapping, and that forged
+headers or GraphQL arguments cannot override them. The checked-in files do not
+establish these deployed properties. Never expose the Hasura admin secret,
+database credentials, or operator credentials to the test client.
+
+Clerk verification is point-in-time: neither the reader nor Hasura
+automatically detects a session revoked after enrollment while its signed JWT
+remains valid. Binding lifetime limits but does not eliminate that window.
+Quiesce compromised sessions and do not authorize testing without an
+independently reviewed revocation policy. Keep the live-test guard enabled.
+
+The essential database/source facts below are verified read-only:
+
+- Neon project `snowy-frog-04228173`, branch
+  `br-shy-flower-bjkkupp1`, database `neondb`.
+- Hasura source `default` reports `current_user` and `session_user` as
+  `harmonise_test_runtime`.
+- `harmonise_test_runtime` is not a superuser, role creator, database creator
+  or RLS-bypass role.
+- The deployed metadata tracks the events, slots, applications, confirmed
+  bookings, venue availability and venue booking request tables. The `user`
+  role has select permissions and the marketplace mutations are exposed through
+  reviewed server-side functions.
+- The established account/profile rows are:
+  band `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd`,
+  promoter `user_3NCHELukSMVhUMljqjxzWVcOUck`,
+  venue `user_3NCHYu2ESwFuPGbXeAV9OX45xGl`.
+
+These facts do not authorize live execution.
+
+### Specific unresolved blockers
+
+1. **Clerk provenance was incomplete at this assessment.** See the later
+   fresh Clerk verification below for the current result.
+2. **The live guard remains enabled.** `refuseUnpreparedLiveTests()` aborts
+   every live entry point before loading the test config or contacting a live
+   service.
+3. **Existing shared-test data is not isolated.** Read-only inventory found
+   existing events, applications, confirmed bookings and venue requests. The
+   run boundary does not prove that random-ID creation cannot affect them or
+   that every indirect row is run-owned.
+4. **Exact cleanup is incomplete.** The backend has no direct row-deletion
+   operations for applications, bookings or venue requests. Cancellation
+   preserves history, but physical cleanup cannot currently remove all records
+   created by a run.
+5. **A real private run ledger is not initialized.** The journal code is
+   offline-tested, but its identity and ownership checks are not sufficient
+   to authorize a run against the existing test database.
+
+### Earlier proposed workflow
+
+The earlier proposal included venue history and requests. It is superseded by
+the minimal controlled workflow and specific prerequisites above. No owner
+PostgreSQL connection, broad mutation or row deletion is authorized.
+
+## Remaining-blocker resolution assessment
+
+### Clerk identity and account provenance
+
+Authenticated read-only Clerk API verification passed:
+
+- `GET /v1/instance` returned a valid Clerk instance with
+  `environment_type: development`.
+- The native publishable key decodes to
+  `mighty-sparrow-6930.clerk.accounts.dev`, matching the intended test domain.
+- A paginated complete inventory scan examined 3 users and found no duplicate
+  or unexpected email match for the three configured accounts.
+- Exact reads matched:
+  band `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd`,
+  promoter `user_3NCHELukSMVhUMljqjxzWVcOUck`, and
+  venue `user_3NCHYu2ESwFuPGbXeAV9OX45xGl`.
+- No Clerk user was created, modified or deleted.
+
+That assessment alone did not bind the authenticated instance to the native
+publishable-key domain. See the later fresh domain check below.
+
+### Private run ledger and restart recovery
+
+The existing private ledger implementation is operational for offline use:
+it requires a private, repository-external, owner-only directory and file,
+writes and fsyncs operation intent and record evidence, retains stale locks,
+and refuses interrupted JSON or invalid state transitions.
+
+`marketplaceRunJournal.ts` rejects repeated exact action/record operation
+attempts after restart. Lost responses remain unresolved and require manual
+review until independent reconciliation is implemented.
+
+Offline tests cover ledger persistence, restart recovery, ambiguous outcomes,
+confirmed absence, foreign-run evidence and duplicate attempts. This ledger
+must still be supplied as a private run ledger with exact run/approval and
+protected-user evidence before any live suite may load. The live guard remains
+enabled and no live reconciliation or cleanup is authorized.
+
+### Verification evidence: private synthetic ledger
+
+The existing append-and-fsync implementation initialized a synthetic ledger
+outside the repository in
+`/home/pea/.copilot/session-state/ad35a910-e341-42a7-860a-b6a9e6f5b958/files/milestone6-ledger/synthetic-recovery-ledger.jsonl`.
+The ledger directory is mode `0700` and the ledger file is mode `0600`.
+
+The synthetic restart check preserved run identity and recorded an unknown
+operation followed by a caller-asserted `confirmed_applied` entry. That entry
+is no longer treated as authoritative reconciliation. It did not create or
+reference any real marketplace record.
+
+The ledger accepts an `existing-test` identity envelope for
+`snowy-frog-04228173`, `br-shy-flower-bjkkupp1`, `neondb`,
+`harmonise-test.hasura.app/v1/graphql`, source `default` and runtime role
+`harmonise_test_runtime`. However, these fields, the Clerk instance ID and the
+timestamp are caller-supplied assertions, not authenticated provider evidence.
+A fabricated matching envelope can pass. Validation also rejects an aged
+envelope when reopening a ledger, obstructing recovery, and targets without an
+envelope are not categorically restricted to known non-production identities.
+The cleanup planner's synthetic and run-owned markers are in-memory assertions,
+not an authoritative binding to persisted provenance. These mechanisms do not
+authorize real cleanup. The synthetic ledger proves persistence mechanics but
+not a live existing-environment run ledger.
+
+### Fresh initialization assessment — 2026-12-14
+
+**Decision: NOT READY. No real ledger or real run identity was created.**
+
+- Authenticated read-only Clerk requests returned a Development instance. The
+  same secret's domain listing included the native publishable key's frontend
+  API domain `mighty-sparrow-6930.clerk.accounts.dev`. Each of the three
+  configured primary-email lookups returned the documented exact user ID;
+  the paginated inventory contained one match per account and three users in
+  total. The inventory is not a guaranteed stable snapshot. No account was
+  changed.
+- No fresh Neon/Hasura evidence envelope was obtained. The existing Neon reader
+  rejects the shared branch, and the Hasura probe is stopped by the unconditional
+  live guard and does not establish an independent instance/source binding.
+  Configured target strings and earlier observations cannot substitute for
+  fresh authenticated evidence. No database or Hasura request was made during
+  this assessment.
+- The only ledger checked was the synthetic recovery ledger at the path above:
+  its directory and file modes were `0700` and `0600`, respectively. No real
+  ledger location or run ID exists. Forty focused offline ledger and planner
+  tests passed; they do not prove authenticated infrastructure binding,
+  synthetic-to-real isolation, or authoritative foreign-record exclusion.
+- Before initialization, implement and review a fresh provider-backed evidence
+  binding for the approved target without bypassing the live guard; preserve
+  readable historical ledgers while enforcing freshness at authorization;
+  and bind reconciliation and cleanup to exact persisted run provenance rather
+  than caller assertions. Confirm the full mutation journal and cleanup boundary
+  before considering a controlled test.
+- Marketplace row deletion is unsupported. Cancellation and booking history
+  remain, and exact-ID cleanup cannot physically remove all created records.
+  No marketplace mutations or live tests were performed; the guard remains
+  enabled.
+
+### Ledger hardening status
+
+Creating an `existing-test` ledger is now refused even when the asserted
+identity fields match. Historical matching headers can be read after their
+asserted timestamp ages, but appending to them is refused; reading is not
+authorization to resume. Unexpected target fields are rejected. There is no
+authenticated evidence refresh event or cryptographic run binding yet, and no
+validity duration can substitute for provider re-verification. Existing
+non-`existing-test` headers are not proof that a target is non-production.
+
+Before real initialization, connect independently authenticated Neon,
+Hasura and Clerk evidence to a reviewed, run-bound integrity mechanism and
+define per-provider expiry and refresh policies. Preserve the original
+evidence and append separately verified refresh events; obtain fresh verification
+before resumption. Provider observations must establish the actual Hasura
+endpoint and source connection, not just match configured strings. Do not
+represent a local signature or timestamp as a provider attestation.
+
+Before cleanup is enabled, bind each persisted created record and its
+dependencies to its originating operation and verify ownership independently.
+The current ledger does not detect all valid-JSON modifications or omissions,
+and callback-supplied records and reconciliation are not trusted evidence.
+Physical marketplace row deletion is unsupported; cancellation and history
+may persist. Keep the live guard in place.
+
 ## Milestone 6: consolidated authorization checklist
 
 **Current decision: NO GO.** This is a future checklist, not permission to
