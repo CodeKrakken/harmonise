@@ -1,10 +1,16 @@
 // @vitest-environment node
 import { it } from "vitest";
 import { checkIsolatedPermissions, checkIsolatedReservationIsolation } from "./isolatedProbe";
+import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
+
+if (process.env.HARMONISE_ISOLATED_CONFIRMATION || process.env.HARMONISE_ISOLATED_ROW_CONFIRMATION) {
+  refuseUnpreparedLiveTests();
+}
 
 it.runIf(Boolean(process.env.HARMONISE_ISOLATED_CONFIRMATION))(
   "checks read-only anonymous and test-user reservation access on the isolated endpoint",
   async () => {
+    refuseUnpreparedLiveTests();
     await checkIsolatedPermissions(
       process.env.HARMONISE_ISOLATED_CONFIRMATION,
       process.env.HARMONISE_ISOLATED_ENDPOINT,
@@ -18,6 +24,7 @@ it.runIf(Boolean(process.env.HARMONISE_ISOLATED_CONFIRMATION))(
 it.runIf(Boolean(process.env.HARMONISE_ISOLATED_ROW_CONFIRMATION))(
   "checks read-only reservation row isolation using disposable fixtures and three test users",
   async () => {
+    refuseUnpreparedLiveTests();
     if (process.env.HARMONISE_ISOLATED_ROW_CONFIRMATION !== "YES_DISPOSABLE_FIXTURES_ONLY") {
       throw new Error("Explicit disposable fixture confirmation is required.");
     }

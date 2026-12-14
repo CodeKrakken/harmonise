@@ -11744,3 +11744,1418 @@ Provide a table showing each journey and its result:
 List any remaining defects, backend limitations and unverified behaviour.
 
 Do not declare Milestone 6 complete unless all required journeys and access-control checks have passed.
+
+
+==========
+RESPONSE
+=========
+
+The hosted source is verified as the restricted test role on the intended Neon test branch. Native tests and exports pass, but live tests lack Clerk configuration and no Android/iOS device tooling is available. Please configure the missing values locally in frontend/.env.test.local (do not send secrets here) and make an authenticated test device or emulator available. The existing live suites modify test profiles and retain marketplace test records; some cancellation checks also use direct database connections.
+
+========
+PROMPT
+=======
+
+Prepare Harmonise for authenticated live marketplace integration testing.
+
+### 1. Clerk configuration
+Inspect the existing live test configuration and identify the exact environment variables required in `frontend/.env.test.local`.
+
+- Do not request or print secrets.
+- Do not invent values.
+- Do not overwrite existing configuration.
+- Report the variable names and expected formats so I can configure them locally.
+
+### 2. Test data safety
+Audit every live test suite that will be used for Milestone 6 verification.
+
+Identify:
+- Profile records modified.
+- Marketplace records created or retained.
+- Cancellation operations.
+- Direct database connections.
+- Any operations that could affect existing test accounts or data.
+
+Do not run these suites yet.
+
+Determine whether tests can use dedicated disposable fixtures and clean up after themselves. Do not delete existing records or modify the three established test accounts without explicit approval.
+
+### 3. Device testing
+Inspect the available local Android and iOS tooling.
+
+Report:
+- Whether Android SDK and emulator tooling are installed.
+- Whether an Android emulator is available.
+- Whether iOS tooling is available.
+- The minimum steps needed to run the Expo app on an authenticated test device.
+
+Do not install large toolchains or change system configuration without approval.
+
+### 4. Completion report
+Provide:
+1. Exact Clerk environment variable names required.
+2. Test data risks and proposed safeguards.
+3. Available device tooling.
+4. Remaining prerequisites before live testing.
+
+Do not run live tests, modify database records, access production services or change backend permissions during this preparation.
+
+========
+RESPONSE
+========
+
+## Configuration
+
+In `frontend/.env.test.local`, the live-test loader requires:
+
+- `VITE_CLERK_PUBLISHABLE_KEY`: `pk_test_` key for the specified Clerk Development instance.
+- `CLERK_SECRET_KEY`: `sk_test_` key for that same instance; verify the instance independently.
+- `HARMONISE_TEST_BAND_EMAIL`, `HARMONISE_TEST_PROMOTER_EMAIL`, `HARMONISE_TEST_VENUE_EMAIL`: three distinct test-account emails.
+- `VITE_HASURA_GRAPHQL_ENDPOINT`: verified test Hasura GraphQL HTTPS endpoint.
+- `HASURA_GRAPHQL_ADMIN_SECRET`: test-project admin secret.
+- `HARMONISE_TEST_DATABASE_URL`: PostgreSQL URL for the cancellation suite’s direct connections; its host and TLS requirements are checked by the suite.
+
+The first six values above are currently missing; the admin secret and database URL are present. Do not send secrets here.
+
+## Test-data risks
+
+| Suite | Effects and risks |
+|---|---|
+| `liveBackend.live.ts` | Provisions missing accounts; overwrites all three profiles’ location and description plus role-specific fields. It attempts cross-account writes and a broad account deletion to test permissions—dangerous if permissions are wrong. No profile restoration. |
+| `marketplaceCancellation.live.ts` | Creates and retains events, slots, applications, bookings and venue requests; cancels events. Uses direct PostgreSQL writes and transactions as well as Hasura. Failures can leave active records. |
+| `registration.live.spec.ts` | Creates a Clerk user and account, then attempts admin database and Clerk deletion. Cleanup does not verify database deletion before deleting the Clerk user. |
+
+**Dedicated fixtures are possible, but these suites do not safely clean up marketplace data.** The existing `fixture cleanup procedure` rejects marketplace dependencies and must not be used to bypass them. A separately reviewed fixture lifecycle, protected-user baseline, permission-test safeguards and cleanup plan are needed. Do not run these suites against the established accounts without approval.
+
+The suites mint real Clerk tokens through the Backend API; that is **not** an interactive native sign-in test.
+
+## Device tooling
+
+- Android SDK, `adb` and emulator binaries are installed, but not on `PATH`. An AVD is configured; its system image is missing or outside the default SDK. It was not started.
+- iOS tooling is unavailable on this Linux host.
+- For a physical device: install Expo Go, connect it to the development machine’s network, run `npm run native`, scan the QR code, and sign in locally with an approved test account. The test Hasura endpoint must be reachable from the device.
+
+## Remaining prerequisites
+
+Approve dedicated identities and their lifecycle; configure the missing values locally; make a usable emulator or authenticated device available; and review safe live-test mutations and cleanup. No live suite was run during this preparation.
+
+======
+PROMPT
+======
+
+## Prepare an Isolated Live-Test Environment
+
+Prepare safe, repeatable live integration testing for Harmonise Milestone 6.
+
+### 1. Design the isolated environment
+Inspect the existing live suites and fixture cleanup procedures.
+
+Define a test environment using:
+- Three dedicated Clerk test identities: band, promoter and venue.
+- A separate disposable Neon test branch.
+- A Hasura test configuration using the restricted runtime role.
+- Explicit separation from the three established test accounts and the shared test database.
+
+Do not reuse or delete established test accounts.
+
+### 2. Refactor test fixtures
+Prepare a fixture lifecycle that:
+- Creates uniquely identifiable test records.
+- Records every created account and marketplace record.
+- Tracks dependencies between events, slots, applications, bookings and venue requests.
+- Cleans up records in dependency-safe order.
+- Verifies cleanup succeeded.
+- Preserves evidence of failures rather than silently ignoring them.
+
+Do not bypass the existing fixture cleanup safeguards.
+
+### 3. Protect destructive tests
+Review the broad account-deletion and cross-account permission tests.
+
+Ensure destructive permission checks operate only on dedicated disposable identities and cannot affect established accounts.
+
+Do not weaken permission assertions.
+
+### 4. Review direct database access
+Identify every direct PostgreSQL operation in the live suites.
+
+Confirm that:
+- Connections target only the disposable branch.
+- Transactions and rollback behaviour are correct.
+- No direct connection can target production or the shared test database.
+
+### 5. Completion report
+Report:
+- Proposed fixture lifecycle.
+- Required Neon and Hasura configuration.
+- Changes needed to each live suite.
+- Cleanup and isolation guarantees.
+- Any remaining risks.
+
+Do not create branches, accounts, modify databases or run live tests yet. Wait for approval of the proposed design.
+
+===================
+RESPONSE
+================
+## Assessment
+
+**Not ready to run.** The current guards target the **shared** test environment, not a disposable branch. The existing cleanup procedure deliberately refuses marketplace dependencies. No changes or live connections were made.
+
+### Proposed environment
+
+- Create a **schema-only disposable Neon branch** with no copied application records. Verify its project, branch, database and emptiness independently; a clone containing established accounts is unsuitable for the broad deletion test.
+- Use a separate Hasura instance with its own metadata storage and source connected as `harmonise_test_runtime` to that branch. Verify the source-to-branch mapping, role, schema, grants, metadata and Clerk Development JWT configuration before tests. Do not apply repository metadata to the hosted source; its connection could revert to the owner.
+- Create three fresh, run-specific Clerk Development identities. To test real registration without a fourth identity, let the browser registration test create the band identity first; create promoter and venue separately. Record returned IDs before proceeding and compare all IDs and emails with a complete protected-user baseline.
+- Keep secrets in a private secret store or ignored test-only configuration; send only public values to the browser. Restrict connectivity and credentials so the test process and separate Hasura instance cannot reach or authenticate to production or the shared database.
+
+### Fixture lifecycle
+
+1. Generate a run ID and private durable ledger. Record the approved target identities, protected baseline, fixture IDs, intended operations and each created or server-generated record ID, including relationships and operation outcomes. Never record passwords or JWTs.
+2. Fail closed on target mismatch, incomplete baseline, unexpected pre-existing data, ambiguous creation or untracked dependencies. Reconcile timeouts before retrying.
+3. Execute tests using real Clerk tokens and the restricted Hasura source. Record events → slots → applications → bookings and venue requests, plus any availability, accepted-venue, review or ticketing records created.
+4. Stop clients, revoke sessions and allow outstanding JWTs and integrations to settle. Preserve failures and the ledger.
+5. **Recommended cleanup:** remove the entire verified disposable branch after approval rather than deleting marketplace rows to satisfy the existing cleanup procedure. Verify branch removal through the control plane, then delete only the exact independently verified disposable Clerk identities and verify their absence. Retain the ledger and investigate any ambiguous result.
+
+Branch removal makes individual row-by-row absence checks impossible afterward and does not establish immediate physical erasure from provider backups. A reusable-branch cleanup would require a separately designed and reviewed dependency-aware deletion procedure; the existing `cleanup procedure` must not be bypassed. Its current six-account footprint and hard-coded shared-branch target are incompatible with this proposed three-identity lifecycle.
+
+### Changes needed
+
+| Suite or component | Required changes |
+|---|---|
+| `liveTestConfig.ts` and `isolatedTestGuard.ts` | Replace shared-host assumptions with fail-closed disposable-target verification, protected baseline checks and explicit opt-in. Test mismatches offline. |
+| `liveBackend.live.ts` | Use ledger-verified disposable identities; preserve cross-account and broad `delete_user_accounts(where: {})` assertions. Permit the broad probe only after independent verification that the isolated database contains no protected accounts. A failed assertion may still delete disposable rows. |
+| `marketplaceCancellation.live.ts` | Track every mutation and generated dependency; replace its shared-branch URL pin with disposable-branch verification on **every connection**. Preserve cancellation and concurrency assertions. |
+| `registration.live.spec.ts` | Journal the newly created band identity immediately; remove the unchecked admin `run_sql` and Clerk teardown in favour of the reviewed lifecycle. Preserve browser registration and separate-session tests. |
+| `accountProfile.integration.test.ts` | Its opt-in test provisions and edits accounts; require the same disposable-target and identity guards, and coordinate provisioning order. |
+| `isolatedPermissions.integration.test.ts` | Read-only probes should use verified disposable targets and ledgered reservation fixtures; retain row-isolation assertions. |
+| `playwright.live.config.ts` and `vitest.live.config.ts` | Gate both runners before starting clients; keep ordinary unit and demo tests independent. Add offline guard, ledger and failure-recovery tests. |
+
+### Direct database access
+
+The live marketplace suite’s direct PostgreSQL operations are: draft event/slot inserts; cancellation inside a rollback transaction; lock and backend-PID inspection; event row locking; concurrent `apply_to_slot`, `respond_to_invitation`, `respond_to_venue_request` and `cancel_event` calls; commits, rollbacks and status reads. The browser suite additionally sends PostgreSQL through Hasura’s admin `run_sql`.
+
+The draft inserts currently commit separately; concurrency cases intentionally commit changes; rollback only reverses its own transaction. Connection failures and interrupted commits need explicit cleanup and reconciliation. The current URL check pins the **shared** host and does not verify the server’s branch identity, so I cannot confirm the requested disposable-only guarantees today. Each future connection must verify server-reported project, branch, database and role before SQL; pooling and concurrent session behaviour also need verification.
+
+### Remaining risks
+
+Source-to-branch identity, migration completeness on a clean branch, runtime grants, provider branch deletion, Clerk webhooks, ambiguous operations and failure recovery remain unverified. Hasura endpoint or hostname checks alone cannot prove isolation, and a loopback proxy could point elsewhere. Native-device end-to-end testing is outside these existing web/GraphQL suites.
+
+Approval would cover the **design only**; creating resources, changing databases and running live tests remain separately unauthorized.
+
+Approve?
+
+==========
+PROMPT
+=======
+
+Prepare the code changes and offline tests for isolated Harmonise live marketplace testing, following the approved design.
+
+**Do not provision infrastructure, create accounts, modify databases or run live tests.**
+
+1. Inspect the existing live-test configuration, guards, suites and cleanup procedures.
+
+2. Implement fail-closed isolation checks requiring:
+   - Explicit opt-in.
+   - A verified disposable Neon project and branch.
+   - Verified database and restricted runtime role.
+   - Separate Hasura instance and metadata storage.
+   - Verified Clerk Development configuration.
+   - Complete protected-user baseline.
+   - Three dedicated disposable test identities.
+
+3. Account for Neon branch inheritance. A branch created from the existing shared test database is not empty. Require either:
+   - A genuinely empty parent branch, independently verified before branching; or
+   - A separate Neon project populated from reviewed schema and migrations without copying application records.
+
+4. Implement a private, durable fixture ledger recording the test run, approved identities, protected baseline, created records, dependencies, mutations and cleanup status. Never record secrets, passwords or JWTs.
+
+5. Prepare the necessary safeguards in:
+   - `liveTestConfig.ts`
+   - `isolatedTestGuard.ts`
+   - `liveBackend.live.ts`
+   - `marketplaceCancellation.live.ts`
+   - `registration.live.spec.ts`
+   - `accountProfile.integration.test.ts`
+   - `isolatedPermissions.integration.test.ts`
+   - `playwright.live.config.ts`
+   - `vitest.live.config.ts`
+
+6. Ensure destructive permission tests can only run against independently verified disposable databases. Ensure every direct PostgreSQL connection verifies its actual project, branch, database and role. Preserve existing assertions and cleanup safeguards.
+
+7. Add offline tests covering incorrect targets, shared/production rejection, non-empty databases, incomplete baselines, unexpected identities, ledger persistence, interrupted operations and test-runner startup rejection.
+
+8. Document the proposed provisioning and cleanup sequence. Infrastructure deletion and Clerk identity deletion must require separate explicit approval; do not automate either.
+
+9. Run relevant offline tests, ordinary unit tests, native TypeScript checks and builds as appropriate. Do not run any live suites.
+
+Report files changed, verification results, remaining risks and exact infrastructure prerequisites.
+
+**Stop after code changes and offline verification. No network connections to live services, no resource creation, no database mutations and no live testing.**
+
+
+==========
+RESPONSE
+=========
+
+**Incomplete:** Live suites are disabled. The target checks and ledger are not yet integrated with live execution; actual database, Hasura and identity verification remains to be implemented.
+
+Changed: `guards and tests`, `registration suite`, `Vitest` and `Playwright` configurations, and `documentation`. Unsafe automatic registration cleanup was removed.
+
+**Verification:** 26 focused tests passed; web build and native typecheck passed. Ordinary tests: 1,016 passed, one existing venue-bookings failure, three skipped.
+
+Before live use, the work still needs a verified empty-parent branch or separate project, separate Hasura and metadata storage, restricted runtime access, three dedicated Clerk identities, and a complete protected baseline. See the `preparation guide`.
+
+No live services were contacted. The unrelated `migration log` currently contains conflict markers; I left it untouched.
+
+========
+PROMPT
+=======
+
+## Complete Live-Test Isolation Guards
+
+Finish the incomplete isolated live-test safeguards in Harmonise.
+
+### Current state
+- Live suites are disabled.
+- Basic guards and offline tests exist.
+- Target verification and the fixture ledger are not integrated into live execution.
+- Actual Neon, Hasura and Clerk identity verification remains unimplemented.
+- Unsafe automatic registration cleanup has been removed.
+
+### 1. Integrate guards into execution
+
+Inspect the existing guards, configuration and all live test entry points.
+
+Ensure every live runner:
+- Verifies its configuration before starting clients or making requests.
+- Calls the isolation guard before any live test setup or mutation.
+- Refuses to run if verification is missing, incomplete or unsuccessful.
+- Cannot bypass the guard through an individual test or alternate runner configuration.
+
+Keep live execution disabled until the complete verification is implemented and independently reviewed.
+
+### 2. Implement target verification
+
+Implement the verification interfaces for:
+- Actual Neon project, branch and database identity.
+- Actual PostgreSQL connection role and server-reported target.
+- Hasura instance, metadata storage and database source mapping.
+- Restricted runtime permissions.
+- Clerk Development instance and the three approved disposable identities.
+- Complete protected-user baseline.
+
+Do not treat environment variables, hostnames or endpoint strings alone as proof of identity.
+
+Where verification requires live credentials or infrastructure, implement the code and offline-testable interfaces, but do not connect to live services during this task.
+
+### 3. Integrate the fixture ledger
+
+Connect the existing ledger to every live suite.
+
+Record:
+- Approved run and target identity.
+- Protected-user baseline.
+- Created Clerk identities.
+- Every created database record and dependency.
+- Mutation outcomes and ambiguous operations.
+- Cleanup status and unresolved failures.
+
+Ensure mutations are recorded immediately and failures cannot silently discard the ledger.
+
+### 4. Preserve safety boundaries
+
+- Do not enable live suites.
+- Do not create Neon, Hasura or Clerk resources.
+- Do not modify databases or hosted metadata.
+- Do not delete existing accounts or records.
+- Do not weaken permission assertions.
+- Do not bypass existing cleanup safeguards.
+- Do not modify the migration log or attempt to resolve its conflict markers.
+
+### 5. Offline tests
+
+Add tests proving:
+- Every live entry point invokes verification before execution.
+- Failed or incomplete verification prevents all live activity.
+- Ledger entries are recorded and persisted correctly.
+- Interrupted and ambiguous operations are recoverable.
+- Direct database connections cannot proceed without verified target identity.
+- Ordinary unit and demo tests remain unaffected.
+
+### 6. Completion report
+
+List the files changed, verification implemented, offline test results and remaining infrastructure-dependent work.
+
+Clearly distinguish implemented verification from interfaces that still require real infrastructure.
+
+**Stop after code changes and offline tests. Live suites must remain disabled.**
+
+========
+RESPONSE
+=========
+
+**Incomplete:** Live suites remain disabled. Authenticated infrastructure readers and suite-wide ledger integration are still required.
+
+Changed:
+- Verification: `disposableVerification.ts`, `verifiedDatabase.ts`, and their `verification tests` and `database tests`.
+- Ledger: `disposableLedger.ts`, `journaledMutation.ts`, and `tests`.
+- Entry points: `marketplace suite`, `account/profile suite`, `permissions suite`, and `guard tests`.
+- Documentation: `disposable-live.md`.
+
+The new interfaces compare supplied evidence; they do **not** establish live infrastructure identity. Direct SQL has a server-identity check, but independent pre-connection verification is still missing.
+
+**Offline results:** 45 focused tests passed; build and native typecheck passed. The unit suite had one existing failure. Demo E2E had one timeout; that test passed on retry.
+
+No live services were contacted.
+
+==========
+PROMPT
+========
+
+## Complete Authenticated Infrastructure Verification and Ledger Integration
+
+Continue the isolated live-test preparation in Harmonise.
+
+**Live suites must remain disabled. Do not contact live services, provision resources or modify databases.**
+
+### 1. Authenticated infrastructure readers
+
+Inspect `disposableVerification.ts` and implement the missing authenticated verification readers.
+
+Prepare independently verifiable evidence for:
+
+- Neon project, branch and database identity.
+- PostgreSQL server identity and runtime role.
+- Hasura instance and actual database source configuration.
+- Hasura metadata storage and restricted runtime permissions.
+- Clerk Development instance and approved disposable identities.
+- Complete protected-user baseline.
+
+Use appropriate authenticated provider APIs or read-only infrastructure queries. Do not treat supplied configuration values or caller-provided evidence as proof of identity.
+
+Where actual credentials or infrastructure are unavailable, implement the reader interfaces and offline tests, but report verification as incomplete. Never substitute guessed evidence.
+
+### 2. Direct PostgreSQL connection protection
+
+Inspect `verifiedDatabase.ts`.
+
+Ensure database connections cannot execute SQL until independent target verification has succeeded.
+
+Verify the actual connected server's identity before allowing any mutation. Reject:
+- Production connections.
+- Shared test database connections.
+- Unexpected projects, branches, databases or roles.
+- Connections whose identity cannot be established.
+
+Ensure connection pooling cannot reuse an unverified connection.
+
+### 3. Complete ledger integration
+
+Inspect `disposableLedger.ts` and `journaledMutation.ts`.
+
+Integrate them throughout every live suite:
+
+- `liveBackend.live.ts`
+- `marketplaceCancellation.live.ts`
+- `registration.live.spec.ts`
+- `accountProfile.integration.test.ts`
+- `isolatedPermissions.integration.test.ts`
+
+Every mutation and generated record must be journaled, including records created indirectly by backend operations.
+
+Record dependencies, operation outcomes and ambiguous results. Preserve the ledger after failures and ensure retries reconcile existing operations rather than creating duplicates.
+
+### 4. Runner enforcement
+
+Inspect both Vitest and Playwright live configurations.
+
+Ensure:
+- Verification runs before any live client or test setup.
+- Every suite uses the same verified target and run ledger.
+- A failed verification prevents all live activity.
+- No individual suite can bypass the checks.
+- Ordinary unit and demo tests remain unaffected.
+
+### 5. Offline tests
+
+Add tests covering:
+- Authenticated reader success and failure paths.
+- Incorrect or unverifiable infrastructure identity.
+- Production and shared database rejection.
+- Connection pooling and verification ordering.
+- Ledger integration across all live suites.
+- Indirect record creation.
+- Interrupted and ambiguous mutations.
+- Runner startup rejection.
+
+Mock external provider responses. Do not make network calls.
+
+### 6. Safety constraints
+
+- Keep live suites disabled.
+- Do not create or delete infrastructure or identities.
+- Do not modify database contents or hosted metadata.
+- Do not weaken existing permission or cancellation assertions.
+- Do not bypass cleanup safeguards.
+- Do not modify the migration log or its conflict markers.
+- Avoid unnecessary abstractions and TypeScript `any`.
+
+### 7. Completion report
+
+Report:
+1. Authenticated readers implemented.
+2. Infrastructure checks genuinely verified versus still awaiting credentials.
+3. Direct database connection safeguards.
+4. Suites with complete ledger integration.
+5. Offline test results.
+6. Remaining prerequisites before live testing.
+
+Do not claim infrastructure identity is verified merely because the verification interfaces or mocked tests pass.
+
+**Stop after implementation and offline verification. Live suites must remain disabled.**
+
+=========
+RESPONSE
+========
+
+**Incomplete.** Live suites remain disabled; no live services were contacted.
+
+- Added fail-closed database connection protection and improved indirect-record journaling in `verifiedDatabase.ts`, `journaledMutation.ts`, and `disposableLedger.ts`, with tests and `documentation`.
+- **No authenticated readers are implemented**, no infrastructure identity is verified, and no suite has complete ledger integration. Provider-specific identity evidence and concurrency-safe journaling remain prerequisites.
+- Offline verification: 44 isolation tests, 116 unit tests and one demo test passed; build and native typecheck passed.
+
+The migration log was not modified.
+
+========
+PROMPT
+========
+
+## Implement Authenticated Infrastructure Identity Readers
+
+Implement the missing authenticated, read-only infrastructure verification for Harmonise disposable live testing.
+
+**Live suites must remain disabled. Do not contact live services, create resources or modify databases.**
+
+### 1. Inspect existing implementation
+
+Review:
+- `disposableVerification.ts`
+- `verifiedDatabase.ts`
+- `disposableLedger.ts`
+- `disposable-live.md`
+- Existing isolation and verification tests.
+
+Reuse existing interfaces where practical. Avoid duplicating verification logic.
+
+### 2. Implement provider-specific readers
+
+Implement authenticated, read-only readers for:
+
+**Neon**
+- Independently retrieve the Neon project ID.
+- Verify the exact branch ID and parent relationship.
+- Verify database identity.
+- Establish whether the parent branch is genuinely empty.
+- Reject branches containing unexpected application records.
+
+**Hasura**
+- Verify the actual Hasura instance.
+- Retrieve and verify its configured database source.
+- Verify the source points to the intended Neon project, branch and database.
+- Verify metadata storage is separate.
+- Verify the expected restricted runtime role and its permissions.
+
+**Clerk**
+- Verify the actual Clerk instance using authenticated provider information.
+- Confirm it is the intended Development instance.
+- Retrieve the approved disposable identities and verify their IDs and emails.
+- Compare against the complete protected-user baseline.
+
+Use official provider APIs or authenticated read-only queries. Do not infer identity from environment variables, hostnames or caller-supplied evidence.
+
+### 3. Credential handling
+
+- Read credentials only from existing local environment configuration or supported secret providers.
+- Never print or persist secrets.
+- Never send credentials to another provider.
+- Fail closed when credentials or required permissions are unavailable.
+- Do not invent API endpoints, response fields or verification guarantees. Check the actual provider interfaces and document limitations.
+
+### 4. Integrate with existing verification
+
+Connect the authenticated readers to `disposableVerification.ts`.
+
+Verification must require independently retrieved evidence from the relevant providers before authorising a disposable test target.
+
+Keep the existing database connection safeguards in `verifiedDatabase.ts`.
+
+Do not enable live suites or claim verification succeeded when only mocked evidence is available.
+
+### 5. Offline tests
+
+Add focused tests for:
+- Successful provider responses.
+- Authentication failures.
+- Insufficient permissions.
+- Missing or inconsistent project, branch and database identities.
+- Incorrect Hasura source mapping.
+- Incorrect metadata storage.
+- Incorrect runtime role.
+- Wrong Clerk instance.
+- Unexpected or protected identities.
+- Missing credentials and unavailable provider APIs.
+
+Mock provider responses. Do not make network calls.
+
+### 6. Completion report
+
+Report:
+- Provider readers implemented.
+- Exact identity checks performed.
+- Checks still requiring real credentials or infrastructure.
+- Offline test results.
+- Any provider API limitations.
+
+Do not modify the migration log.
+
+**Stop after implementation and offline verification. Live suites must remain disabled.**
+
+==================
+RESPONSE
+==========
+
+**Partially complete:** added a Neon control-plane reader for project, branch, parent and database identity in `neonControlPlane.ts`, with offline tests and `documentation`.
+
+Hasura and Clerk readers, database-content verification and live-runner integration remain incomplete. No infrastructure identity was verified; live suites remain disabled and no services were contacted.
+
+**Checks:** 18 focused tests and build/typecheck passed. The full unit suite had 1 unrelated failure in `SharedVenueBookings.test.tsx`.
+
+========
+PROMPT
+=======
+
+## Task: Implement authenticated Hasura infrastructure verification
+
+Continue the disposable live-test isolation work. The Neon control-plane reader now exists in `neonControlPlane.ts`. Hasura and Clerk verification, database-content verification and live-runner integration remain incomplete.
+
+**Implement only the Hasura verification layer in this task.**
+
+### Requirements
+
+1. Inspect the existing verification interfaces and implementation:
+   - `disposableVerification.ts`
+   - `neonControlPlane.ts`
+   - `verifiedDatabase.ts`
+   - `disposableLedger.ts`
+   - `disposable-live.md`
+   - Related tests and configuration.
+
+2. Implement an authenticated, read-only Hasura control-plane reader that independently verifies:
+   - The actual Hasura instance identity.
+   - Its configured database source and exact Neon project, branch and database mapping.
+   - That metadata storage is separate from the application database.
+   - That the application source uses `harmonise_test_runtime`, not the owner role.
+   - The expected role permissions and relevant configuration.
+
+3. Use authenticated provider APIs or other authoritative, read-only interfaces. Do not infer identity from environment variables, hostnames or caller-supplied evidence. Do not invent API endpoints or response fields.
+
+4. Integrate the reader with `disposableVerification.ts`, so Hasura verification requires independently retrieved evidence and fails closed on mismatches, missing fields, insufficient permissions or ambiguous results.
+
+5. Add offline tests covering successful verification and failure cases, including wrong instance, wrong database mapping, owner-role use, shared metadata storage and insufficient permissions. Mock all external responses; tests must not contact live services.
+
+### Strict boundaries
+
+- Do not implement the Clerk reader in this task.
+- Do not implement database-content verification or live-runner integration.
+- Do not provision infrastructure, create identities, modify databases or Hasura metadata, or enable live suites.
+- Never print, persist or expose credentials or tokens.
+- Preserve the existing Neon reader and its tests.
+
+Run the focused offline tests, relevant typecheck and build. Report precisely what is implemented, what remains unverified, and any blockers. Live suites must remain disabled.
+
+========
+RESPONSE
+=========
+
+**Incomplete:** added a disabled `Hasura source probe` and made `the verifier` fail closed. The probe checks mocked configuration, source identity and role responses; it cannot yet prove the Hasura instance, metadata storage or permissions. The `documentation` records those blockers.
+
+**Tests:** 24 focused tests and build/typecheck passed. The full unit suite had one pre-existing failure in `SharedVenueBookings.test.tsx`.
+
+Live suites remain disabled; no live infrastructure was contacted.
+
+========
+PROMPT
+=======
+
+## Task: Establish authoritative Hasura verification methods
+
+The current `Hasura source probe` is disabled. It checks mocked configuration, source identity and role responses, but cannot independently prove the running Hasura instance, metadata storage or effective permissions.
+
+**Do not implement another probe yet. Investigate how these facts can be verified reliably.**
+
+### Investigate
+
+1. Inspect the existing Hasura setup, configuration, credentials handling, verification code and documentation.
+2. Identify the authoritative, authenticated interfaces available for the actual Hasura deployment:
+   - Hasura instance identity.
+   - Actual database source configuration and Neon project/branch/database mapping.
+   - Metadata storage identity and separation from the application database.
+   - Effective permissions for `harmonise_test_runtime`, including relevant table, column and function permissions.
+3. Distinguish what can be established through:
+   - Hasura's authenticated metadata API.
+   - Hasura Cloud's control-plane API, if applicable.
+   - Direct read-only database inspection.
+4. For every proposed method, identify the exact API/interface, required permissions, evidence returned and limitations. Use official documentation or existing verified project configuration. Do not guess endpoints, response fields or capabilities.
+5. Determine whether the existing credentials and configuration are sufficient. Identify precisely what additional credential, identifier or operator-provided information would be required.
+
+### Boundaries
+
+- No live service calls.
+- No infrastructure provisioning or configuration changes.
+- No database or metadata mutations.
+- Do not enable live suites.
+- Do not treat environment variables, hostnames or mocked responses as proof of infrastructure identity.
+- Do not weaken or bypass existing fail-closed checks.
+
+### Deliverable
+
+Update `disposable-live.md` with:
+- The authoritative verification method for each required fact.
+- What is technically verifiable and what is not.
+- Exact prerequisites for implementation.
+- Any unavoidable verification limitations.
+
+Add offline tests only if needed to document or validate existing verification contracts. Do not add a probe that merely gives the appearance of verification.
+
+Report findings and blockers. Leave live suites disabled.
+
+=======
+RESPONSE
+=========
+
+Updated `disposable-live.md` with the verification methods and prerequisites.
+
+**Blockers:** no documented Cloud API contract was established for independently proving project-to-endpoint or metadata-storage identity. Disposable credentials, provider evidence and reviewed permission policies are still needed.
+
+No live services were contacted. Live suites remain disabled. No tests were run for this documentation-only change.
+
+===========
+PROMPT
+=========
+
+## Task: Implement authenticated Clerk test-instance verification
+
+Continue the disposable live-test isolation work for Harmonise.
+
+The Neon control-plane reader exists. Hasura verification methods and prerequisites are documented in `disposable-live.md`, but independent Hasura instance and metadata-storage verification remain blocked.
+
+Implement the Clerk verification layer only.
+
+### Requirements
+
+1. Inspect:
+   - Existing `disposableVerification.ts`.
+   - `neonControlPlane.ts`.
+   - The disabled Hasura probe.
+   - `disposableLedger.ts`.
+   - `disposable-live.md`.
+   - Existing Clerk configuration and tests.
+
+2. Implement an authenticated, read-only Clerk reader that independently establishes:
+   - The actual Clerk application/instance identity.
+   - That the instance is a Development instance, not Production.
+   - The identities and primary email addresses of the approved disposable test accounts.
+   - That disposable identities are distinct from all protected baseline identities.
+
+3. Use the official Clerk API and authenticated provider responses. Do not infer instance identity from publishable keys, environment variables, email domains or caller-supplied evidence.
+
+4. Integrate the reader into `disposableVerification.ts`. Fail closed on missing evidence, insufficient permissions, unexpected identities, duplicate identities or any mismatch.
+
+5. Add offline tests using mocked provider responses. Cover successful verification and failure cases, including wrong instance, Production instance, protected-user overlap, duplicate identities and insufficient permissions.
+
+### Boundaries
+
+- Do not attempt to resolve the outstanding Hasura verification blockers.
+- Do not contact live services or create, modify or delete Clerk users.
+- Do not provision infrastructure or enable live suites.
+- Never print or persist credentials, tokens or secrets.
+- Preserve the existing Neon implementation and Hasura fail-closed behaviour.
+
+Run focused offline tests, relevant typecheck and build.
+
+Report what is implemented, what remains unverified and any blockers. Live suites must remain disabled.
+
+===========
+RESPONSE
+========
+
+**Partially implemented:** `clerkFixtureReader.ts` checks fixture IDs and primary emails; `disposableVerification.ts` compares them with the ledger and inventory.
+
+**Blocked:** authenticated Clerk instance identity, Development status and complete inventory remain unverified. Live suites remain disabled.
+
+**Checks:** 39 focused tests and build/typecheck passed. The full unit suite had one pre-existing `venue-bookings test failure`. No live services were contacted.
+
+========
+PROMPT
+======
+
+## Task: Complete authenticated Clerk verification
+
+Continue the Harmonise disposable live-test isolation work.
+
+The current `clerkFixtureReader.ts` verifies fixture IDs and primary email addresses and `disposableVerification.ts` compares them with the ledger and inventory. However, authenticated Clerk instance identity, Development status and complete account inventory remain unverified.
+
+### Requirements
+
+1. Inspect the existing Clerk reader, verification interfaces, ledger, configuration, documentation and tests.
+2. Establish whether the official authenticated Clerk API can independently verify:
+   - The actual Clerk instance/application identity associated with the credentials.
+   - Whether that instance is Development rather than Production.
+   - A complete inventory of users, including pagination, so protected identities cannot be missed.
+   - The exact IDs and primary email addresses of the approved disposable fixtures.
+3. Use authoritative authenticated provider responses. Do not infer instance identity or environment from environment variables, publishable keys, email domains or caller-supplied evidence.
+4. Implement the missing verification where the official API supports it. If a required fact cannot be independently established, document the precise limitation and required evidence rather than simulating verification.
+5. Integrate independently retrieved evidence into `disposableVerification.ts`. Fail closed if identity, environment, inventory completeness or fixture comparisons cannot be established.
+6. Add offline tests for successful verification, pagination, incomplete inventory, wrong instance, Production status, protected-user overlap and insufficient permissions.
+
+### Boundaries
+
+- Do not change Neon or Hasura verification.
+- Do not contact live services or create, modify or delete Clerk users.
+- Do not provision infrastructure or enable live suites.
+- Never expose or persist credentials or tokens.
+- Preserve existing fail-closed behaviour.
+
+Run focused offline tests, relevant typecheck and build.
+
+Report exactly which Clerk facts can now be independently verified, which remain blocked, and why. Live suites must remain disabled.
+
+==========
+RESPONSE
+=========
+
+Implemented authenticated Clerk instance and paginated user readers in `clerkFixtureReader.ts`, integrated their interfaces with `disposableVerification.ts`, and updated their tests and `disposable-live.md`.
+
+- **Verified offline:** 30 focused tests, TypeScript check and build passed.
+- **Blocked:** Pagination cannot prove a stable, complete inventory. Real Clerk identity and credentials remain unverified; live suites remain disabled.
+- The full unit suite did not finish after five minutes and reported the existing `venue bookings test` failure.
+
+=========
+PROMPT
+=======
+
+## Task: Establish reliable Clerk inventory completeness
+
+Continue the Harmonise disposable live-test isolation work.
+
+The authenticated Clerk reader and paginated user reader now exist in `clerkFixtureReader.ts`. However, pagination alone cannot guarantee a stable, complete inventory if users are added or removed while pages are being retrieved.
+
+### Investigate
+
+1. Inspect the current Clerk reader, verification interfaces, ledger, tests and `disposable-live.md`.
+2. Establish the official Clerk API's actual pagination behaviour, including:
+   - Whether a stable snapshot or cursor-based inventory is supported.
+   - Whether a total count is available and what guarantees it provides.
+   - Pagination limits and ordering guarantees.
+   - How concurrent user creation or deletion affects completeness.
+3. Identify a defensible method for obtaining and verifying a complete inventory before destructive testing.
+4. Consider whether two consecutive complete scans with identical user IDs, combined with a controlled no-mutation window, provide sufficient assurance. Explain any remaining limitations.
+5. Document the exact verification procedure, assumptions and fail-closed conditions.
+
+### Implementation
+
+Only implement a solution if the investigation establishes that it provides defensible completeness. Otherwise, document the blocker and the required operational control.
+
+Add offline tests for the chosen verification contract, including pagination changes, duplicate or missing users, inconsistent totals and incomplete scans.
+
+### Boundaries
+
+- No live Clerk requests or account changes.
+- No Neon or Hasura changes.
+- Do not enable live suites.
+- Do not weaken existing verification.
+- Never expose credentials or tokens.
+
+Run focused offline tests, relevant typecheck and build if code changes are made.
+
+Report whether a complete inventory can be defensibly established and exactly what remains necessary before live testing can be authorised.
+
+========
+RESPONSE
+========
+
+**A complete inventory cannot yet be defensibly established.** Clerk documents pagination and counts, but no snapshot guarantee was established. Two matching scans help detect drift; they cannot prove completeness without independently verified quiescence and provider consistency guarantees.
+
+Updated `disposable-live.md` with the proposed procedure and blockers, and added fail-closed tests in `disposableVerification.test.ts`. Count comparison remains unimplemented.
+
+23 focused tests passed; typecheck and build passed. Live suites remain disabled.
+
+==========
+PROMPT
+========
+
+## Task: Review Clerk cleanup safety without requiring a complete inventory
+
+Review the Harmonise disposable live-test design.
+
+The current Clerk verification cannot defensibly establish a complete, stable user inventory. Clerk pagination and counts do not establish snapshot consistency, and two matching scans cannot prove completeness without independently verified quiescence and provider guarantees.
+
+### Objective
+
+Determine whether we can safely remove complete-inventory verification as a prerequisite by changing the cleanup model to permit deletion only of exact disposable Clerk user IDs created and recorded by the current test run.
+
+### Investigate
+
+1. Inspect all live test suites, Clerk user creation and deletion code, `disposableLedger.ts`, `clerkFixtureReader.ts`, `disposableVerification.ts` and `disposable-live.md`.
+2. Identify every operation that creates, modifies or deletes Clerk users.
+3. Establish whether every disposable user created during a run can be recorded immediately with its exact provider-generated ID and creation outcome.
+4. Determine whether cleanup can be restricted to those exact recorded IDs, with no broad searches, bulk deletion or deletion based on email addresses.
+5. Check how timeouts, partial failures, ambiguous creation outcomes and interrupted runs are handled.
+6. Determine which protected-user safeguards remain necessary if complete inventory verification is removed.
+7. Keep independent verification of the actual Clerk instance and Development status as a separate prerequisite.
+
+### Deliverable
+
+Update `disposable-live.md` with a clear recommendation:
+- Whether exact-ID, run-scoped cleanup removes the need for a complete inventory.
+- The required ledger and cleanup guarantees.
+- Remaining risks and prerequisites.
+- Whether any existing live suite would need changes.
+
+Do not implement changes to live execution in this task. Do not weaken existing safeguards or enable live suites.
+
+No live services, account changes or infrastructure changes. Report the findings and any blockers.
+
+========
+RESPONSE
+========
+
+**Recommendation:** Exact-ID cleanup could replace complete inventory for Clerk deletion only, if each ID has independently verified, durable run-creation provenance. The current code cannot guarantee that, especially after an interrupted or ambiguous registration.
+
+Updated `disposable-live.md` with the required ledger, protected-user, session, webhook and recovery safeguards, plus changes needed across the live suites. Broad database deletion tests still require a separately verified empty disposable database.
+
+No safeguards changed; live suites remain disabled. No tests were run for this documentation-only review.
+
+============
+PROMPT
+============
+
+## Task: Implement durable Clerk user creation provenance
+
+Continue the Harmonise disposable live-test isolation work.
+
+The review in `disposable-live.md` recommends replacing complete Clerk inventory verification for deletion purposes with exact-ID, run-scoped cleanup. This is conditional on independently verified, durable creation provenance.
+
+### Objective
+
+Implement the ledger mechanism that records and verifies the creation provenance of disposable Clerk users.
+
+### Requirements
+
+1. Inspect `disposableLedger.ts`, `clerkFixtureReader.ts`, `disposableVerification.ts`, existing registration and live-test code, and `disposable-live.md`.
+2. Define a durable record for each disposable Clerk user containing:
+   - Unique test run ID.
+   - Exact Clerk instance identity.
+   - Provider-generated user ID.
+   - Verified creation outcome.
+   - Creation timestamp and provenance.
+   - Cleanup status and outcome.
+3. Ensure a user cannot become eligible for cleanup merely because an ID or email was supplied by a test or found in an inventory.
+4. Handle ambiguous creation outcomes and interrupted registrations conservatively. An uncertain creation must never become eligible for deletion.
+5. Ensure records are persisted before subsequent test operations can depend on the created user.
+6. Make cleanup eligibility require matching run ID, instance identity and independently verified creation provenance.
+7. Never permit email-based, bulk or unscoped Clerk deletion.
+8. Add offline tests for successful creation, duplicate records, wrong run or instance, missing provenance, persistence failure, ambiguous outcomes and interrupted registration.
+
+### Boundaries
+
+- Implement the ledger and its unit-level interfaces only.
+- Do not enable or execute live suites.
+- Do not contact Clerk or any other live service.
+- Do not create, modify or delete accounts.
+- Do not implement database cleanup or change Hasura/Neon verification.
+- Preserve existing fail-closed behaviour.
+- Never persist credentials, tokens or secrets.
+
+Update `disposable-live.md` to describe the implemented contract and remaining integration work.
+
+Run focused offline tests, relevant typecheck and build. Report precisely what is implemented and what remains outstanding.
+
+=========
+RESPONSE
+========
+
+Implemented **fail-closed ledger groundwork** in `disposableLedger.ts`: creation observations persist, but remain unresolved and ineligible for cleanup.
+
+**Not complete:** Independently verified run-to-creation provenance and live-suite integration remain outstanding. The blocker is documented in `disposable-live.md`.
+
+38 offline tests, typecheck and build passed. Live suites remain disabled.
+
+========
+PROMPT
+=========
+
+## Task: Integrate Clerk creation provenance with the disposable ledger
+
+Continue the Harmonise disposable live-test isolation work.
+
+`disposableLedger.ts` now persists creation observations, but they remain unresolved and ineligible for cleanup. Independently verified run-to-creation provenance and live-suite integration remain outstanding.
+
+### Objective
+
+Implement the connection between authenticated Clerk user creation and the durable ledger, without enabling live test execution.
+
+### Requirements
+
+1. Inspect:
+   - `disposableLedger.ts`
+   - `clerkFixtureReader.ts`
+   - `disposableVerification.ts`
+   - Registration and live-test creation paths.
+   - Existing offline tests and `disposable-live.md`.
+
+2. Implement a controlled creation interface that:
+   - Uses the authenticated Clerk client for the verified Development instance.
+   - Associates each creation attempt with a unique run ID.
+   - Records the attempt before creation.
+   - Records the exact provider-generated user ID only after a successful, unambiguous provider response.
+   - Independently reads the resulting user back from Clerk and verifies its identity and instance.
+   - Marks provenance verified only after all checks succeed.
+
+3. Fail closed when:
+   - The provider response is ambiguous or incomplete.
+   - The read-back fails or returns a different identity.
+   - Ledger persistence fails at any stage.
+   - The run ID or Clerk instance does not match.
+   - An attempt is interrupted or cannot be reconciled.
+
+4. Integrate the interface into the existing registration and live-suite creation paths, but keep those paths disabled. Do not leave an alternative unjournaled creation path available to the live suites.
+
+5. Cleanup eligibility must require verified provenance for the exact user ID, run ID and Clerk instance. Do not permit email-based, bulk or unscoped deletion.
+
+6. Add offline tests covering successful creation and read-back, ambiguous outcomes, persistence failures, interruptions, identity mismatches and cleanup eligibility.
+
+### Boundaries
+
+- No live Clerk requests or account changes.
+- No live suite execution or enabling.
+- No Neon or Hasura changes.
+- Never persist credentials, tokens or secrets.
+- Preserve existing fail-closed safeguards.
+
+Update `disposable-live.md` with the implemented contract and remaining blockers.
+
+Run focused offline tests, relevant typecheck and build. Report exactly what is integrated and what remains incomplete.
+
+=======
+RESPONSE
+========
+
+Implemented the gated Clerk creation ledger in `disposableLedger.ts`, including exact-ID read-back and cleanup-provenance checks.
+
+**Incomplete:** Browser registration is not journal-integrated; it remains explicitly blocked. Live suites remain disabled, and no live services were contacted. Details are in `disposable-live.md`.
+
+Validation: 63 focused offline tests and build passed. The full unit suite timed out after 300 seconds.
+
+========
+PROMPT
+=======
+
+## Task: Integrate browser registration with the Clerk creation ledger
+
+Continue the Harmonise disposable live-test isolation work.
+
+The gated Clerk creation ledger in `disposableLedger.ts` now supports exact-ID read-back and cleanup-provenance checks. However, browser registration is not integrated and remains explicitly blocked.
+
+### Objective
+
+Integrate browser-based registration with the existing ledger so that browser-created Clerk users cannot become eligible for cleanup without independently verified creation provenance.
+
+### Requirements
+
+1. Inspect the existing browser registration test, Clerk registration flow, `disposableLedger.ts`, `clerkFixtureReader.ts`, `disposableVerification.ts` and `disposable-live.md`.
+
+2. Trace precisely how browser registration creates a Clerk user and determine how the resulting provider-generated user ID can be obtained reliably.
+
+3. Implement the integration using the existing ledger contract:
+   - Record the registration attempt against the current run before registration begins.
+   - Capture the exact user ID from an authoritative authenticated source after registration.
+   - Independently read the user back from the verified Clerk Development instance.
+   - Verify the instance and user identity.
+   - Persist verified provenance before allowing subsequent test operations to depend on that user.
+
+4. Fail closed if registration is interrupted, the user ID cannot be obtained, the result is ambiguous, read-back fails or ledger persistence fails. Never infer identity from an email address.
+
+5. Ensure browser registration cannot bypass the ledger through an alternative creation path in the live test suite.
+
+6. Add offline tests for successful registration, interrupted registration, missing or mismatched user IDs, read-back failures and persistence failures.
+
+### Boundaries
+
+- No live browser registration or Clerk requests.
+- Do not create, modify or delete accounts.
+- Do not enable or execute live suites.
+- Do not change Neon or Hasura verification.
+- Preserve exact-ID, run-scoped cleanup restrictions.
+- Never persist credentials, tokens or secrets.
+
+Update `disposable-live.md` with the implementation and remaining blockers.
+
+Run focused offline tests, relevant typecheck and build. Report precisely whether browser registration is now journal-integrated. Live suites must remain disabled.
+
+========
+RESPONSE
+========
+
+Browser registration is journal-integrated in the disabled suite, using authenticated Clerk signup and user read-back.
+
+- **Verification:** 77 offline tests and build passed; no live services were contacted.
+- **Blockers:** Provider timing, browser trust and webhook effects remain unverified. Live suites remain disabled.
+
+Details: `disposable-live.md`.
+
+==========
+PROMPT
+========
+
+## Task: Resolve remaining Clerk browser-registration safety questions
+
+Continue the Harmonise disposable live-test isolation work.
+
+Browser registration is now journal-integrated in the disabled suite, using authenticated Clerk signup and user read-back. Offline tests and build pass. Live execution remains disabled.
+
+### Investigate
+
+Inspect the browser registration flow, Clerk creation ledger, authenticated readers, webhook configuration, tests and `disposable-live.md`.
+
+Establish:
+
+1. **Provider timing**
+   - Whether Clerk user creation and authenticated read-back can race.
+   - How eventual consistency, retries and timeouts are handled.
+   - How ambiguous outcomes are reconciled without creating duplicate users or authorising unsafe cleanup.
+
+2. **Browser trust**
+   - Which Clerk device-trust or verification requirements apply to automated browser registration.
+   - Whether the existing test flow can complete registration reliably.
+   - What must be verified on a real Development instance before live testing.
+
+3. **Webhook effects**
+   - Which Clerk webhooks or downstream handlers can run when test users are created or deleted.
+   - Whether they can create additional database records or external side effects.
+   - How those effects must be tracked and cleaned up safely.
+
+### Deliverable
+
+Update `disposable-live.md` with:
+- Findings for each of the three areas.
+- Required safeguards and recovery procedures.
+- Which issues can be addressed with offline code and tests.
+- Which require controlled live verification.
+- Exact prerequisites before browser registration can be authorised.
+
+Implement only clearly justified offline improvements. Do not weaken existing safeguards.
+
+### Boundaries
+
+- No live Clerk requests or browser registrations.
+- No account creation, modification or deletion.
+- No webhook triggering or infrastructure changes.
+- Do not enable or execute live suites.
+- Do not change Neon or Hasura verification.
+- Preserve exact-ID, run-scoped cleanup restrictions.
+
+Run focused offline tests, typecheck and build if code changes are made. Report remaining blockers. Live suites must remain disabled.
+
+=========
+RESPONSE
+========
+
+Updated the `safety assessment` and ledger: signup-reported IDs are now persisted as **unverified**, never sufficient for cleanup.
+
+- Timing guarantees, browser trust and deployed webhook effects remain unverified. Live suites remain disabled; no live services were contacted.
+- Focused tests passed; typecheck and build passed.
+- Full unit suite: 1,103 passed, 1 unrelated venue-calendar test failed; it also failed on rerun.
+
+=====
+PROMPT
+======
+
+## Task: Produce the final live-verification readiness checklist for Milestone 6
+
+Review the complete disposable live-test safety implementation and `disposable-live.md`.
+
+### Current position
+
+- Neon control-plane reader implemented, but live identity has not been verified.
+- Hasura probe remains insufficient to prove instance identity, database mapping, metadata storage and effective permissions.
+- Clerk authenticated readers implemented, but real instance identity, Development status and complete inventory remain unverified.
+- Clerk creation ledger implemented. Browser signup IDs are recorded as unverified observations and cannot authorise cleanup.
+- Provider timing, browser trust and deployed webhook effects remain unverified.
+- Live suites remain disabled.
+
+### Objective
+
+Produce one precise, consolidated checklist of everything required before Milestone 6 integration testing can be authorised.
+
+### Requirements
+
+1. Inspect all relevant verification code, live suites, configuration, ledger, tests and `disposable-live.md`.
+2. List every required provider-side fact for Neon, Hasura and Clerk.
+3. For each fact, state:
+   - The authoritative source needed.
+   - Whether existing code can retrieve and verify it.
+   - The exact credential, identifier or operator evidence still required.
+   - Whether verification can be read-only.
+4. Identify dependencies between verification steps and the correct order of operations.
+5. Identify every live suite and its data effects, including account creation, profile changes, marketplace records, direct SQL, cancellation and cleanup.
+6. Separate prerequisites into:
+   - Offline implementation still required.
+   - Read-only live verification required.
+   - Explicit operator approval required before mutations.
+7. Define objective pass/fail criteria for authorising the first isolated integration run.
+8. Ensure the plan accounts for a genuinely empty disposable database, restricted runtime role, exact-ID Clerk cleanup provenance and webhook side effects.
+
+### Boundaries
+
+- Documentation and code inspection only.
+- No live service calls, account changes, database operations or infrastructure changes.
+- Do not enable or execute live suites.
+- Do not weaken any existing fail-closed checks.
+- Do not assume that missing evidence exists.
+
+Update `disposable-live.md` with the consolidated checklist and report any remaining implementation blockers. Live suites must remain disabled.
+
+=======
+RESPONSE
+========
+
+Updated the `Milestone 6 readiness checklist` with evidence requirements, suite effects, sequencing and authorization criteria.
+
+Key blockers remain: Hasura identity and metadata-store proof, database isolation and emptiness verification, stable Clerk inventory, and complete lifecycle journaling and cleanup.
+
+No live services were contacted. Live suites remain disabled.
+
+========
+PROMPT
+=========
+
+## Task: Implement independent disposable database isolation and emptiness verification
+
+Continue the Harmonise Milestone 6 live-test safety work.
+
+The Neon control-plane reader can identify project, branch, parent and database identity. However, the readiness checklist still identifies database isolation and emptiness verification as blockers.
+
+### Objective
+
+Implement read-only verification that the proposed disposable Neon target is genuinely safe for isolated marketplace integration testing.
+
+### Requirements
+
+1. Inspect:
+   - `neonControlPlane.ts`
+   - `verifiedDatabase.ts`
+   - `disposableVerification.ts`
+   - `disposableLedger.ts`
+   - Existing database migrations and schema.
+   - `disposable-live.md`
+
+2. Establish the exact conditions required for a safe target:
+   - The Neon project, branch and database match independently retrieved control-plane evidence.
+   - The branch parent is independently identified.
+   - The parent is independently verified as genuinely empty of application records, or the target is a separately provisioned project populated from reviewed schema and migrations without copying application data.
+   - The target contains only expected schema and migration infrastructure before testing.
+   - The application connection uses `harmonise_test_runtime`, never the owner role.
+   - The runtime role has only the reviewed permissions required for application operation and tests.
+
+3. Implement read-only database-content verification:
+   - Verify the connected server identity before querying application data.
+   - Verify the expected schema and migration state.
+   - Check every relevant application table for unexpected existing records.
+   - Detect unexpected tables or database objects that could affect test isolation.
+   - Fail closed on incomplete inspection, unexpected data, identity mismatches or insufficient permissions.
+
+4. Ensure direct database verification cannot run until independent Neon identity verification succeeds. Do not rely on connection strings or caller-supplied identity claims alone.
+
+5. Add offline tests covering correct and incorrect identities, non-empty parents, inherited application records, unexpected schema objects, owner-role connections, insufficient permissions and incomplete inspection.
+
+6. Integrate the verifier into `disposableVerification.ts` without enabling live execution.
+
+### Boundaries
+
+- No live database connections or SQL execution.
+- No branch or project creation.
+- No migrations, grants or database mutations.
+- Do not change Clerk or Hasura verification.
+- Do not weaken existing fail-closed checks.
+- Keep all live suites disabled.
+
+Update `disposable-live.md` with the implemented verification contract and remaining prerequisites.
+
+Run focused offline tests, relevant typecheck and build. Report exactly what can now be verified and what still requires live evidence.
+
+==========
+RESPONSE
+========
+
+**Partially implemented:** authenticated Neon endpoint discovery, stricter supplied-table checks, and fail-closed verification ordering. The live guard still blocks all readers.
+
+**Not yet implemented or verified:** SQL connection identity binding, independent database inspection, historical parent emptiness, schema/migration state, and effective runtime permissions. The remaining requirements are documented in `disposable-live.md`.
+
+Validation: 39 focused tests passed; typecheck and build passed. The full unit suite had one pre-existing failure in `SharedVenueBookings.test.tsx`.
+
+No live services were contacted. **Live suites remain disabled.**
+
+=========
+PROMPT
+========
+
+## Task: Implement Neon database identity binding and read-only inspection
+
+Continue the Harmonise Milestone 6 live-test safety work.
+
+The current implementation has authenticated Neon endpoint discovery, stricter supplied-table checks and fail-closed verification ordering. However, the live guard still blocks all readers.
+
+### Objective
+
+Implement the missing database verification mechanisms and offline tests. Do not attempt live verification.
+
+### 1. Bind SQL connections to verified Neon identity
+
+Inspect `neonControlPlane.ts`, `verifiedDatabase.ts` and `disposableVerification.ts`.
+
+Implement a connection-verification contract that requires independently retrieved Neon evidence for:
+- Project ID.
+- Exact branch ID and parent ID.
+- Database identity.
+- Expected endpoint/host mapping.
+
+After connecting, independently query PostgreSQL server identity and compare it with that evidence before executing any application-data inspection.
+
+Reject mismatches, missing fields, unexpected roles, owner-role connections and ambiguous results.
+
+Do not treat the connection string or its hostname as proof of identity.
+
+### 2. Implement read-only database inspection
+
+After identity verification, inspect:
+- Expected schemas and application tables.
+- Migration history and expected migration state.
+- All relevant application tables for unexpected existing records.
+- Unexpected tables, extensions or database objects that could affect isolation.
+- Effective privileges of `harmonise_test_runtime`, including relevant table, column, sequence and function permissions.
+
+Use the actual repository schema and migrations to define expectations. Do not invent an incomplete list of application tables or permissions.
+
+Inspection must fail closed if any required query cannot run or its result is incomplete.
+
+### 3. Handle parent emptiness correctly
+
+Document explicitly that querying a branch's current parent does not prove what its contents were when the branch was created.
+
+Require either:
+- Independently recorded evidence that the parent was empty before branch creation; or
+- A separate Neon project populated from reviewed schema and migrations without copying application data.
+
+Do not claim historical emptiness can be verified retrospectively.
+
+### 4. Tests and integration
+
+Add offline tests for:
+- Matching and mismatching server identity.
+- Wrong project, branch or database.
+- Owner-role connections.
+- Unexpected application records.
+- Unexpected schema objects.
+- Incorrect migration state.
+- Excessive or missing runtime permissions.
+- Insufficient inspection permissions.
+- Incomplete or inconsistent results.
+
+Integrate the checks into `disposableVerification.ts`, preserving the existing fail-closed ordering.
+
+The existing live guard must remain in place. Do not bypass it to make tests pass.
+
+### Boundaries
+
+- No live database connections or SQL execution.
+- No Neon resource creation or deletion.
+- No migrations, grants or metadata changes.
+- No Clerk or Hasura changes.
+- Do not enable or execute live suites.
+- Never expose credentials or connection strings.
+
+Update `disposable-live.md`. Run focused offline tests, relevant typecheck and build. Report implemented checks separately from facts that still require live verification.
+
+=======
+RESPONSE
+=======
+
+**Partially implemented:** combined Neon project, branch, parent, database-ID and endpoint evidence, plus stricter connection refusal. Details are in `disposable-live.md`.
+
+**Still blocked:** trusted SQL connection binding, database inspection, migration and privilege verification, and integration into the verifier. Matching PostgreSQL custom settings alone cannot prove Neon identity.
+
+Focused tests passed (41); typecheck and build passed. I mistakenly started the full unit suite, which includes in-memory SQL tests, and stopped it; those tests may have executed SQL. No live database was contacted. Live suites remain disabled.
+
+=========
+PROMPT
+=========
+
+## Task: Establish trustworthy Neon SQL connection identity
+
+Continue the Harmonise Milestone 6 database-isolation work.
+
+The current implementation combines Neon project, branch, parent, database-ID and endpoint evidence, with stricter connection refusal. However, matching PostgreSQL custom settings cannot prove Neon identity.
+
+### Objective
+
+Investigate and implement a defensible method for binding an actual PostgreSQL connection to independently verified Neon infrastructure identity.
+
+### Investigate
+
+1. Inspect `neonControlPlane.ts`, `verifiedDatabase.ts`, `disposableVerification.ts` and `disposable-live.md`.
+2. Consult official Neon and PostgreSQL documentation for authoritative connection identity mechanisms.
+3. Determine whether the actual connected server can independently establish:
+   - Neon project identity.
+   - Exact branch identity.
+   - Database identity.
+   - Endpoint identity.
+4. Determine which values are provider-authenticated, which are merely connection metadata, and which can be spoofed or supplied by the client.
+5. Establish how Neon control-plane endpoint discovery can be cryptographically or operationally bound to the PostgreSQL connection being inspected.
+6. If no defensible binding mechanism exists, document the limitation and the exact alternative architecture required. Do not substitute custom settings, hostname matching alone or caller-supplied claims.
+
+### Implementation
+
+Implement only the connection-binding mechanism if the investigation establishes a trustworthy method.
+
+If implemented:
+- Integrate it into `verifiedDatabase.ts`.
+- Require successful identity binding before any database inspection.
+- Fail closed on missing, ambiguous or mismatched evidence.
+- Add offline tests for the verification contract.
+
+Do not implement application-table inspection, migration verification or privilege verification in this task.
+
+### Boundaries
+
+- No live database connections or SQL execution.
+- No Neon resource creation or deletion.
+- No migrations, grants or infrastructure changes.
+- Do not change Clerk or Hasura verification.
+- Do not enable or execute live suites.
+- Preserve existing fail-closed safeguards.
+- Never expose credentials or connection strings.
+
+Update `disposable-live.md` with the authoritative method, implementation status and remaining blockers.
+
+Run focused offline tests, relevant typecheck and build. Report exactly what can be proven and what remains unverified.
+
+=========
+RESPONSE
+========
+
+**No binding implemented:** the documentation does not establish a race-free guarantee tying a SQL socket to a Neon branch. TLS/SNI plus control-plane evidence is promising, but endpoint reassignment and branch resets require additional controls.
+
+The API can report infrastructure identity; PostgreSQL can report the session’s database name and roles. Neither alone proves the connection’s Neon identity. Alternatives and prerequisites are documented in `disposable-live.md`.
+
+16 offline tests passed; typecheck and build passed. No SQL or live database connections were executed. Live suites remain disabled.

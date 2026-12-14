@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 import type { AccountType } from "../../shared.types";
-import { VERIFIED_TEST_HOST, isolatedEndpoint } from "./isolatedTestGuard";
+import { VERIFIED_TEST_HOST, isolatedEndpoint, refuseUnpreparedLiveTests } from "./isolatedTestGuard";
 
 type LiveTestConfig = {
   endpoint: string;
@@ -49,6 +49,7 @@ function readLiveTestConfig(env: Record<string, string | undefined>): LiveTestCo
 }
 
 function loadLiveTestConfig(readFile: (path: string) => string): LiveTestConfig {
+  refuseUnpreparedLiveTests();
   let contents: string;
   try {
     contents = readFile(TEST_ENV_FILE);

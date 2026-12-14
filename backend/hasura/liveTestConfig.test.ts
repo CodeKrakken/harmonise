@@ -55,17 +55,12 @@ describe("live test configuration", () => {
     }
   });
 
-  it("loads only the test environment file without reading process environment", () => {
+  it("refuses startup before reading any environment file", () => {
     const reads: string[] = [];
-    const config = loadLiveTestConfig((path) => {
+    expect(() => loadLiveTestConfig((path) => {
       reads.push(path);
       return Object.entries(valid).map(([key, value]) => `${key}=${value}`).join("\n");
-    });
-    expect(config.adminSecret).toBe("admin");
-    expect(reads).toHaveLength(1);
-    expect(reads[0]).toMatch(/frontend\/\.env\.test\.local$/);
-    expect(() => loadLiveTestConfig(() => { throw new Error("ENOENT"); })).toThrow(
-      /frontend\/\.env\.test\.local/,
-    );
+    })).toThrow(/disabled/);
+    expect(reads).toHaveLength(0);
   });
 });

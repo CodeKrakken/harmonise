@@ -269,20 +269,15 @@ For an approval-gated, six-user account/profile fixture lifecycle, see the
 [owner-only cleanup runbook](docs/test-fixtures/cleanup.md). These templates do
 not authorize execution and must not be used with existing test users.
 
-`npm run test:live` (GraphQL, three Clerk Development identities) and
-`npm run e2e:live` (browser registration and sign-in) run only against the
-verified test services: `harmonise-test.hasura.app`, its Neon test database
-and the Clerk Development instance `mighty-sparrow-6930`. They read only
-`frontend/.env.test.local` (Git-ignored, never `.env.local`) and refuse to
-start if the Hasura host, Clerk key or secrets do not match. Ordinary
-`npm test` and `npm run e2e` never use live services.
+`npm run test:live` and `npm run e2e:live` are **disabled**. The former target
+was the shared test environment, which is not safe for destructive live tests.
+The disposable marketplace test safeguards and fixture lifecycle are not yet
+integrated. See [disposable live-test preparation](docs/test-fixtures/disposable-live.md).
+Ordinary `npm test` and `npm run e2e` remain independent of live services.
 
-`frontend/.env.test.local` needs: `VITE_CLERK_PUBLISHABLE_KEY`,
-`VITE_HASURA_GRAPHQL_ENDPOINT`, and the secrets `HASURA_GRAPHQL_ADMIN_SECRET`
-(test project), `CLERK_SECRET_KEY` (`sk_test_`) and the three test account
-emails `HARMONISE_TEST_{BAND,PROMOTER,VENUE}_EMAIL`. JWTs are minted at run
-time from the Clerk `hasura` template and are never stored. Apply schema
-changes only after verifying the test endpoint and migration history.
+Do not run the old shared-environment live suites or reuse its account
+identities. The eventual disposable configuration and credentials still require
+independent verification and approval.
 
 The hosted test source uses the server-side `HARMONISE_TEST_DATABASE_URL`
 with `harmonise_test_runtime`. Repository metadata instead references
@@ -316,29 +311,18 @@ grant execution separately to the trusted source role if deployment roles differ
 Existing database-role grants and memberships must be independently audited;
 this migration does not narrow the existing service role's other privileges.
 
-For the PostgreSQL concurrency tests, add the secret
-`HARMONISE_TEST_DATABASE_URL` for the confirmed Neon test database to
-`frontend/.env.test.local`. The test validates the exact confirmed test host,
-requires TLS certificate verification and refuses other database hosts. The
-three configured Clerk test identities must already have matching accounts.
-The test venue must be available for the test event dates. Live tests create
-test-only events and retain their history; they do not clean up by deleting
-records. A failed test can leave an open fixture or accepted venue reservation.
-The test database login must be a trusted role with the privileges needed to
-create test fixtures and execute the existing marketplace functions and
-`cancel_event`; a separate operator login may need an explicit function grant.
+The old PostgreSQL concurrency suite targeted the shared test database and could
+leave marketplace records behind. It is disabled until the separate disposable
+environment and fixture lifecycle are implemented and verified.
 
-After securely setting `HASURA_GRAPHQL_ADMIN_SECRET` in the shell from the test
-project (without placing it in command history), use:
+Offline checks include:
 
 ```sh
-hasura --project hasura --endpoint https://harmonise-test.hasura.app migrate status --database-name default
 npm test
 npm run build
 npm run native:typecheck
 npm exec -- vitest run --root native backend.test.ts
 npm run e2e
-npm run test:live
 ```
 
 Do not run these commands against production. The schema migration deliberately
@@ -354,74 +338,10 @@ provisioning mutation contract, profile reads and edits. The metadata tests
 check the checked-in access rules, but neither proves how a deployed Hasura
 instance enforces them.
 
-The opt-in integration test
-`backend/hasura/accountProfile.integration.test.ts` creates account/profile
-rows for three disposable Clerk test identities (band, promoter and venue),
-edits their profiles, checks anonymous public-profile reads and attempts a
-no-op cross-owner profile update. It needs a fresh disposable database: the
-test creates rows and does not delete them. Create three test identities and
-obtain their test-user JWTs through a secure mechanism; provide the matching
-Clerk user IDs and tokens as environment variables:
-
-- `HARMONISE_ISOLATED_BAND_USER_ID` and `HARMONISE_ISOLATED_BAND_USER_JWT`
-- `HARMONISE_ISOLATED_PROMOTER_USER_ID` and
-  `HARMONISE_ISOLATED_PROMOTER_USER_JWT`
-- `HARMONISE_ISOLATED_VENUE_USER_ID` and
-  `HARMONISE_ISOLATED_VENUE_USER_JWT`
-- `HARMONISE_ISOLATED_PROFILE_CONFIRMATION=YES_DISPOSABLE_PROFILES_ONLY`
-- `HARMONISE_ISOLATED_CONFIRMATION=YES_ISOLATED_ONLY` and
-  `HARMONISE_ISOLATED_ENDPOINT` set to the verified loopback Hasura URL
-
-Then run:
-
-```sh
-npx vitest run --config vitest.config.ts backend/hasura/accountProfile.integration.test.ts
-```
-
-The test refuses non-loopback endpoints, but a loopback tunnel can still target
-production; independently verify its destination. This integration test has
-not run against a live isolated Hasura instance in this workspace.
-
-The opt-in read-only test in `backend/hasura/isolatedPermissions.integration.test.ts`
-checks only that anonymous users cannot query reservation IDs and that a
-test user can query the reservation field. It does not test row isolation,
-delegation, mutations, concurrency, retention scheduling, or all private
-fields. Set `HARMONISE_ISOLATED_CONFIRMATION=YES_ISOLATED_ONLY`,
-`HARMONISE_ISOLATED_ENDPOINT` to the local Hasura GraphQL URL using
-`127.0.0.1` or `::1`, and `HARMONISE_ISOLATED_USER_JWT` to a test-user
-token through a secure environment mechanism, then run:
-
-```sh
-npx vitest run --config vitest.config.ts backend/hasura/isolatedPermissions.integration.test.ts
-```
-
-An additional read-only row-isolation probe is prepared but also skipped by
-default. In a verified disposable environment, create two reservations with
-synthetic attendee details for events owned by two different test users,
-and a third unrelated test user. Set
-`HARMONISE_ISOLATED_ROW_CONFIRMATION=YES_DISPOSABLE_FIXTURES_ONLY`, the
-common confirmation and endpoint above, and provide these securely:
-
-- `HARMONISE_ISOLATED_FIRST_RESERVATION_ID` and
-  `HARMONISE_ISOLATED_SECOND_RESERVATION_ID`
-- `HARMONISE_ISOLATED_FIRST_OWNER_JWT`,
-  `HARMONISE_ISOLATED_SECOND_OWNER_JWT`, and
-  `HARMONISE_ISOLATED_UNRELATED_USER_JWT`
-
-Run the same command above. Each owner must see their own fixture and its
-attendee fields but not the other fixture; the unrelated user must see
-neither. The probe does not create, modify or delete fixtures, and a passing
-result covers only these specific row reads—not delegation, mutations,
-concurrency or other permissions. These checks have only been tested with
-mock responses; they have not run against live Hasura.
-
-The probe refuses non-loopback endpoints and redirects, but a loopback
-tunnel could still point to production: independently verify its target.
-Without explicit confirmation the live test is skipped. Do not copy
-secrets into source files, command history, or logs. A trusted operator
-must separately arrange and monitor the retention job, verify its
-database role, and test all permissions and concurrent operations before
-deployment.
+The opt-in account/profile and reservation permission integration tests are
+also disabled pending the same disposable-target safeguards. A loopback endpoint
+alone does not prove its upstream destination. Ordinary unit tests do not
+establish deployed permissions.
 
 In remote-auth mode, events and performance slots, applications,
 invitations, confirmed bookings, venue availability and booking requests,

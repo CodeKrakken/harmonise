@@ -6,22 +6,34 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { createAccountProfileStore } from "../../backend/hasura/accountProfileStore";
-import { createClerkTokenSource } from "../../backend/hasura/clerkTokens";
 import { createHasuraClient } from "../../backend/hasura/hasuraClient";
+import { readLedger, registerJournaledClerkUser } from "../../backend/hasura/disposableLedger";
 import { loadLiveTestConfig } from "../../backend/hasura/liveTestConfig";
+import { refuseUnpreparedLiveTests } from "../../backend/hasura/isolatedTestGuard";
 
+refuseUnpreparedLiveTests();
 const config = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
-const tokens = createClerkTokenSource(config.clerkSecretKey);
-const run = randomUUID().slice(0, 8);
-const email = `harmonise+clerk_test_${run}@example.com`;
+const ledgerPath = process.env.HARMONISE_DISPOSABLE_LEDGER_PATH ?? "";
+const instanceId = process.env.HARMONISE_DISPOSABLE_CLERK_INSTANCE_ID ?? "";
+const run = readLedger(ledgerPath).header.runId;
+const email = `hm+clerk_test_${run}_band@example.com`;
 const password = `Hm-${randomUUID()}-Aa1!`;
 const username = `Live E2E ${run}`;
 let provisionRequests = 0;
+let registeredUserId: string | undefined;
+
+async function fillPassword(page: Page) {
+  try {
+    await page.getByLabel("Password").fill(password);
+  } catch {
+    throw new Error("Browser sign-in password entry failed.");
+  }
+}
 
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await fillPassword(page);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
 }
@@ -33,53 +45,32 @@ async function trackProvisioning(page: Page) {
   });
 }
 
-async function storedAccount() {
-  const { userId, token } = await tokens.mint(email);
+async function storedAccount(page: Page, userId: string) {
+  const session = await page.evaluate(async () => {
+    const clerk = (window as Window & { Clerk?: {
+      user?: { id: string } | null;
+      session?: { getToken(options: { template: string }): Promise<string | null> } | null;
+    } }).Clerk;
+    return { userId: clerk?.user?.id, token: await clerk?.session?.getToken({ template: "hasura" }) };
+  });
+  if (session.userId !== userId || !session.token) throw new Error("Browser session does not match the journaled user.");
   const store = createAccountProfileStore(createHasuraClient({
     endpoint: config.endpoint,
-    getAccessToken: async () => token,
+    getAccessToken: async () => session.token ?? null,
   }));
   return { userId, account: await store.getAccountById(userId) };
 }
 
-test.afterAll(async () => {
-  // Remove only the user this run created, on the pinned test Clerk and Hasura projects.
-  const clerk = (path: string, method: string) => fetch(`https://api.clerk.com/v1${path}`, {
-    method,
-    headers: { authorization: `Bearer ${config.clerkSecretKey}`, "user-agent": "harmonise-live-tests" },
-  });
-  const lookup = await clerk(`/users?email_address=${encodeURIComponent(email)}`, "GET");
-  const users: unknown = await lookup.json();
-  if (!Array.isArray(users) || users.length !== 1) return;
-  const id = String((users[0] as { id: unknown }).id);
-  if (/^user_\w+$/.test(id)) {
-    await fetch(config.endpoint.replace("/v1/graphql", "/v2/query"), {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-hasura-admin-secret": config.adminSecret },
-      body: JSON.stringify({
-        type: "run_sql",
-        args: { source: "default", sql: `delete from public.user_accounts where id = '${id}'` },
-      }),
-    });
-    await clerk(`/users/${id}`, "DELETE");
-  }
-});
-
 test("registers, verifies, provisions once, and persists across reloads and signing out and in", async ({ page }) => {
   await trackProvisioning(page);
-  await page.goto("/register");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Account type").selectOption("band");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Join" }).click();
-
-  await page.getByLabel("Verification code").fill("424242");
-  await page.getByRole("button", { name: "Verify email" }).click();
+  const userId = await registerJournaledClerkUser(
+    ledgerPath, run, instanceId, "band", config.clerkSecretKey, password, username, page, config.endpoint,
+  );
+  registeredUserId = userId;
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
-  await expect.poll(async () => (await storedAccount()).account?.accountType, { timeout: 30_000 })
+  await expect.poll(async () => (await storedAccount(page, userId)).account?.accountType, { timeout: 30_000 })
     .toBe("band");
-  const { userId, account } = await storedAccount();
+  const { account } = await storedAccount(page, userId);
   expect(account).toMatchObject({ id: userId, accountType: "band", email });
   expect(provisionRequests).toBe(1);
 
@@ -90,7 +81,7 @@ test("registers, verifies, provisions once, and persists across reloads and sign
   await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
   await signIn(page);
 
-  expect((await storedAccount()).account?.id).toBe(userId);
+  expect((await storedAccount(page, userId)).account?.id).toBe(userId);
   expect(provisionRequests).toBe(1);
 });
 
@@ -98,16 +89,18 @@ test("registers, verifies, provisions once, and persists across reloads and sign
 // Clerk's fixed test code 424242 works for +clerk_test addresses; this test needs
 // the account created by the registration test above, so it runs after it.
 test("signs in from a separate browser session using the device verification code", async ({ browser }) => {
+  if (!registeredUserId) throw new Error("A verified, journaled registration is required.");
   const context = await browser.newContext();
   const page = await context.newPage();
   await trackProvisioning(page);
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await fillPassword(page);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Verification code").fill("424242");
   await page.getByRole("button", { name: "Verify device" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
+  expect((await storedAccount(page, registeredUserId)).account?.id).toBe(registeredUserId);
   expect(provisionRequests).toBe(1);
   await context.close();
 });

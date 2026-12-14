@@ -1,5 +1,9 @@
 # Disposable account/profile fixtures: cleanup
 
+This procedure targets the existing shared test branch and does not authorize
+marketplace fixture cleanup. Live marketplace preparation is described in
+[disposable-live.md](disposable-live.md); its runner remains disabled.
+
 Implementation only: obtain separate approval before any service call, SQL phase
 or deletion. Do not use the browser teardown or the restricted runtime credential.
 This procedure never switches Hasura or changes application grants/metadata.

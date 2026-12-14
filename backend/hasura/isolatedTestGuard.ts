@@ -1,5 +1,11 @@
 const VERIFIED_TEST_HOST = "harmonise-test.hasura.app";
 
+function refuseUnpreparedLiveTests(): void {
+  throw new Error(
+    "Live tests are disabled: disposable target verification and fixture lifecycle are not integrated.",
+  );
+}
+
 function isLoopback(hostname: string): boolean {
   return hostname === "127.0.0.1" || hostname === "[::1]";
 }
@@ -21,4 +27,4 @@ function isolatedEndpoint(confirmation: string | undefined, endpoint: string | u
   return url.href;
 }
 
-export { VERIFIED_TEST_HOST, isolatedEndpoint };
+export { VERIFIED_TEST_HOST, isolatedEndpoint, refuseUnpreparedLiveTests };

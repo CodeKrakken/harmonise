@@ -10,7 +10,9 @@ import type { TokenIdentity } from "./clerkTokens";
 import { createHasuraClient } from "./hasuraClient";
 import { checkIsolatedAccountProfileIsolation, checkIsolatedPermissions } from "./isolatedProbe";
 import { loadLiveTestConfig } from "./liveTestConfig";
+import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
 
+refuseUnpreparedLiveTests();
 const config = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
 const tokens = createClerkTokenSource(config.clerkSecretKey);
 const roles: AccountType[] = ["band", "promoter", "venue"];

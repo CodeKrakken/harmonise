@@ -3,9 +3,13 @@ import { it } from "vitest";
 
 import { createAccountProfileStore } from "./accountProfileStore";
 import { createHasuraClient } from "./hasuraClient";
-import { isolatedEndpoint } from "./isolatedTestGuard";
+import { isolatedEndpoint, refuseUnpreparedLiveTests } from "./isolatedTestGuard";
 import { checkIsolatedAccountProfileIsolation } from "./isolatedProbe";
 import type { LocalAccount, Profile } from "../../shared.types";
+
+if (process.env.HARMONISE_ISOLATED_PROFILE_CONFIRMATION === "YES_DISPOSABLE_PROFILES_ONLY") {
+  refuseUnpreparedLiveTests();
+}
 
 type TestIdentity = {
   account: LocalAccount;
@@ -36,6 +40,7 @@ it.runIf(
 )(
   "provisions and edits all account types and verifies isolated profile permissions",
   async () => {
+    refuseUnpreparedLiveTests();
     const confirmation = process.env.HARMONISE_ISOLATED_CONFIRMATION;
     const endpoint = isolatedEndpoint(
       confirmation,

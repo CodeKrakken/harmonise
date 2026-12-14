@@ -1,5 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+import { refuseUnpreparedLiveTests } from "./backend/hasura/isolatedTestGuard";
+
+refuseUnpreparedLiveTests();
+
 export default defineConfig({
   test: {
     environment: "node",

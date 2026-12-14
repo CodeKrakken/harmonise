@@ -13,7 +13,11 @@ import type { TokenIdentity } from "./clerkTokens";
 import { createEventBookingStore } from "./eventBookingStore";
 import { createHasuraClient } from "./hasuraClient";
 import { loadLiveTestConfig } from "./liveTestConfig";
+import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
+import { readLedger } from "./disposableLedger";
+import { connectVerifiedDatabase } from "./verifiedDatabase";
 
+refuseUnpreparedLiveTests();
 const config = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
 const testEnvPath = fileURLToPath(new URL("../../frontend/.env.test.local", import.meta.url));
 const env = parseEnv(readFileSync(testEnvPath, "utf8"));
@@ -27,7 +31,7 @@ try {
 }
 if (
   !["postgres:", "postgresql:"].includes(parsedUrl.protocol) ||
-  parsedUrl.hostname !== "ep-calm-block-bjb0kh11-pooler.c-3.eu-west-2.aws.neon.tech" ||
+  parsedUrl.hostname === "ep-calm-block-bjb0kh11-pooler.c-3.eu-west-2.aws.neon.tech" ||
   (parsedUrl.port !== "" && parsedUrl.port !== "5432") ||
   parsedUrl.pathname === "/" || !parsedUrl.username || parsedUrl.hash ||
   [...parsedUrl.searchParams].some(([key, value]) =>
@@ -53,13 +57,38 @@ function storeFor(role: AccountType) {
   return createEventBookingStore(clientFor(role));
 }
 
-function dbClient() {
-  return new Client({
+async function dbClient(): Promise<Client> {
+  refuseUnpreparedLiveTests();
+  const ledgerPath = env.HARMONISE_DISPOSABLE_LEDGER_PATH;
+  if (!ledgerPath) throw new Error("A private disposable fixture ledger is required.");
+  const target = readLedger(ledgerPath).header.target;
+  const client = new Client({
     connectionString,
     ssl: { rejectUnauthorized: true },
     connectionTimeoutMillis: 10_000,
     statement_timeout: 15_000,
   });
+  await connectVerifiedDatabase(() => client, {
+    project: target.project,
+    branch: target.branch,
+    database: target.database,
+    role: "neondb_owner",
+  });
+  return client;
+}
+
+async function dbPair(): Promise<[Client, Client]> {
+  const first = await dbClient();
+  try {
+    return [first, await dbClient()];
+  } catch (error) {
+    try {
+      await first.end();
+    } catch (closeError) {
+      throw new AggregateError([error, closeError], "Database connection and cleanup failed.");
+    }
+    throw error;
+  }
 }
 
 function session(role: AccountType) {
@@ -187,8 +216,7 @@ describe("isolated Hasura marketplace permissions", () => {
 
   it("keeps a cancelled draft and its slots private to its owner", async () => {
     const event = newEvent();
-    const db = dbClient();
-    await db.connect();
+    const db = await dbClient();
     try {
       await db.query(`
         INSERT INTO public.events
@@ -219,8 +247,7 @@ describe("isolated Hasura marketplace permissions", () => {
 describe("isolated PostgreSQL cancellation transactions", () => {
   it("rolls back cancellation and related changes", async () => {
     const { event, application } = await fixture("invitation");
-    const db = dbClient();
-    await db.connect();
+    const db = await dbClient();
     try {
       await db.query("BEGIN");
       await db.query("SELECT * FROM public.cancel_event($1, $2::json)", [event.id, session("promoter")]);
@@ -241,9 +268,7 @@ describe("isolated PostgreSQL cancellation transactions", () => {
     "serializes cancellation before a concurrent %s operation",
     async (kind) => {
       const { event, application, request } = await fixture(kind);
-      const owner = dbClient();
-      const competitor = dbClient();
-      await Promise.all([owner.connect(), competitor.connect()]);
+      const [owner, competitor] = await dbPair();
       try {
         await owner.query("BEGIN");
         await competitor.query("BEGIN");
@@ -275,9 +300,7 @@ describe("isolated PostgreSQL cancellation transactions", () => {
     "includes a concurrent %s operation that commits before cancellation",
     async (kind) => {
       const { event, application, request } = await fixture(kind);
-      const owner = dbClient();
-      const competitor = dbClient();
-      await Promise.all([owner.connect(), competitor.connect()]);
+      const [owner, competitor] = await dbPair();
       try {
         await owner.query("BEGIN");
         await competitor.query("BEGIN");

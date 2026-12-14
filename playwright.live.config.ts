@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 import { loadLiveTestConfig } from "./backend/hasura/liveTestConfig";
+import { refuseUnpreparedLiveTests } from "./backend/hasura/isolatedTestGuard";
 
-// Verified before anything starts; only the two public VITE_ values reach the dev server.
+refuseUnpreparedLiveTests();
+
 const live = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
 
 export default defineConfig({

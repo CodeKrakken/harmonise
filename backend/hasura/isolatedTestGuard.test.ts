@@ -1,8 +1,51 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { isolatedEndpoint } from "./isolatedTestGuard";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isolatedEndpoint, refuseUnpreparedLiveTests } from "./isolatedTestGuard";
+import { assertClerkCleanupEligible, createJournaledClerkUser, registerJournaledClerkUser } from "./disposableLedger";
+import type { Page } from "@playwright/test";
 
 describe("isolated integration test guard", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("refuses live startup until disposable verification is integrated", () => {
+    expect(() => refuseUnpreparedLiveTests()).toThrow(/disabled/);
+  });
+
+  it("refuses the unintegrated Clerk creation and cleanup interfaces before any request", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    await expect(createJournaledClerkUser("/unused", "run", "instance", "band", "secret", "password"))
+      .rejects.toThrow(/disabled/);
+    await expect(assertClerkCleanupEligible("/unused", "run", "instance", "user", "secret"))
+      .rejects.toThrow(/disabled/);
+    await expect(registerJournaledClerkUser("/unused", "run", "instance", "band", "secret", "password",
+      "name", {} as Page, "https://example.test/v1/graphql")).rejects.toThrow(/disabled/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects both live runner configurations before launching services", async () => {
+    await expect(import("../../vitest.live.config")).rejects.toThrow(/disabled/);
+    await expect(import("../../playwright.live.config")).rejects.toThrow(/disabled/);
+  });
+
+  it("rejects individual live suites before they can issue requests", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    await expect(import("./liveBackend.live")).rejects.toThrow(/disabled/);
+    await expect(import("./marketplaceCancellation.live")).rejects.toThrow(/disabled/);
+    await expect(import("../../frontend/e2e-live/registration.live.spec")).rejects.toThrow(/disabled/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects opt-in integration suites before test setup", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    vi.stubEnv("HARMONISE_ISOLATED_PROFILE_CONFIRMATION", "YES_DISPOSABLE_PROFILES_ONLY");
+    vi.stubEnv("HARMONISE_ISOLATED_CONFIRMATION", "YES_ISOLATED_ONLY");
+    await expect(import("./accountProfile.integration.test")).rejects.toThrow(/disabled/);
+    await expect(import("./isolatedPermissions.integration.test")).rejects.toThrow(/disabled/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("accepts only explicit opt-in and a loopback GraphQL endpoint", () => {
     expect(isolatedEndpoint("YES_ISOLATED_ONLY", "http://127.0.0.1:8080/v1/graphql"))
       .toBe("http://127.0.0.1:8080/v1/graphql");
