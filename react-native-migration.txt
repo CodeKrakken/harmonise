@@ -14928,3 +14928,71 @@ Milestone 6 is implemented locally but **not live-complete**.
 - Documented the live deployment attempt in `disposable-live.md`.
 
 Production infrastructure and persistent data were untouched.
+
+========
+PROMPT
+========
+
+Perform a **read-only credential availability audit** for the Milestone 6 live test deployment on this machine.
+
+Do not change files, install packages, contact external services, run migrations, or execute live tests.
+
+1. Inspect the repository's existing code, scripts, documentation and test-runner configuration to identify the exact environment variable names and configuration settings required for:
+   - Neon migration-owner credentials.
+   - Clerk Development secret key for Backend API access.
+   - Clerk Development publishable key for the native app.
+   - Hasura test-project endpoint and JWT configuration.
+   - Any test-only operator credentials or session-enrollment settings.
+
+2. Check whether each required local variable is available to the current Copilot/terminal environment. Check relevant untracked environment files, without displaying their values.
+
+3. Check whether the required files are present and whether they are excluded from Git. Do not print file contents or secret values.
+
+4. Inspect GitHub Actions workflows to identify which credentials they expect. If GitHub CLI is already installed and authenticated, list the names of available repository and environment secrets. Do not retrieve or expose secret values.
+
+5. Distinguish between:
+   - Present and available to the current process.
+   - Present in a file but not loaded into the current process.
+   - Configured in GitHub but unavailable locally.
+   - External configuration that requires checking in Neon, Clerk or Hasura.
+   - Missing or unverified.
+
+6. Check that the Clerk configuration refers to the Development instance, not Production. Do not assume that a variable's presence proves its value is valid.
+
+7. Produce a concise table with the exact variable/configuration name, required location, availability and any action needed.
+
+**Security requirements:** Never print, log, copy, or disclose secret values, connection strings, tokens, JWTs or private keys. Do not change any configuration. Do not guess variable names; derive them from the repository.
+
+============
+RESPONSE
+========
+
+## Local availability
+
+None of the audited variables are loaded in the current process. “In file” means present but not validated with the provider.
+
+| Variable or configuration | Required location | Availability / action |
+|---|---|---|
+| `DATABASE_URL` | Migration-owner connection, if used by the operator | In `frontend/.env.local`; same host and database as the test URL, but a different login. Owner privileges and target identity are **unverified**. Do not use until independently verified. |
+| `HARMONISE_TEST_DATABASE_URL` | Legacy direct database tests | In `frontend/.env.test.local`; configured login names the restricted runtime role, not the migration owner. |
+| `NEON_API_KEY` | Operator process | Missing from inspected files and process. Required for Neon verification. |
+| `CLERK_SECRET_KEY` | Live-test file; operator process for enrollment | In `frontend/.env.test.local`, with a Development-format prefix. Backend API access and instance identity remain unverified; the prior deployment attempt recorded HTTP 403. |
+| `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Native app | In `native/.env.local`; matches the expected Development-domain format, not proof of provider validity. |
+| `EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT` | Native app | In `native/.env.local`; matches the pinned test endpoint. |
+| `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_HASURA_GRAPHQL_ENDPOINT` | Live-test file | In `frontend/.env.test.local`; match the expected Development-domain and test-endpoint formats. |
+| `HASURA_GRAPHQL_ADMIN_SECRET` | Live-test file | Present in `frontend/.env.test.local`; validity unverified. |
+| `HARMONISE_TEST_BAND_EMAIL`, `HARMONISE_TEST_PROMOTER_EMAIL`, `HARMONISE_TEST_VENUE_EMAIL` | Live-test file | Present; account provenance remains unverified. |
+| `HARMONISE_ENROLL_DATABASE_URL`, `HARMONISE_ENROLL_CONFIRMATION`, `HARMONISE_ENROLL_RUN_ID`, `HARMONISE_ENROLL_SESSION_ID`, `HARMONISE_ENROLL_USER_ID`, `HARMONISE_ENROLL_EMAIL`, `HARMONISE_ENROLL_CLERK_INSTANCE_ID` | Trusted operator process | Missing. Enrollment also requires `NEON_API_KEY` and `CLERK_SECRET_KEY`. |
+| `HARMONISE_DISPOSABLE_LEDGER_PATH`, `HARMONISE_FIXTURE_LEDGER_PATH`, `HARMONISE_DISPOSABLE_CLERK_INSTANCE_ID` | Run preparation | Missing; required ledger and approved instance evidence remain unverified. |
+| `HASURA_GRAPHQL_DATABASE_URL`, `HASURA_GRAPHQL_JWT_SECRET` | Hasura test deployment | Not locally available. Deployed source and JWT settings require external verification. The reviewed `JWT configuration` is present locally but is not evidence of deployment. |
+
+The migration has **no dedicated owner-variable name in its SQL**; it requires a trusted owner and separately prepared roles. Historical notes mention `NEON_DISPOSABLE_OWNER_DATABASE_URL`, but no current implementation reads it.
+
+The disabled legacy probes additionally require `HARMONISE_ISOLATED_CONFIRMATION`, `HARMONISE_ISOLATED_ENDPOINT`, their profile/row confirmation variables, and the corresponding `HARMONISE_ISOLATED_*_USER_ID`, `*_JWT` and reservation-ID inputs. None are present locally.
+
+## Remaining checks
+
+- The three local environment files are ignored and untracked. `frontend/.env.local` **has appeared in reachable Git history**; this audit did not inspect historical values. Root `.env.local` is absent and **not ignored**.
+- The sole `CI workflow` supplies empty public variables and references no GitHub secrets. `gh` is installed, but authentication and repository/environment secret names were **not checked**: doing so would contact GitHub.
+- The test-only JWT mapping requires signed session `sid` and `sub`; the current `native client` requests the custom `hasura` template instead. Deployment compatibility remains unresolved.
+- Live suites remain disabled. No files or services were changed or contacted.
