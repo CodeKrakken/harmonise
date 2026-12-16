@@ -1,6 +1,7 @@
 ALTER TABLE harmonise_test.runs
   ADD COLUMN completed_at timestamptz,
   ADD COLUMN cleanup_capability text UNIQUE,
+  ADD COLUMN baseline_captured boolean NOT NULL DEFAULT false,
   ADD COLUMN baseline_event_ids uuid[] NOT NULL DEFAULT '{}',
   ADD COLUMN baseline_availability_venues text[] NOT NULL DEFAULT '{}';
 ALTER TABLE harmonise_test.provenance ADD COLUMN deleted_at timestamptz;
@@ -19,6 +20,7 @@ BEGIN
   SELECT COALESCE(array_agg(a.venue_id), '{}'::text[])
   INTO NEW.baseline_availability_venues
   FROM public.venue_availability a;
+  NEW.baseline_captured := true;
   RETURN NEW;
 END;
 $$;
@@ -26,17 +28,18 @@ CREATE TRIGGER capture_harmonise_test_run_baseline
 BEFORE INSERT ON harmonise_test.runs
 FOR EACH ROW EXECUTE FUNCTION harmonise_test.capture_run_baseline();
 
-UPDATE harmonise_test.runs r
-SET baseline_event_ids = COALESCE((SELECT array_agg(e.id) FROM public.events e), '{}'::uuid[]),
-    baseline_availability_venues = COALESCE(
-      (SELECT array_agg(a.venue_id) FROM public.venue_availability a), '{}'::text[]);
-
 CREATE FUNCTION harmonise_test.reconcile_run(requested_run uuid)
 RETURNS TABLE(issue text, record_type text, record_id text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM harmonise_test.runs WHERE id = requested_run) THEN
     RAISE EXCEPTION 'Test run does not exist.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM harmonise_test.runs
+    WHERE id = requested_run AND baseline_captured
+  ) THEN
+    RAISE EXCEPTION 'Test run has no verified starting baseline.';
   END IF;
 
   RETURN QUERY

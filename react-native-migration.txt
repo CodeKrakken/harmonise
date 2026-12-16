@@ -16784,3 +16784,109 @@ I implemented the run-scoped reconciliation and cleanup migration, but could not
 **Next steps required:** Provide a distinct migration-owner connection for the verified test project through secure environment configuration—do not paste credentials into chat—and restore authorized Hasura Cloud console/metadata access for `firm-cricket-15`. Then the migration, source configuration, fresh session enrollment and guarded live suites can be completed; the existing test-source switch must remain conditional on all checks passing.
 
 A whole-worktree `git diff --check` also reports pre-existing conflict markers in the unrelated `react-native-migration.txt`; scoped checks for this task’s files passed.
+
+=======
+PROMPT
+========
+
+## Harmonise Milestone 6 — Resume deployment using existing test infrastructure
+
+Continue completing Milestone 6 from the current repository state.
+
+### New credential supplied
+
+I have added the **migration-owner connection string for the `harmonise-test` Neon project** to:
+
+`frontend/.env.test.local`
+
+Its environment variable is:
+
+`NEON_DISPOSABLE_OWNER_DATABASE_URL`
+
+This is a separate owner connection, not the restricted application runtime connection.
+
+Load it securely from that file. Do not print, expose, commit or copy the credential elsewhere.
+
+Verify that it connects to the previously established test project:
+
+- Neon project: `snowy-frog-04228173`
+- Branch: `br-shy-flower-bjkkupp1`
+- Database: `neondb`
+
+Check the actual database identity and connected role before making any changes. Use this connection only for authorised migration and schema operations within `harmonise-test`.
+
+### Reuse the existing Hasura test project
+
+I already have two Hasura projects:
+
+- `harmonise` — production.
+- `harmonise-test` — test.
+
+**Try to use the existing `harmonise-test` Hasura project.**
+
+Do not create another Hasura project or duplicate infrastructure.
+
+Previously, you created `firm-cricket-15` because the separate-instance design was intended to protect existing test clients from JWT configuration changes. Reassess whether that separation is actually necessary.
+
+Inspect the existing `harmonise-test` project's deployed configuration, JWT settings, metadata, database sources and client compatibility.
+
+Determine whether the required isolated configuration can be implemented safely within the existing test project. Preserve existing test clients and their working authentication.
+
+If the existing test project can support the required configuration safely, use it.
+
+If it genuinely cannot, explain the specific technical incompatibility before using `firm-cricket-15`. Do not silently create further projects.
+
+### Complete the remaining Milestone 6 work
+
+Continue from the actual repository state, preserving the completed implementation.
+
+1. Verify and use `NEON_DISPOSABLE_OWNER_DATABASE_URL`.
+2. Complete migration-owner, runtime and restricted operator privilege verification.
+3. Apply and verify the run-scoped reconciliation and cleanup migration.
+4. Configure the existing `harmonise-test` Hasura project and database source.
+5. Verify deployed JWT issuer, JWKS, session claims and PostgreSQL claim propagation.
+6. Enrol fresh sessions for the three existing Clerk Development accounts through the trusted operator workflow.
+7. Run provenance reconciliation tests.
+8. Run safe cleanup tests, proving unrelated records are preserved.
+9. Run the guarded live marketplace, cross-account, cancellation and concurrency suites.
+10. Perform the conditional test-source switch only after all required checks pass.
+
+The existing accounts are:
+
+- Band: `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd`
+- Promoter: `user_3NCHELukSMVhUMljqjxzWVcOUck`
+- Venue: `user_3NCHYu2ESwFuPGbXeAV9OX45xGl`
+
+### Authorisation
+
+I explicitly authorise the necessary migrations, role and grant changes, metadata changes, database-source configuration and test-data operations within the `harmonise-test` Neon and Hasura projects.
+
+The separate production projects must remain untouched.
+
+Do not ask for approval for operations already authorised here.
+
+Do not weaken security checks, bypass session verification, use the owner connection for runtime operations, or disable the live test guard.
+
+### Execution
+
+Carry the work through implementation, deployment and live verification. Do not stop at another investigation or progress report.
+
+If a genuine external access problem remains, complete all independent work and identify the exact remaining dependency.
+
+Update `disposable-live.md` with the actual deployed configuration and test results.
+
+Milestone 6 is complete only when the required live tests pass. Offline tests alone do not count.
+
+==========
+RESPONSE
+=========
+
+**Milestone 6 remains incomplete.** No migration or live test was run.
+
+- Verified the owner credential and added a safeguard against cleaning up runs without a trustworthy starting baseline.
+- Existing Hasura uses JWT claims incompatible with the reviewed session mapping; changing it could break current clients.
+- Clerk still blocks Backend API requests with HTTP 403, preventing fresh session verification. Database connection binding and live guards also remain unresolved.
+
+**Checks:** 1,317 offline tests passed; 25 skipped. All 186 focused tests passed, including local PostgreSQL tests. Build and native typecheck passed.
+
+Next, Clerk must resolve the API block, and safe database binding and Hasura JWT compatibility must be established before deployment. Details are in `disposable-live.md`.

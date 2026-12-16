@@ -68,6 +68,7 @@ ALTER TABLE harmonise_test.provenance DROP COLUMN deleted_at;
 ALTER TABLE harmonise_test.runs
   DROP COLUMN completed_at,
   DROP COLUMN cleanup_capability,
+  DROP COLUMN baseline_captured,
   DROP COLUMN baseline_event_ids,
   DROP COLUMN baseline_availability_venues;
 ALTER TABLE harmonise_test.mutation_history

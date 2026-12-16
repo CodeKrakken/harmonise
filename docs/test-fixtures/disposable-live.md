@@ -1,5 +1,45 @@
 # Disposable marketplace live-test preparation
 
+## Milestone 6 continuation - 2026-12-16
+
+**Not complete.** The newly supplied owner credential connected read-only through
+the Neon provider-reported pooled endpoint, with TLS certificate verification.
+The control plane reported the approved project, branch and database; the
+connected database and non-runtime login matched expectations, and the login
+reported database ownership and role-creation privileges. PostgreSQL custom
+settings also matched, but do not independently prove branch identity. The
+connection-binding and disposable isolation gates remain unresolved.
+
+The database has the session-provenance schema and an expired run with three
+expired session enrollments and no provenance records. The cleanup migration
+is not deployed. Its local version now refuses reconciliation and cleanup for
+runs created before its starting-baseline trigger: a snapshot taken later
+cannot establish what existed when such a run began. Those historical runs
+require manual investigation; they are not made cleanup-eligible by the
+migration. Newly created runs capture their baseline before use.
+
+The existing Hasura test project accepted read-only configuration and metadata
+requests. It uses the existing JSON claims namespace, has one default PostgreSQL
+source, and has no tracked test-only functions. Its issuer, JWKS and database
+session-claim propagation remain unverified. Replacing namespace extraction
+with the reviewed session-token claims map could break existing template-token
+clients, so the existing project's JWT configuration and source were not
+changed. This does not establish that a compatible single-project configuration
+is impossible.
+
+The Clerk Backend API returned HTTP 403 with the client-signature block on this
+machine. Fresh sessions and their instance identity could not be verified or
+enrolled. The operator connection and active-run inputs are not configured;
+the existing operator logins have not been independently verified as
+restricted. The live guard and marketplace provenance gate remain in place.
+No migration, role or metadata change, session enrollment, live test or source
+switch was performed.
+
+Offline verification: 1,317 tests passed and 25 skipped in the regular suite;
+186 focused tests passed with local PostgreSQL enabled, including concurrency
+and cleanup tests. Web build and native typecheck passed. These checks do not
+prove live isolation or authorize a deployment.
+
 ## Latest Milestone 6 continuation
 
 The verified Neon target remains the isolated test project

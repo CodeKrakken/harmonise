@@ -11,6 +11,7 @@ const slot = "44444444-4444-4444-8444-444444444444";
 const application = "55555555-5555-4555-8555-555555555555";
 const venueRequest = "66666666-6666-4666-8666-666666666666";
 const baselineEvent = "77777777-7777-4777-8777-777777777777";
+let legacyBaselineCaptured: unknown;
 
 function session(user: string, id = user) {
   return JSON.stringify({
@@ -46,7 +47,11 @@ describe("test-only session provenance migration", () => {
     }
     await db.exec("CREATE ROLE harmonise_test_runtime; CREATE ROLE harmonise_test_operator; CREATE ROLE test_untrusted");
     await db.exec(await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
+    await db.query("INSERT INTO harmonise_test.runs(id, expires_at) VALUES ($1, now())", [run]);
     await db.exec(await readFile("hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
+    legacyBaselineCaptured = (await db.query<{ baseline_captured: boolean }>(
+      "SELECT baseline_captured FROM harmonise_test.runs WHERE id = $1", [run],
+    )).rows[0]?.baseline_captured;
   }, 30_000);
 
   beforeEach(async () => {
@@ -319,18 +324,35 @@ describe("test-only session provenance migration", () => {
       await db.exec("RESET ROLE");
     }
 
-    expect((await db.query("SELECT id FROM public.events WHERE id = ANY($1::uuid[])",
+    expect((await db.query<{ id: string }>("SELECT id FROM public.events WHERE id = ANY($1::uuid[])",
       [[event, otherEvent, baselineEvent]])).rows.map((row) => row.id).sort())
       .toEqual([baselineEvent, otherEvent].sort());
     expect((await db.query("SELECT id FROM public.performance_slots WHERE id = $1", [otherSlot])).rows)
       .toHaveLength(1);
     expect((await db.query("SELECT id FROM public.performance_slots WHERE id = $1", [slot])).rows)
       .toEqual([]);
-    expect((await db.query("SELECT deleted_at FROM harmonise_test.provenance WHERE run_id = $1", [run]))
+    expect((await db.query<{ deleted_at: Date | null }>("SELECT deleted_at FROM harmonise_test.provenance WHERE run_id = $1", [run]))
       .rows.every((row) => row.deleted_at !== null)).toBe(true);
-    expect((await db.query("SELECT operation FROM harmonise_test.mutation_history WHERE run_id = $1", [run]))
+    expect((await db.query<{ operation: string }>("SELECT operation FROM harmonise_test.mutation_history WHERE run_id = $1", [run]))
       .rows.some((row) => row.operation === "DELETE")).toBe(true);
     expect((await db.query("SELECT venue_id FROM public.venue_availability")).rows).toEqual([]);
+  });
+
+  it("refuses reconciliation and cleanup for runs without a starting baseline", async () => {
+    expect(legacyBaselineCaptured).toBe(false);
+    await db.query("UPDATE harmonise_test.runs SET baseline_captured = false WHERE id = $1", [run]);
+    await db.exec("SET ROLE harmonise_test_operator");
+    try {
+      await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+      await expect(db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run]))
+        .rejects.toThrow("no verified starting baseline");
+      await expect(db.query("SELECT harmonise_test.cleanup_run($1)", [run]))
+        .rejects.toThrow("no verified starting baseline");
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [baselineEvent])).rows)
+      .toHaveLength(1);
   });
 
   it("detects an unmarked root event created after the run baseline", async () => {
