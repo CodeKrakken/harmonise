@@ -45,6 +45,59 @@ describe("native authenticated backend", () => {
       .toBe("Bearer second-token");
   });
 
+  it("uses the existing Hasura stores for authenticated dashboard summaries", async () => {
+    const getToken = vi.fn().mockResolvedValue("dashboard-token");
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string; variables: Record<string, unknown> } =
+        JSON.parse(String(init?.body));
+      if (request.query.includes("CompletedEventHistory")) {
+        expect(request.variables.profileId).toBe(identity.id);
+        return response({ data: { completed_event_history: [] } });
+      }
+      if (request.query.includes("ProfileReviews")) {
+        expect(request.variables.profileId).toBe(identity.id);
+        return response({ data: { reviews: [] } });
+      }
+      if (request.query.includes("ReviewReputation")) {
+        expect(request.variables.profileId).toBe(identity.id);
+        return response({ data: { review_reputation: [] } });
+      }
+      expect(request.query).toContain("query TicketInventory");
+      expect(request.variables.eventId).toBe("event-1");
+      return response({ data: { ticket_types: [], ticket_availability: [] } });
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken, isSessionActive: () => true, fetcher,
+    });
+
+    await expect(backend.dashboard.getEventHistory(identity.id)).resolves.toEqual([]);
+    await expect(backend.dashboard.getReviews(identity.id)).resolves.toEqual([]);
+    await expect(backend.dashboard.getReputation(identity.id)).resolves.toEqual({
+      average: 0, reviewCount: 0,
+    });
+    await expect(backend.dashboard.getTicketInventory("event-1")).resolves.toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(getToken).toHaveBeenCalledTimes(4);
+    expect(getToken).toHaveBeenCalledWith({ template: "hasura" });
+  });
+
+  it("does not allow dashboard profile reads for another account", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken: async () => "token", isSessionActive: () => true, fetcher,
+    });
+
+    await expect(backend.dashboard.getEventHistory("other-user"))
+      .rejects.toThrow("Dashboard profile does not match the signed-in user.");
+    await expect(backend.dashboard.getReviews("other-user"))
+      .rejects.toThrow("Dashboard profile does not match the signed-in user.");
+    await expect(backend.dashboard.getReputation("other-user"))
+      .rejects.toThrow("Dashboard profile does not match the signed-in user.");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("uses the signed session and protected mutation in controlled test mode", async () => {
     const userId = "user_3NCHELukSMVhUMljqjxzWVcOUck";
     const eventId = "11111111-1111-4111-8111-111111111111";

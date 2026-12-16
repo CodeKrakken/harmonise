@@ -74,7 +74,7 @@ describe("marketplace cancellation test mutations", () => {
       .saveVenueAvailability("venue", true, ["2040-01-01"]);
     expect(request.mock.calls[0][0]).toContain("save_venue_availability: test_save_venue_availability(args: $args)");
     expect(request.mock.calls[0][1]).toEqual({
-      args: { requested_calendar_enabled: true, requested_dates: ["2040-01-01"] },
+      args: { requested_calendar_enabled: true, requested_dates: "{2040-01-01}" },
     });
   });
 

@@ -16904,3 +16904,232 @@ A live test exposed an availability input mismatch: Hasura expects PostgreSQL `d
 - Deployment record/config: `jwt-config.json`, `disposable-live.md`
 
 No dependencies changed. No external access blocker remains.
+
+===========
+MILESTONE 7
+============
+
+==========
+PROMPT
+=========
+
+# Milestone 7 — Native dashboards
+
+Implement Milestone 7 of the React Native migration: migrate the existing band, promoter and venue dashboards into the Expo React Native application.
+
+Complete the implementation and verification. Do not stop after investigation, planning or reporting potential work.
+
+## Objective
+
+The existing Harmonise web application already has three dashboards connected to live Hasura data. This milestone brings that existing functionality into the native application.
+
+Preserve the existing dashboard functionality, information, behaviour and design conventions. Translate the interfaces into appropriate React Native components rather than attempting to reuse web-only components.
+
+The native application must use the existing authenticated Hasura integration and native stores established in previous migration milestones.
+
+## 1. Inspect the existing implementation
+
+Keep repository inspection focused on the files needed for this milestone:
+
+- The existing web `SharedDashboard` and its supporting components.
+- Existing dashboard data stores, types, queries and tests.
+- The native navigation and screen structure.
+- Native stores and backend integration established in Milestones 4–6.
+- Existing native UI and testing conventions.
+
+Use the web implementation as the reference for expected functionality and behaviour. Use the native implementation as the reference for architecture and presentation.
+
+Identify the existing functionality that can be reused. Do not duplicate business logic or introduce a second dashboard data layer unnecessarily.
+
+## 2. Implement the three native dashboards
+
+### Band dashboard
+
+Display:
+
+- Available gigs.
+- Submitted applications and their statuses.
+- Invitations.
+- Upcoming confirmed bookings.
+- Past performances.
+- Reviews and reputation.
+
+### Promoter dashboard
+
+Display:
+
+- Events and performance slots.
+- Band applications and invitations.
+- Confirmed bookings.
+- Venue applications, requests and booking statuses.
+- Ticket types, quantities and sales/reservations.
+- Reviews and reputation.
+
+### Venue dashboard
+
+Display:
+
+- Venue availability.
+- Incoming booking requests and their statuses.
+- Upcoming confirmed events.
+- Event history.
+- Reviews and reputation.
+
+Only display information appropriate to the signed-in account and its permissions.
+
+## 3. Data and behaviour
+
+- Retrieve dashboard information from the existing Hasura-backed stores.
+- Preserve account-scoped access and existing authentication.
+- Do not use localStorage or introduce a local/demo data source for authenticated dashboards.
+- Preserve the existing distinction between authenticated remote accounts and any intentionally retained local/demo functionality.
+- Ensure dashboard refresh reloads the relevant dashboard information, including ticketing and reputation summaries.
+- Ensure changes made through existing workflows are reflected when dashboard data is refreshed.
+- Preserve existing status meanings, filtering and sorting behaviour.
+- Use the existing native navigation to connect dashboard information to the relevant screens and workflows where those screens already exist.
+- Handle loading, empty and error states properly.
+- Prevent stale data from one account appearing after sign-out or account changes.
+
+Do not invent new business rules or data fields.
+
+## 4. UI implementation
+
+- Use React Native components and established native styling conventions.
+- Preserve the existing dashboard information hierarchy and overall design.
+- Make the dashboards usable on normal mobile screen sizes.
+- Keep role-specific sections clear and navigable.
+- Reuse existing native components where appropriate.
+- Avoid unnecessary dependencies, abstractions and duplicated components.
+
+Do not redesign the dashboards or introduce unrelated functionality.
+
+## 5. Testing
+
+Use the existing test infrastructure and conventions.
+
+Add or update tests covering:
+
+- Correct dashboard selection for all three account types.
+- Correct retrieval and display of each role's dashboard data.
+- Filtering and account scoping.
+- Loading, empty and error states.
+- Dashboard refresh.
+- Ticketing and reputation summaries.
+- Navigation from dashboard sections into existing native workflows.
+- Account isolation, including ensuring one user's data cannot appear in another user's dashboard.
+- Relevant updates after applications, invitations, booking decisions, completed events, reviews and ticket reservations.
+
+Use mocked backend responses for deterministic tests. Do not make tests dependent on production services.
+
+Follow test-driven development where practical. Preserve the existing coverage target without expanding the task into unrelated test-suite repairs.
+
+## 6. Constraints
+
+- Work on the existing `copilot-build` branch.
+- Implement Milestone 7 only.
+- Do not begin Milestone 8 (native ticketing and reviews).
+- Do not modify Hasura schemas, database migrations, metadata or permissions.
+- Do not change Clerk authentication or the established native backend architecture.
+- Do not access or modify production configuration or data.
+- Do not modify the web application unless a genuine shared-code integration defect makes it unavoidable.
+- Do not migrate unrelated localStorage functionality.
+- Do not introduce payment processing.
+- Do not upgrade unrelated dependencies.
+- Do not use TypeScript `any`.
+- Use the cheapest capable Copilot model.
+- Resolve ordinary implementation decisions autonomously. Do not stop to ask me about decisions that can be made from the existing code and established architecture.
+
+If a genuine external dependency prevents completion, finish all repository-side work and isolate that dependency precisely. Do not use speculative blockers as a reason to leave implementable work unfinished.
+
+## 7. Verification
+
+Run the relevant verification commands rather than merely providing commands for me to run.
+
+At minimum:
+
+- Focused native dashboard tests.
+- Native TypeScript check.
+- Full existing unit test suite.
+- Existing web production build as a regression check.
+- Expo export checks for both iOS and Android.
+
+Investigate and fix failures caused by this milestone. Do not make unrelated changes merely to eliminate pre-existing failures.
+
+Do not claim a check passed unless it was actually run. Clearly distinguish implementation tests from live-device or external-service verification.
+
+## 8. Completion criteria
+
+Milestone 7 is complete when:
+
+- All three role-specific native dashboards are implemented.
+- They display the existing dashboard information using the authenticated Hasura-backed stores.
+- Refresh and navigation work correctly.
+- Loading, empty and error states are handled.
+- Account isolation is preserved.
+- Tests and applicable build/type checks pass.
+- The existing web application remains functional.
+
+## 9. Completion report
+
+When finished, report:
+
+1. Dashboard functionality implemented for each role.
+2. How dashboard data is retrieved and refreshed.
+3. How navigation connects dashboards to existing native screens.
+4. Account-isolation measures and tests.
+5. Files created or modified.
+6. Dependencies added or changed, if any.
+7. Verification commands run and their actual results.
+8. Any remaining limitations or external steps.
+
+Update `react-native-migration.txt` with the completed Milestone 7 work and its verification results.
+
+Stop after Milestone 7. Do not begin Milestone 8.
+
+==========
+RESPONSE
+=========
+
+## Milestone 7 complete
+
+Implemented role-specific native dashboards using the existing authenticated Hasura backend and shared stores. No application authentication, backend schemas, migrations, Hasura metadata, permissions, production configuration or web runtime code was changed.
+
+### Dashboard behavior
+
+- **Band:** available gigs, own applications and invitations with statuses, upcoming confirmed bookings, completed performances, reviews and reputation.
+- **Promoter:** owned events and performance slots, applications and invitations, confirmed bookings, venue requests, ticket types and reservation totals, reviews and reputation.
+- **Venue:** availability, own incoming booking requests, upcoming confirmed events, event history, reviews and reputation.
+- Dashboard loads on focus and refresh, including ticket inventory and reputation. Marketplace workflow refresh notifications also reload dashboard data. Loading, empty, primary-data error and review/ticket error states are shown.
+- Sections navigate to existing native event, application, booking, venue-booking, history and profile screens.
+- Results are filtered by signed-in account and role. Dashboard profile queries reject IDs other than the authenticated Clerk user; promoter ticket inventory is queried only for that promoter's events. Account/backend changes invalidate prior screen data and stale requests are ignored.
+
+### Files created
+
+- `native/DashboardScreen.tsx`
+- `native/DashboardScreen.test.tsx`
+- `native/routes.ts`
+
+### Files modified
+
+- `native/App.tsx`
+- `native/App.test.tsx`
+- `native/backend.ts`
+- `native/backend.test.ts`
+- `native/tsconfig.json`
+- `backend/hasura/marketplaceCancellationHarness.test.ts`
+- `frontend/components/SharedVenueBookings/SharedVenueBookings.test.tsx`
+- `react-native-migration.txt`
+
+The two existing availability test fixtures were aligned with the shared Hasura `date[]` input encoding; no web application runtime files were changed. No dependencies were added, removed or changed.
+
+### Verification
+
+- `npm exec -- vitest run --root native` — **158 passed across 13 files**
+- `npm run native:typecheck` — **passed**
+- `npm test` — **1,318 passed, 25 skipped, 0 failed** (74 test files passed; 3 skipped)
+- `npm run build` — **passed**; existing React Native Web directive and bundle-size warnings remain
+- `cd native && ./node_modules/.bin/expo export --platform ios --output-dir /tmp/harmonise-native-ios-export` — **passed**
+- `cd native && ./node_modules/.bin/expo export --platform android --output-dir /tmp/harmonise-native-android-export` — **passed**
+- `git diff --check` — **passed**
+
+Expo successfully bundled both mobile platforms. No physical device or simulator launch was performed.

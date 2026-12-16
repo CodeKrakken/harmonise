@@ -189,10 +189,14 @@ describe("SharedVenueBookings", () => {
       }
       const args = variables?.args as {
         requested_calendar_enabled: boolean;
-        requested_dates: string[];
+        requested_dates: string;
       };
+      if (!/^\{(?:\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*)?\}$/.test(args.requested_dates)) {
+        throw new Error("Invalid PostgreSQL date array.");
+      }
       calendarEnabled = args.requested_calendar_enabled;
-      dates = args.requested_dates;
+      const dateValues = args.requested_dates.slice(1, -1);
+      dates = dateValues ? dateValues.split(",") : [];
       return { save_venue_availability: [{ venue_id: venue.id }] };
     });
     render(

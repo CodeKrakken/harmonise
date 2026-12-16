@@ -1,6 +1,8 @@
 import React, { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocalAccount } from "../shared.types";
+import type { DashboardDestination } from "./routes";
 import type { LocalStoreAccess } from "./storage";
 
 const mocks = vi.hoisted(() => {
@@ -62,6 +64,21 @@ vi.mock("@react-navigation/native", () => ({
 vi.mock("./ProfileScreen", () => ({
   ProfileContext: React.createContext(null),
   ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
+}));
+vi.mock("./DashboardScreen", () => ({
+  DashboardScreen: ({ account, onNavigate }: {
+    account: LocalAccount | undefined;
+    onNavigate: (destination: DashboardDestination) => void;
+  }) => React.createElement(React.Fragment, null,
+    React.createElement("Text", null, "Native dashboard"),
+    React.createElement("Button", { title: "Profiles", onPress: () => onNavigate("Profiles") }),
+    React.createElement("Button", { title: "Events", onPress: () => onNavigate("Events") }),
+    React.createElement("Button", { title: "Bookings", onPress: () => onNavigate("Bookings") }),
+    account && React.createElement("Button", {
+      title: "Booking history", onPress: () => onNavigate("BookingHistory"),
+    }),
+    (account?.accountType === "venue" || account?.accountType === "promoter") &&
+      React.createElement("Button", { title: "Venue bookings", onPress: () => onNavigate("VenueBookings") })),
 }));
 vi.mock("./EventsScreen", () => ({
   EventsScreen: ({ onManageEvents, onApplications, onApply, refreshVersion }: {

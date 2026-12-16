@@ -1,6 +1,9 @@
 import { createAccountProfileStore } from "../backend/hasura/accountProfileStore";
+import { createSharedEventHistoryStore } from "../backend/hasura/eventHistoryStore";
 import { createEventBookingStore } from "../backend/hasura/eventBookingStore";
 import { createHasuraClient } from "../backend/hasura/hasuraClient";
+import { createSharedReviewStore } from "../backend/hasura/reviewStore";
+import { createSharedTicketStore } from "../backend/hasura/ticketStore";
 import type { Profile } from "../shared.types";
 import { loadAccount } from "./account";
 import type { AccountIdentity } from "./account";
@@ -38,9 +41,31 @@ function createNativeBackend({
     },
   });
   const profiles = createAccountProfileStore(client);
+  const eventHistory = createSharedEventHistoryStore(client);
+  const reviews = createSharedReviewStore(client);
+  const tickets = createSharedTicketStore(client);
+
+  function requireOwnProfile(profileId: string): void {
+    if (profileId !== userId) throw new Error("Dashboard profile does not match the signed-in user.");
+  }
 
   return {
     marketplace: createEventBookingStore(client, { testOnly: testOnlySession }),
+    dashboard: {
+      async getEventHistory(profileId: string) {
+        requireOwnProfile(profileId);
+        return eventHistory.getForProfile(profileId);
+      },
+      async getReviews(profileId: string) {
+        requireOwnProfile(profileId);
+        return reviews.getForProfile(profileId);
+      },
+      async getReputation(profileId: string) {
+        requireOwnProfile(profileId);
+        return reviews.getReputationFor(profileId);
+      },
+      getTicketInventory: tickets.getInventory,
+    },
     loadAccount(identity: AccountIdentity) {
       if (identity.id !== userId) throw new Error("Account does not match the signed-in user.");
       if (testOnlySession) {
