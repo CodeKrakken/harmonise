@@ -135,6 +135,17 @@ describe("Neon control-plane branch reader", () => {
       .rejects.toThrow(/^Neon identity request failed\.$/);
   });
 
+  it("rejects non-object identity responses and missing database lists", async () => {
+    const invalidProject = responses({ "/projects/separate-project": null });
+    await expect(createNeonBranchReader(target, origin, "secret", invalidProject)())
+      .rejects.toThrow("Neon returned incomplete identity evidence.");
+    const noDatabases = responses({
+      "/projects/separate-project/branches/br-disposable/databases": { databases: null },
+    });
+    await expect(createNeonBranchReader(target, origin, "secret", noDatabases)())
+      .rejects.toThrow("Neon database identity does not match.");
+  });
+
   it("rejects inconsistent project, lineage, parent and database evidence", async () => {
     const prefix = "/projects/separate-project";
     const cases = [

@@ -2,9 +2,10 @@
 import { mkdirSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { appendLedger, createLedger, readLedger, unresolvedOperations, validateLedgerData, EXISTING_TEST_IDENTITY } from "./disposableLedger";
 import type { ClerkCreation, Header, ExistingTestIdentityEvidence } from "./disposableLedger";
+import * as disposableLedger from "./disposableLedger";
 import { journaledMutation } from "./journaledMutation";
 import { journalMarketplaceMutation, reconcileInterruptedMarketplaceRun } from "./marketplaceRunJournal";
 
@@ -50,6 +51,68 @@ const creationObserved: ClerkCreation = {
 };
 
 describe("private fixture ledger", () => {
+  it("rejects empty marketplace ledger paths and operation keys before reading", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    await expect(journalMarketplaceMutation(" ", "publish", "key", [], async () => 1, () => []))
+      .rejects.toThrow("A private run ledger is required.");
+    await expect(journalMarketplaceMutation(path, "publish", " ", [], async () => 1, () => []))
+      .rejects.toThrow("A unique marketplace operation key is required.");
+  });
+
+  it("rejects a repeated marketplace mutation for the same records", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const eventId = "d3000000-0000-4000-8000-000000000004";
+    appendLedger(path, { kind: "record", table: "events", id: eventId, parents: [] });
+    const operationId = "e8f610a7-322f-48f6-8ca6-315b568bc01e";
+    appendLedger(path, { kind: "operation", id: operationId, action: "publish", status: "started", records: [eventId] });
+    appendLedger(path, { kind: "operation", id: operationId, action: "publish", status: "succeeded", records: [eventId] });
+    await expect(journalMarketplaceMutation(
+      path,
+      "publish",
+      "publish:event",
+      [eventId],
+      async () => "unused",
+      () => [],
+    )).rejects.toThrow("Duplicate marketplace operation attempt.");
+  });
+
+  it("preserves mutation and ledger-write failures when journaling an unknown result", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    const originalAppend = appendLedger;
+    const spy = vi.spyOn(disposableLedger, "appendLedger").mockImplementation((ledgerPath, entry) => {
+      if (entry.kind === "operation" && entry.status === "unknown") {
+        throw new Error("unknown outcome write failed");
+      }
+      originalAppend(ledgerPath, entry);
+    });
+    try {
+      await expect(journaledMutation(
+        path,
+        "publish",
+        [],
+        async () => { throw new Error("mutation failed"); },
+        () => [],
+      )).rejects.toThrow(AggregateError);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("reports incomplete interrupted operation evidence for a missing ledger entry", async () => {
+    const path = pathForTest();
+    createLedger(path, header);
+    appendLedger(path, creationStarted);
+    await expect(reconcileInterruptedMarketplaceRun(path, async () => ({ state: "unknown" })))
+      .resolves.toEqual([{
+        operationId: creationStarted.operationId,
+        status: "manual-review",
+        reason: "Interrupted operation evidence is incomplete.",
+      }]);
+  });
+
   it("keeps a lost marketplace outcome unresolved without trusted reconciliation", async () => {
     const path = pathForTest();
     createLedger(path, header);

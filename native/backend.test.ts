@@ -146,6 +146,25 @@ describe("native authenticated backend", () => {
       .toThrow("Profile changes are disabled");
   });
 
+  it("returns an existing approved account in controlled test mode", async () => {
+    const userId = "user_3NCFaE9CfjuK2zfTFxlk1DM4yWd";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ data: {
+      user_accounts_by_pk: {
+        id: userId, name: "Existing Band", email: "band@example.com", account_type: "band",
+      },
+    } }));
+    const backend = createNativeBackend({
+      endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId,
+      getToken: async () => "session-token", isSessionActive: () => true,
+      fetcher, testOnlySession: true,
+    });
+
+    await expect(backend.loadAccount({ ...identity, id: userId }))
+      .resolves.toEqual({
+        id: userId, username: "Existing Band", email: "band@example.com", accountType: "band",
+      });
+  });
+
   it("rejects marketplace requests when the session is unavailable or Hasura fails", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValue(response({ errors: [{ message: "permission denied" }] }));

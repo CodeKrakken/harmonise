@@ -17108,13 +17108,19 @@ Implemented role-specific native dashboards using the existing authenticated Has
 - `native/DashboardScreen.tsx`
 - `native/DashboardScreen.test.tsx`
 - `native/routes.ts`
+- `native/AppConfig.test.tsx`
+- `native/index.test.ts`
 
 ### Files modified
 
 - `native/App.tsx`
 - `native/App.test.tsx`
+- `native/ProfileScreen.test.tsx`
+- `native/VenueBookingsScreen.test.tsx`
+- `native/account.test.ts`
 - `native/backend.ts`
 - `native/backend.test.ts`
+- `native/storage.test.ts`
 - `native/tsconfig.json`
 - `backend/hasura/marketplaceCancellationHarness.test.ts`
 - `frontend/components/SharedVenueBookings/SharedVenueBookings.test.tsx`
@@ -17124,7 +17130,7 @@ The two existing availability test fixtures were aligned with the shared Hasura 
 
 ### Verification
 
-- `npm exec -- vitest run --root native` — **158 passed across 13 files**
+- `npm exec -- vitest run --root native --coverage --coverage.include='**/*.{ts,tsx}' --coverage.reporter=text` — **183 passed across 15 files; all 1,024 native source lines covered (100% line coverage) and all functions covered. Overall statements: 97.06%; branches: 92.57%.**
 - `npm run native:typecheck` — **passed**
 - `npm test` — **1,318 passed, 25 skipped, 0 failed** (74 test files passed; 3 skipped)
 - `npm run build` — **passed**; existing React Native Web directive and bundle-size warnings remain

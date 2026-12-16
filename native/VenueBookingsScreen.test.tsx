@@ -128,6 +128,21 @@ describe("native venue bookings", () => {
     expect(renderer?.root.findAllByProps({ title: "Accept request for Concert" })).toHaveLength(0);
   });
 
+  it("prevents a second venue mutation while the first is still pending", async () => {
+    let finish: (() => void) | undefined;
+    backend.marketplace.respondToVenue.mockReturnValueOnce(new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    await render();
+
+    await press("Accept request for Concert");
+    await press("Accept request for Concert");
+    expect(backend.marketplace.respondToVenue).toHaveBeenCalledOnce();
+
+    await act(async () => { finish?.(); });
+    expect(content()).toContain("Venue request accepted.");
+  });
+
   it("warns when request event details are not visible", async () => {
     backend.marketplace.getEvents.mockResolvedValue([]);
     await render();

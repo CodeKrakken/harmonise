@@ -74,10 +74,18 @@ describe("disabled Hasura source probe", () => {
 
   it("rejects incorrect or ambiguous source mapping and runtime role", async () => {
     const cases: Record<string, unknown>[] = [
+      { "/v1/metadata": null },
+      { "/v1/metadata": { resource_version: 0, metadata: { version: 3, sources: [source] } } },
       { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [] } } },
       { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [source, source] } } },
+      { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{ ...source, name: "other" }] } } },
+      { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{
+        ...source, configuration: { connection_info: { database_url: null } },
+      }] } } },
       { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{ ...source, configuration: { ...source.configuration, read_replicas: [{}] } }] } } },
       { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{ ...source, configuration: { ...source.configuration, connection_template: {} } }] } } },
+      { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{ ...source, configuration: { ...source.configuration, connection_set: [{}] } }] } } },
+      { "/v1/metadata": { resource_version: 1, metadata: { version: 3, sources: [{ ...source, configuration: { ...source.configuration, connection_set: "invalid" } }] } } },
       { "/v2/query": { ...identity, result: [identity.result[0], [target.project, "br-other", target.database, target.role, target.role]] } },
       { "/v2/query": { ...identity, result: [identity.result[0], [target.project, target.branch, "otherdb", target.role, target.role]] } },
       { "/v2/query": { ...identity, result: [identity.result[0], [target.project, target.branch, target.database, "neondb_owner", "neondb_owner"]] } },

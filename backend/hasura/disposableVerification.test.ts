@@ -234,6 +234,58 @@ describe("disposable verification interfaces", () => {
     await expect(verifyDisposableIsolation(approval, { header, entries }, duplicates)).rejects.toThrow(/inventory/);
   });
 
+  it("rejects incomplete inventory pages and invalid or mismatched user evidence", async () => {
+    const invalidPage = readers();
+    vi.spyOn(invalidPage, "clerkUsers").mockResolvedValueOnce(JSON.parse('{"users":null,"next":null}'));
+    await expect(verifyDisposableIsolation(approval, { header, entries }, invalidPage))
+      .rejects.toThrow("Clerk user inventory is incomplete.");
+
+    const malformed = readers();
+    const page = await malformed.clerkUsers(null);
+    malformed.clerkUsers = async () => ({
+      ...page,
+      users: [...page.users, { id: "invalid-id", emails: ["x@example.test"] }],
+    });
+    await expect(verifyDisposableIsolation(approval, { header, entries }, malformed))
+      .rejects.toThrow("Clerk user inventory is invalid.");
+
+    const wrongEmail = readers();
+    wrongEmail.clerkUsers = async () => ({
+      ...page,
+      users: page.users.map((user) => user.id === "user_band"
+        ? { ...user, emails: ["wrong@example.test"] }
+        : user),
+    });
+    await expect(verifyDisposableIsolation(approval, { header, entries }, wrongEmail))
+      .rejects.toThrow("Disposable Clerk identity does not match the ledger.");
+  });
+
+  it("refuses runtime privileges that do not match the approved policy", async () => {
+    const source = readers();
+    const runtime = await source.runtime();
+    source.runtime = async () => ({
+      ...runtime,
+      privileges: runtime.privileges.map((entry) => ({ ...entry, allowed: true })),
+    });
+    await expect(verifyDisposableIsolation(approval, { header, entries }, source))
+      .rejects.toThrow("Runtime privilege evidence does not match the reviewed policy.");
+    expect(source.clerkInstance).not.toHaveBeenCalled();
+  });
+
+  it("does not continue when a fixture operation has an unresolved outcome", async () => {
+    const source = readers();
+    const pending: Entry = {
+      kind: "operation",
+      id: "e8f610a7-322f-48f6-8ca6-315b568bc01e",
+      action: "publish",
+      status: "started",
+      records: [],
+    };
+    await expect(verifyDisposableIsolation(approval, { header, entries: [...entries, pending] }, source))
+      .rejects.toThrow("Unresolved fixture operations require reconciliation.");
+    expect(source.branch).not.toHaveBeenCalled();
+  });
+
   it("stops if a cursor user disappears before the next page", async () => {
     const source = readers();
     const fetcher = vi.fn<typeof fetch>(async (input) => {

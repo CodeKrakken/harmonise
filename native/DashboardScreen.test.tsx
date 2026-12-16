@@ -195,7 +195,11 @@ afterEach(async () => {
   renderer = undefined;
 });
 
-async function renderDashboard(account: LocalAccount, selectedBackend = backend, refreshVersion = 0): Promise<void> {
+async function renderDashboard(
+  account: LocalAccount | undefined,
+  selectedBackend = backend,
+  refreshVersion = 0,
+): Promise<void> {
   await act(async () => {
     renderer = create(
       <DashboardScreen
@@ -271,6 +275,36 @@ describe("native role dashboards", () => {
     expect(backend.dashboard.getTicketInventory).not.toHaveBeenCalled();
   });
 
+  it("waits for an account and focused screen, then refreshes on pull-to-refresh", async () => {
+    navigation.focused = false;
+    await renderDashboard(undefined);
+
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading account" })).toBeDefined();
+    expect(backend.marketplace.getEvents).not.toHaveBeenCalled();
+
+    await act(async () => {
+      renderer?.update(
+        <DashboardScreen account={band} backend={backend} onNavigate={onNavigate} />,
+      );
+    });
+    expect(renderer?.root.findByType("ScrollView").props.refreshControl.props.enabled).toBe(false);
+    expect(backend.marketplace.getEvents).not.toHaveBeenCalled();
+
+    navigation.focused = true;
+    await act(async () => {
+      renderer?.update(
+        <DashboardScreen account={band} backend={backend} onNavigate={onNavigate} />,
+      );
+    });
+    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      renderer?.root.findByType("ScrollView").props.refreshControl.props.onRefresh();
+    });
+    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(2);
+    expect(renderer?.root.findByType("ScrollView").props.refreshControl.props.refreshing).toBe(false);
+  });
+
   it("shows loading and empty states without inventing account data", async () => {
     backend.marketplace.getEvents.mockReturnValue(new Promise(() => {}));
     await renderDashboard(band);
@@ -289,6 +323,127 @@ describe("native role dashboards", () => {
     expect(content()).toContain("No confirmed bookings yet.");
     expect(content()).toContain("No venue requests yet.");
     expect(content()).toContain("No reviews yet.");
+  });
+
+  it("shows band's empty states when the account has no marketplace activity", async () => {
+    backend.marketplace.getEvents.mockResolvedValue([]);
+    backend.marketplace.getApplications.mockResolvedValue([]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    backend.dashboard.getReviews.mockResolvedValue([]);
+    backend.dashboard.getReputation.mockResolvedValue({ average: 0, reviewCount: 0 });
+    await renderDashboard(band);
+
+    expect(content()).toContain("No available gigs right now.");
+    expect(content()).toContain("No applications yet.");
+    expect(content()).toContain("No invitations yet.");
+    expect(content()).toContain("No upcoming bookings yet.");
+    expect(content()).toContain("No completed performances yet.");
+    expect(content()).toContain("Not yet reviewed");
+    expect(content()).toContain("No reviews yet.");
+  });
+
+  it("uses plural review totals when reputation has multiple reviews", async () => {
+    backend.dashboard.getReputation.mockResolvedValue({ average: 4.5, reviewCount: 2 });
+    backend.dashboard.getReviews.mockResolvedValue([
+      review,
+      { ...review, id: "review-2", reviewerId: venue.id, feedback: "Another great performance." },
+    ]);
+    await renderDashboard(band);
+
+    expect(content()).toContain("4.5 from 2 reviews");
+    expect(content()).toContain("Another great performance.");
+  });
+
+  it("uses safe fallbacks when application events and slots are no longer available", async () => {
+    backend.marketplace.getEvents.mockResolvedValue([]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    backend.marketplace.getApplications.mockResolvedValue([
+      { ...applications[0], eventId: "missing-event", booking: undefined },
+      {
+        ...applications[0],
+        id: "application-with-booking-title",
+        eventId: "missing-booking-event",
+        booking: { ...bookings[0], eventTitle: "Saved booking event title" },
+      },
+      {
+        ...applications[1],
+        eventId: "missing-invitation-event",
+        slotId: "missing-invitation-slot",
+      },
+    ]);
+    await renderDashboard(band);
+
+    expect(content()).toContain("Event details unavailable");
+    expect(content()).toContain("Saved booking event title");
+    expect(content()).toContain("Performance slot unavailable");
+  });
+
+  it("shows each promoter application status and singular event totals", async () => {
+    const promoterApplications: GigApplication[] = [
+      { ...applications[0], id: "accepted", status: "accepted" },
+      { ...applications[0], id: "invited", status: "invited" },
+      { ...applications[0], id: "declined", status: "declined" },
+      { ...applications[0], id: "cancelled", status: "cancelled" },
+      { ...applications[0], id: "pending", status: "pending" },
+      {
+        ...applications[0],
+        id: "accepted-with-missing-slot",
+        eventId: completedEvent.id,
+        slotId: "missing-slot",
+        status: "accepted",
+      },
+    ];
+    backend.marketplace.getEvents.mockResolvedValue([event, completedEvent]);
+    backend.marketplace.getApplications.mockResolvedValue(promoterApplications);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    backend.marketplace.getVenueRequests.mockResolvedValue([
+      { ...venueRequests[0], status: "pending" },
+      { ...venueRequests[0], id: "rejected-request", eventId: completedEvent.id, status: "rejected" },
+    ]);
+    backend.dashboard.getReviews.mockResolvedValue([]);
+    backend.dashboard.getReputation.mockResolvedValue({ average: 0, reviewCount: 0 });
+    backend.dashboard.getTicketInventory.mockResolvedValue([]);
+    await renderDashboard(promoter);
+
+    expect(content()).toContain("Booking confirmed");
+    expect(content()).toContain("Invitation sent");
+    expect(content()).toContain("Application declined");
+    expect(content()).toContain("Application cancelled");
+    expect(content()).toContain("Application pending");
+    expect(content()).toContain("Performance slot unavailable");
+    expect(content()).toContain("5 band applications");
+    expect(content()).toContain("1 band application");
+    expect(content()).toContain("Venue request pending");
+    expect(content()).toContain("No active venue request");
+    expect(content()).toContain("No ticket types yet.");
+    expect(content()).toContain("No confirmed bookings yet.");
+    expect(content()).toContain("Not yet reviewed");
+  });
+
+  it("shows disabled and empty venue availability plus empty requests and history", async () => {
+    let calendarEnabled = false;
+    backend.marketplace.getEvents.mockResolvedValue([]);
+    backend.marketplace.getVenueRequests.mockResolvedValue([]);
+    backend.marketplace.getVenueAvailability.mockImplementation(async () => ({
+      venueId: venue.id,
+      calendarEnabled,
+      availableDates: [],
+    }));
+    backend.dashboard.getEventHistory.mockResolvedValue([]);
+    backend.dashboard.getReviews.mockResolvedValue([]);
+    backend.dashboard.getReputation.mockResolvedValue({ average: 0, reviewCount: 0 });
+    await renderDashboard(venue);
+
+    expect(content()).toContain("Open to requests on any date");
+    expect(content()).toContain("No venue booking requests yet.");
+    expect(content()).toContain("No upcoming events yet.");
+    expect(content()).toContain("No completed events yet.");
+    expect(content()).toContain("Not yet reviewed");
+
+    calendarEnabled = true;
+    await press("Refresh dashboard");
+    expect(content()).toContain("Availability calendar enabled");
+    expect(content()).toContain("No dates available.");
   });
 
   it("surfaces primary, ticket and reputation errors with refresh actions", async () => {
@@ -310,6 +465,22 @@ describe("native role dashboards", () => {
     expect(content()).toContain("Shared soul night");
     await press("Retry ticket totals");
     expect(backend.dashboard.getTicketInventory).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses fallback messages for failures that are not Error instances", async () => {
+    backend.marketplace.getEvents.mockImplementationOnce(() => Promise.reject("offline"));
+    await renderDashboard(band);
+    expect(content()).toContain("Could not load your dashboard.");
+
+    backend.dashboard.getReviews.mockImplementationOnce(() => Promise.reject(null));
+    backend.dashboard.getTicketInventory.mockImplementationOnce(() => Promise.reject(undefined));
+    await act(async () => {
+      renderer?.update(
+        <DashboardScreen account={promoter} backend={backend} onNavigate={onNavigate} />,
+      );
+    });
+    expect(content()).toContain("Could not load reputation.");
+    expect(content()).toContain("Could not load ticket totals.");
   });
 
   it("reloads marketplace, ticketing and reputation summaries on dashboard refresh", async () => {
@@ -369,15 +540,34 @@ describe("native role dashboards", () => {
     expect(content()).not.toContain("Band-only old gig");
   });
 
+  it("ignores a previous account's late request failure", async () => {
+    let rejectOld: ((reason: unknown) => void) | undefined;
+    backend.marketplace.getEvents
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectOld = reject; }))
+      .mockResolvedValueOnce([{ ...event, title: "Current promoter event" }]);
+    await renderDashboard(band);
+    await act(async () => {
+      renderer?.update(
+        <DashboardScreen account={promoter} backend={backend} onNavigate={onNavigate} />,
+      );
+    });
+    expect(content()).toContain("Current promoter event");
+
+    await act(async () => { rejectOld?.(new Error("Old account request failed.")); });
+    expect(content()).toContain("Current promoter event");
+    expect(content()).not.toContain("Old account request failed.");
+  });
+
   it("navigates dashboard sections into existing native workflows", async () => {
     await renderDashboard(band);
     await press("Browse gigs");
     await press("Applications and invitations");
+    await press("View invitations");
     await press("View bookings");
     await press("View booking history");
     await press("View profile");
     expect(onNavigate.mock.calls.map(([destination]) => destination)).toEqual([
-      "Events", "Applications", "Bookings", "BookingHistory", "Profiles",
+      "Events", "Applications", "Applications", "Bookings", "BookingHistory", "Profiles",
     ]);
 
     await act(async () => {
@@ -386,8 +576,23 @@ describe("native role dashboards", () => {
       );
     });
     await press("Manage events");
+    await press("Applications and invitations");
+    await press("View bookings");
+    await press("View booking history");
     await press("Manage venue bookings");
     expect(onNavigate).toHaveBeenLastCalledWith("VenueBookings");
     expect(onNavigate).toHaveBeenCalledWith("ManageEvents");
+    expect(onNavigate).toHaveBeenCalledWith("Bookings");
+    expect(onNavigate).toHaveBeenCalledWith("BookingHistory");
+
+    await act(async () => {
+      renderer?.update(
+        <DashboardScreen account={venue} backend={backend} onNavigate={onNavigate} />,
+      );
+    });
+    await press("Manage availability and requests");
+    await press("View booking history");
+    expect(onNavigate).toHaveBeenLastCalledWith("BookingHistory");
+    expect(onNavigate).toHaveBeenCalledWith("VenueBookings");
   });
 });

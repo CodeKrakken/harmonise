@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { loadLiveTestConfig, readLiveTestConfig } from "./liveTestConfig";
+import { describe, expect, it, vi } from "vitest";
+import { loadLiveTestConfig, readLiveTestConfig, readLiveTestEnvironment } from "./liveTestConfig";
 
 const clerkKey = `pk_test_${Buffer.from("mighty-sparrow-6930.clerk.accounts.dev$").toString("base64")}`;
 const valid = {
@@ -63,5 +63,25 @@ describe("live test configuration", () => {
       return Object.entries(valid).map(([key, value]) => `${key}=${value}`).join("\n");
     })).toThrow(/disabled/);
     expect(reads).toHaveLength(0);
+  });
+
+  it("parses a private environment file and lets process values take precedence", () => {
+    vi.stubEnv("HARMONISE_LIVE_CONFIRMATION", "process-value");
+    try {
+      expect(readLiveTestEnvironment(() => "HARMONISE_LIVE_CONFIRMATION=file-value"))
+        .toMatchObject({ HARMONISE_LIVE_CONFIRMATION: "process-value" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reports an unavailable private environment file without leaking read errors", () => {
+    expect(() => readLiveTestEnvironment(() => { throw new Error("sensitive filesystem detail"); }))
+      .toThrow("Live tests require");
+    try {
+      readLiveTestEnvironment(() => { throw new Error("sensitive filesystem detail"); });
+    } catch (error) {
+      expect(String(error)).not.toContain("sensitive filesystem detail");
+    }
   });
 });

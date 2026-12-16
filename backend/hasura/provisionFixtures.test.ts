@@ -9,6 +9,7 @@ import {
   provisionFixtures,
   runFixtureProvisioningCli,
   validateFixtureLedger,
+  validateProvisionTarget,
 } from "./provisionFixtures";
 
 const runId = "0123456789abcdef0123456789abcdef";
@@ -94,6 +95,23 @@ describe("disposable fixture provisioning", () => {
     expect(() => validateFixtureLedger(overlap)).toThrow(/overlap/);
   });
 
+  it.each([
+    [null, /ledger is invalid/i],
+    [{ ...ledger(), run_id: "not-a-run-id" }, /invalid run ID/i],
+    [{ ...ledger(), baseline_captured_at: null }, /no baseline capture time/i],
+    [{ ...ledger(), baseline_captured_at: "invalid" }, /invalid baseline capture time/i],
+    [{ ...ledger(), baseline_captured_at: "2999-01-01T00:00:00.000Z" }, /invalid baseline capture time/i],
+    [{ ...ledger(), protected_users: [] }, /protected-user baseline is incomplete/i],
+    [{ ...ledger(), protected_users: [{ clerk_id: "user_one", email: "one@example.test" }, null, {}] }, /protected-user baseline is incomplete/i],
+    [{ ...ledger(), fixtures: [] }, /exactly six fixtures/i],
+    [{ ...ledger(), fixtures: [null, ...ledger().fixtures.slice(1)] }, /invalid fixture/i],
+    [{ ...ledger(), fixtures: [{ ...ledger().fixtures[0], clerk_id: "invalid" }, ...ledger().fixtures.slice(1)] }, /invalid fixture identity/i],
+    [{ ...ledger(), fixtures: [{ ...ledger().fixtures[0], account_type: "unknown" }, ...ledger().fixtures.slice(1)] }, /invalid fixture identity/i],
+    [{ ...ledger(), fixtures: [ledger().fixtures[0], ledger().fixtures[0], ...ledger().fixtures.slice(2)] }, /duplicate fixture combination/i],
+  ])("rejects invalid fixture-ledger evidence %#", (value, message) => {
+    expect(() => validateFixtureLedger(value)).toThrow(message);
+  });
+
   it("builds exact account-only and role-profile mutations", () => {
     const value = ledger();
     validateFixtureLedger(value);
@@ -152,6 +170,86 @@ describe("disposable fixture provisioning", () => {
       execute: false,
       env: { ...env(), CLERK_SECRET_KEY: "sk_live_secret" },
     })).rejects.toThrow(/Clerk Development/);
+  });
+
+  it("rejects missing and wrong-instance Clerk publishable keys", () => {
+    expect(() => validateProvisionTarget({ ...env(), VITE_CLERK_PUBLISHABLE_KEY: "" }))
+      .toThrow("Fixture provisioning requires a Clerk Development publishable key.");
+    const other = `pk_test_${Buffer.from("other.clerk.accounts.dev").toString("base64")}`;
+    expect(() => validateProvisionTarget({ ...env(), VITE_CLERK_PUBLISHABLE_KEY: other }))
+      .toThrow("Fixture provisioning target is not the Clerk Development instance.");
+  });
+
+  it.each([
+    ["network failure", async () => { throw new Error("transport detail"); }, /request failed/],
+    ["HTTP failure", async () => jsonResponse({}, 503), /failed \(503\)/],
+    ["invalid JSON", async () => new Response("{"), /invalid fixture provisioning response/],
+    ["missing data", async () => jsonResponse({ data: null }), /no fixture provisioning data/],
+    ["missing profile", async (id: string) => jsonResponse({
+      data: { insert_user_accounts_one: { id }, insert_profiles_one: null },
+    }), /fixture profile ID/],
+    ["missing detail", async (id: string) => jsonResponse({
+      data: { insert_user_accounts_one: { id }, insert_profiles_one: { id }, insert_band_profiles_one: null },
+    }), /fixture detail profile ID/],
+  ])("rejects %s and revokes its session", async (_label, respond, message) => {
+    const fixture = ledger().fixtures[0];
+    let revoked = 0;
+    await expect(provisionFixtures({
+      ledger: ledger(),
+      execute: true,
+      env: env(),
+      readFile: async () => "mutation FixtureOperation",
+      fetcher: async () => respond(fixture.clerk_id),
+      tokenSourceFactory: () => ({
+        mintActive: async () => ({
+          userId: fixture.clerk_id,
+          token: jwt(fixture.clerk_id),
+          revoke: async () => { revoked += 1; },
+        }),
+      }),
+    })).rejects.toThrow(message);
+    expect(revoked).toBe(1);
+  });
+
+  it("rejects a token source identity that does not match the fixture", async () => {
+    const fixture = ledger().fixtures[0];
+    let revoked = 0;
+    await expect(provisionFixtures({
+      ledger: ledger(),
+      execute: true,
+      env: env(),
+      fetcher: async () => { throw new Error("unexpected request"); },
+      tokenSourceFactory: () => ({
+        mintActive: async () => ({
+          userId: "user_wrong",
+          token: jwt(fixture.clerk_id),
+          revoke: async () => { revoked += 1; },
+        }),
+      }),
+    })).rejects.toThrow("Clerk returned an identity that does not match the fixture ledger.");
+    expect(revoked).toBe(1);
+  });
+
+  it("fails when revoking an otherwise successfully provisioned fixture session fails", async () => {
+    const fixture = ledger().fixtures[0];
+    await expect(provisionFixtures({
+      ledger: ledger(),
+      execute: true,
+      env: env(),
+      readFile: async () => "mutation FixtureOperation",
+      fetcher: async () => jsonResponse({ data: {
+        insert_user_accounts_one: { id: fixture.clerk_id },
+        insert_profiles_one: { id: fixture.clerk_id },
+        insert_band_profiles_one: { profile_id: fixture.clerk_id },
+      } }),
+      tokenSourceFactory: () => ({
+        mintActive: async () => ({
+          userId: fixture.clerk_id,
+          token: jwt(fixture.clerk_id),
+          revoke: async () => { throw new Error("sensitive revocation detail"); },
+        }),
+      }),
+    })).rejects.toThrow("Clerk fixture session revocation failed.");
   });
 
   it("executes sequentially and verifies every returned ID", async () => {

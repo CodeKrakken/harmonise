@@ -409,6 +409,7 @@ describe("createEventBookingStore", () => {
     ] },
     { venue_availability: [{ venue_id: "venue", calendar_enabled: "false", available_dates: [] }] },
     { venue_availability: [{ venue_id: "venue", calendar_enabled: true, available_dates: ["2027-02-30"] }] },
+    { venue_availability: [{ venue_id: "venue", calendar_enabled: true, available_dates: ["not-a-date"] }] },
   ])("rejects malformed or unexpected venue availability data", async (response) => {
     await expect(createEventBookingStore(createClient(response).client)
       .getVenueAvailabilities(["venue"]))
@@ -423,6 +424,12 @@ describe("createEventBookingStore", () => {
     { response: { events: [{ ...eventRow, title: null }] }, operation: "events" },
     { response: { events: [{ ...eventRow, capacity: "100" }] }, operation: "events" },
     { response: { events: [{ ...eventRow, status: "unknown" }] }, operation: "events" },
+    { response: { events: [{
+      ...eventRow, status: "cancelled", status_before_cancellation: null, cancelled_at: timestamp,
+    }] }, operation: "events" },
+    { response: { events: [{
+      ...eventRow, status: "open", status_before_cancellation: "draft", cancelled_at: null,
+    }] }, operation: "events" },
     { response: { events: [{ ...eventRow, capacity: -1 }] }, operation: "events" },
     { response: { events: [{ ...eventRow, starts_at: "invalid" }] }, operation: "events" },
     { response: { events: [{ ...eventRow, performance_slots: null }] }, operation: "events" },
@@ -451,6 +458,9 @@ describe("createEventBookingStore", () => {
       ...applicationRow, status: "unknown",
     }] }, operation: "applications" },
     { response: { gig_applications: [{
+      ...applicationRow, status: "cancelled", status_before_cancellation: "declined",
+    }] }, operation: "applications" },
+    { response: { gig_applications: [{
       ...applicationRow, status: "accepted", invited_at: timestamp,
       responded_at: timestamp, confirmed_bookings: [bookingRow, bookingRow],
     }] }, operation: "applications" },
@@ -458,6 +468,10 @@ describe("createEventBookingStore", () => {
       ...bookingRow, financial_terms: { type: "fixed_fee", amountPence: -1 },
     }] }, operation: "bookings" },
     { response: { confirmed_bookings: [{ ...bookingRow, event: null }] }, operation: "bookings" },
+    { response: { confirmed_bookings: [{ ...bookingRow, status: "unknown" }] }, operation: "bookings" },
+    { response: { confirmed_bookings: [{
+      ...bookingRow, status: "confirmed", cancelled_venue_id: "venue",
+    }] }, operation: "bookings" },
     { response: { venue_booking_requests: [{
       ...venueRequestRow, status: "accepted",
     }] }, operation: "requests" },

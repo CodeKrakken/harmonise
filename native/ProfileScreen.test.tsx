@@ -118,6 +118,49 @@ describe("native profile screen", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Two microphones");
   });
 
+  it("cancels editing without saving", async () => {
+    backend.getOwnProfile.mockResolvedValue(createBasicProfile(account("band")));
+    await renderProfile("band");
+    await press("Edit profile");
+    await enter("Profile name", "Unsaved name");
+    await press("Cancel");
+
+    expect(backend.saveOwnProfile).not.toHaveBeenCalled();
+    expect(renderer.root.findByProps({ title: "Edit profile" })).toBeDefined();
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Unsaved name");
+  });
+
+  it("shows a broken profile image fallback and edits all shared contact details", async () => {
+    const profile = createBasicProfile(account("band"));
+    backend.getOwnProfile.mockResolvedValue({
+      ...profile,
+      profileImage: "https://example.test/artist.png",
+    });
+    await renderProfile("band");
+
+    expect(renderer.root.findByProps({ accessibilityLabel: "Profile image" }).props.source)
+      .toEqual({ uri: "https://example.test/artist.png" });
+    await act(async () => {
+      renderer.root.findByProps({ accessibilityLabel: "Profile image" }).props.onError();
+    });
+    expect(JSON.stringify(renderer.toJSON())).toContain("Profile image unavailable.");
+
+    await press("Edit profile");
+    await fillRequired();
+    await enter("Profile image URL", "https://example.test/new.png");
+    await enter("Contact email", "contact@example.test");
+    await enter("Contact phone", "+44 20 1234 5678");
+    await enter("Additional information", "Available for tours");
+    await press("Save profile");
+
+    expect(backend.saveOwnProfile).toHaveBeenCalledWith(expect.objectContaining({
+      profileImage: "https://example.test/new.png",
+      contactEmail: "contact@example.test",
+      contactPhone: "+44 20 1234 5678",
+      additionalInfo: "Available for tours",
+    }));
+  });
+
   it("saves promoter and venue-specific fields", async () => {
     backend.getOwnProfile.mockResolvedValue(createBasicProfile(account("promoter")));
     await renderProfile("promoter");

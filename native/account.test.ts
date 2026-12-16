@@ -74,4 +74,49 @@ describe("native account provisioning", () => {
       .resolves.toMatchObject({ id: "retry-user" });
     expect(request.mock.calls.filter(([query]) => query.includes("mutation ProvisionAccount"))).toHaveLength(1);
   });
+
+  it("uses Clerk's display-name metadata when no username or first name is present", async () => {
+    let provisionedUsername = "";
+    const request = vi.fn(async (query: string, variables?: Record<string, unknown>): Promise<unknown> => {
+      if (query.includes("AccountById")) return { user_accounts_by_pk: null };
+      const account = variables?.account as { name?: string };
+      provisionedUsername = account.name ?? "";
+      return {
+        insert_user_accounts_one: { id: "metadata-user" },
+        insert_profiles_one: { id: "metadata-user" },
+        insert_venue_profiles_one: { profile_id: "metadata-user" },
+      };
+    });
+    const client: HasuraClient = {
+      request: async <Data,>(query: string, variables?: Record<string, unknown>): Promise<Data> =>
+        await request(query, variables) as Data,
+    };
+
+    await loadAccount(client, "https://example.com", {
+      id: "metadata-user",
+      email: "venue@example.com",
+      firstName: null,
+      metadata: { accountType: "venue", name: "Metadata Venue" },
+    });
+
+    expect(provisionedUsername).toBe("Metadata Venue");
+  });
+
+  it("fails closed when Clerk metadata cannot identify a valid account", async () => {
+    const request = vi.fn(async (query: string): Promise<unknown> => {
+      if (query.includes("AccountById")) return { user_accounts_by_pk: null };
+      throw new Error("Account provisioning must not be attempted.");
+    });
+    const client: HasuraClient = {
+      request: async <Data,>(query: string): Promise<Data> => await request(query) as Data,
+    };
+
+    await expect(loadAccount(client, "https://example.com", {
+      id: "invalid-user",
+      email: "artist@example.com",
+      firstName: null,
+      metadata: { accountType: "unknown", username: "Artist" },
+    })).rejects.toThrow("no Harmonise account");
+    expect(request).toHaveBeenCalledOnce();
+  });
 });

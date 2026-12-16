@@ -96,6 +96,10 @@ describe("native local stores", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
     const escaped = await withLocalStores(({ events }) => events);
     expect(() => escaped.getAll()).toThrow("Local stores may only be used during their operation.");
+
+    await expect(withLocalStores(async () => undefined))
+      .rejects.toThrow("Local store operations must be synchronous.");
+    expect(storage.setItem).not.toHaveBeenCalled();
   });
 
   it("isolates accounts and restores the original account's data when switching back", async () => {

@@ -60,6 +60,36 @@ describe("Clerk Development token source", () => {
     expect(calls.filter((call) => call.url.endsWith("/revoke"))).toHaveLength(1);
   });
 
+  it("fails closed if a new session does not have an ID", async () => {
+    const fetcher: typeof fetch = async (input) => String(input).includes("/v1/users?")
+      ? json([{ id: "user_1" }])
+      : json({ id: null });
+    await expect(createClerkTokenSource("sk_test_secret", fetcher).mintActive("x@example.test"))
+      .rejects.toThrow("Clerk returned no session ID.");
+  });
+
+  it("reports failed session revocation after token creation fails", async () => {
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/users?")) return json([{ id: "user_1" }]);
+      if (url.endsWith("/v1/sessions")) return json({ id: "sess_1" });
+      return json({}, 500);
+    };
+    await expect(createClerkTokenSource("sk_test_secret", fetcher).mintActive("x@example.test"))
+      .rejects.toThrow("Clerk fixture session could not be revoked after a token failure.");
+  });
+
+  it("rejects non-object token responses and tokens missing their payload", async () => {
+    const base = fakeClerk();
+    const fetcher: typeof fetch = async (input, init) => String(input).endsWith("/tokens/hasura")
+      ? json(null)
+      : base.fetcher(input, init);
+    await expect(createClerkTokenSource("sk_test_secret", fetcher).mint("x@example.test"))
+      .rejects.toThrow(/claims/);
+    await expect(createClerkTokenSource("sk_test_secret", fakeClerk({ token: "header" }).fetcher)
+      .mint("x@example.test")).rejects.toThrow(/claims/);
+  });
+
   it("mints a fresh Hasura-template token from a short-lived session and revokes it", async () => {
     const { calls, fetcher } = fakeClerk();
     const source = createClerkTokenSource("sk_test_secret", fetcher);

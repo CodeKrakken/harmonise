@@ -34,6 +34,15 @@ describe("Clerk fixture reader", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("rejects invalid email addresses and non-object user evidence", async () => {
+    const fetcher = fetchResponse([null]);
+    await expect(createClerkFixtureReader("test-secret", fetcher)("invalid-email"))
+      .rejects.toThrow("Clerk fixture email is invalid.");
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(createClerkFixtureReader("test-secret", fetcher)(email))
+      .rejects.toThrow("Clerk returned incomplete user evidence.");
+  });
+
   it("rejects authentication failures, insufficient permissions and sanitized transport errors", async () => {
     for (const status of [401, 403]) {
       await expect(createClerkFixtureReader("test-secret", fetchResponse({}, status))(email))

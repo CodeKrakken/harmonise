@@ -20,6 +20,13 @@ describe("run-scoped marketplace cleanup", () => {
     }])).toThrow(/provenance|run ID/);
   });
 
+  it("requires non-empty run and record IDs", () => {
+    expect(() => recordForRun(" ", "events", "id")).toThrow(/current-run ID/);
+    expect(() => recordForRun(runId, "events", " ")).toThrow(/record ID/);
+    expect(() => cleanupPlan(" ", [])).toThrow(/current-run ID/);
+    expect(cleanupPlan(runId, [])).toEqual([]);
+  });
+
   it("does not authorize cleanup from caller-asserted dependent records", () => {
     const event = recordForRun(runId, "events", "44444444-4444-4444-8444-444444444444");
     const slot = recordForRun(runId, "performance_slots", "55555555-5555-4555-8555-555555555555", [event.id]);
@@ -40,6 +47,18 @@ describe("run-scoped marketplace cleanup", () => {
   it("makes profile updates and account deletion unavailable", () => {
     expect(() => assertSafeMarketplaceAction("profile_update")).toThrow(/unavailable/i);
     expect(() => assertSafeMarketplaceAction("account_delete")).toThrow(/unavailable/i);
+    expect(() => assertSafeMarketplaceAction("marketplace_mutation")).not.toThrow();
+  });
+
+  it("validates operation identifiers and keys", () => {
+    expect(() => beginMarketplaceOperation(" ", "publish", new Set())).toThrow(/current-run ID/);
+    expect(() => beginMarketplaceOperation(runId, " ", new Set())).toThrow(/operation key/);
+    expect(() => reconciliation(" ", "confirmed-applied")).toThrow(/operation ID/);
+    expect(reconciliation("operation", "manual-review")).toEqual({
+      operationId: "operation",
+      status: "manual-review",
+      reason: "Read-only reconciliation was inconclusive.",
+    });
   });
 
   it.each([
@@ -69,6 +88,10 @@ describe("run-scoped marketplace cleanup", () => {
   });
 
   it("marks interrupted cleanup incomplete and refuses foreign-run cleanup", () => {
+    expect(incompleteCleanup("", [], [])).toEqual({
+      blocked: true,
+      reason: "A current-run ID is required.",
+    });
     expect(incompleteCleanup(runId, [], [{ id: "unknown" }]).blocked).toBe(true);
     const foreign = recordForRun("other-run", "events", "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     expect(incompleteCleanup(runId, [foreign], []).blocked).toBe(true);
@@ -79,5 +102,6 @@ describe("run-scoped marketplace cleanup", () => {
       "dddddddd-dddd-4ddd-8ddd-dddddddddddd");
     expect(incompleteCleanup(runId, [synthetic], []).blocked).toBe(true);
     expect(() => cleanupPlan(runId, [synthetic])).toThrow(/provenance/);
+    expect(incompleteCleanup(runId, [], [])).toEqual({ blocked: false, reason: "" });
   });
 });

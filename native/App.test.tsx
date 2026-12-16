@@ -28,10 +28,18 @@ const mocks = vi.hoisted(() => {
     auth: {
       isLoaded: true,
       isSignedIn: false,
-      userId: "user-1",
+      userId: "user-1" as string | undefined,
       sessionId: "session-1",
       getToken: vi.fn(),
       signOut: vi.fn(),
+    },
+    userLoaded: true,
+    user: {
+      id: "user-1",
+      firstName: "Artist",
+      primaryEmailAddress: { emailAddress: "artist@example.com" },
+      emailAddresses: [] as { emailAddress: string }[],
+      unsafeMetadata: { username: "Artist", accountType: "band" },
     },
     loadAccount: vi.fn(),
     storageProbe: null as React.ComponentType | null,
@@ -43,16 +51,7 @@ vi.mock("@clerk/expo", () => ({
   useAuth: () => mocks.auth,
   useSignIn: () => ({ signIn: mocks.signIn }),
   useSignUp: () => ({ signUp: mocks.signUp }),
-  useUser: () => ({
-    isLoaded: true,
-    user: {
-      id: "user-1",
-      firstName: "Artist",
-      primaryEmailAddress: { emailAddress: "artist@example.com" },
-      emailAddresses: [],
-      unsafeMetadata: { username: "Artist", accountType: "band" },
-    },
-  }),
+  useUser: () => ({ isLoaded: mocks.userLoaded, user: mocks.user }),
 }));
 vi.mock("@clerk/expo/token-cache", () => ({ tokenCache: {} }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
@@ -66,14 +65,18 @@ vi.mock("./ProfileScreen", () => ({
   ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
 }));
 vi.mock("./DashboardScreen", () => ({
-  DashboardScreen: ({ account, onNavigate }: {
+  DashboardScreen: ({ account, backend, onNavigate, refreshVersion }: {
     account: LocalAccount | undefined;
     onNavigate: (destination: DashboardDestination) => void;
+    backend: { marketplace: { getEvents: () => Promise<unknown> } };
+    refreshVersion: number;
   }) => React.createElement(React.Fragment, null,
     React.createElement("Text", null, "Native dashboard"),
+    React.createElement("Text", null, `Dashboard version ${refreshVersion}`),
     React.createElement("Button", { title: "Profiles", onPress: () => onNavigate("Profiles") }),
     React.createElement("Button", { title: "Events", onPress: () => onNavigate("Events") }),
     React.createElement("Button", { title: "Bookings", onPress: () => onNavigate("Bookings") }),
+    React.createElement("Button", { title: "Load dashboard data", onPress: () => backend.marketplace.getEvents() }),
     account && React.createElement("Button", {
       title: "Booking history", onPress: () => onNavigate("BookingHistory"),
     }),
@@ -117,11 +120,18 @@ vi.mock("./BookingHistoryScreen", () => ({
   BookingHistoryScreen: () => React.createElement("Text", null, "Booking history screen"),
 }));
 vi.mock("./VenueBookingsScreen", () => ({
-  VenueBookingsScreen: () => React.createElement("Text", null, "Venue bookings screen"),
+  VenueBookingsScreen: ({ onMarketplaceChanged }: { onMarketplaceChanged: () => void }) =>
+    React.createElement(React.Fragment, null,
+      React.createElement("Text", null, "Venue bookings screen"),
+      React.createElement("Button", { title: "Simulate venue booking change", onPress: onMarketplaceChanged })),
 }));
 vi.mock("./ApplyScreen", () => ({
-  ApplyScreen: ({ eventId, slotId }: { eventId: string; slotId: string }) =>
-    React.createElement("Text", null, `Apply to ${eventId} ${slotId}`),
+  ApplyScreen: ({ eventId, slotId, onMarketplaceChanged }: {
+    eventId: string; slotId: string; onMarketplaceChanged: () => void;
+  }) =>
+    React.createElement(React.Fragment, null,
+      React.createElement("Text", null, `Apply to ${eventId} ${slotId}`),
+      React.createElement("Button", { title: "Complete application", onPress: onMarketplaceChanged })),
 }));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
@@ -184,8 +194,13 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.isSignedIn = false;
+  mocks.auth.isLoaded = true;
+  mocks.auth.userId = "user-1";
+  mocks.userLoaded = true;
+  mocks.user.id = "user-1";
   mocks.storageProbe = null;
   mocks.signUp.status = "missing_requirements";
+  mocks.signUp.unverifiedFields = ["email_address"];
   mocks.signIn.status = "complete";
   mocks.signIn.supportedSecondFactors = [{ strategy: "email_code" }];
   mocks.signUp.password.mockResolvedValue({ error: null });
@@ -213,7 +228,7 @@ async function renderApp(): Promise<void> {
 }
 
 async function press(title: string): Promise<void> {
-  await act(async () => { renderer.root.findByProps({ title }).props.onPress(); });
+  await act(async () => { await renderer.root.findByProps({ title }).props.onPress(); });
 }
 
 async function enter(label: string, value: string): Promise<void> {
@@ -228,6 +243,26 @@ async function credentials(): Promise<void> {
 }
 
 describe("native Clerk authentication", () => {
+  it("validates credentials and registration details before calling Clerk", async () => {
+    await renderApp();
+    await enter("Email", "not-an-email");
+    await enter("Password", "short");
+    await press("Sign in");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Enter a valid email address.");
+    expect(mocks.signIn.password).not.toHaveBeenCalled();
+
+    await enter("Email", "artist@example.com");
+    await press("Sign in");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Password must be at least 8 characters.");
+    expect(mocks.signIn.password).not.toHaveBeenCalled();
+
+    await press("Create an account");
+    await credentials();
+    await press("Join");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Add a username and choose an account type.");
+    expect(mocks.signUp.password).not.toHaveBeenCalled();
+  });
+
   it.each(["band", "promoter", "venue"])("registers a %s and sends an email code", async (role) => {
     await renderApp();
     await press("Create an account");
@@ -245,6 +280,168 @@ describe("native Clerk authentication", () => {
 
     expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalledOnce();
     expect(mocks.loadAccount).not.toHaveBeenCalled();
+  });
+
+  it("completes registrations that do not require email verification", async () => {
+    mocks.signUp.status = "complete";
+    await renderApp();
+    await press("Create an account");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+
+    expect(mocks.signUp.finalize).toHaveBeenCalledOnce();
+    expect(mocks.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+  });
+
+  it("rejects unsupported follow-up steps returned by Clerk", async () => {
+    mocks.signUp.status = "complete";
+    mocks.signUp.finalize.mockImplementationOnce(async (options: {
+      navigate: (input: { session: { currentTask?: string | null } }) => void;
+    }) => {
+      options.navigate({ session: { currentTask: "unsupported-task" } });
+      return { error: null };
+    });
+    await renderApp();
+    await press("Create an account");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+    expect(JSON.stringify(renderer.toJSON())).toContain("additional session step that is not supported");
+  });
+
+  it("reports unsupported Clerk registration and sign-in steps", async () => {
+    mocks.signUp.unverifiedFields = [];
+    await renderApp();
+    await press("Create an account");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Clerk requires an unsupported sign-up step.");
+
+    await act(async () => { renderer.unmount(); });
+    mocks.signIn.status = "needs_client_trust";
+    mocks.signIn.supportedSecondFactors = [];
+    await renderApp();
+    await credentials();
+    await press("Sign in");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Email verification is not available for this device.");
+
+    await act(async () => { renderer.unmount(); });
+    mocks.signIn.status = "needs_second_factor";
+    await renderApp();
+    await credentials();
+    await press("Sign in");
+    expect(JSON.stringify(renderer.toJSON())).toContain("additional verification step. Contact support.");
+
+    await act(async () => { renderer.unmount(); });
+    mocks.signIn.status = "incomplete";
+    await renderApp();
+    await credentials();
+    await press("Sign in");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Clerk could not complete sign-in.");
+  });
+
+  it("reports incomplete email and device verification even when Clerk returns no error", async () => {
+    await renderApp();
+    await press("Create an account");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+    await press("Verify");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Enter the verification code.");
+    await enter("Verification code", "123456");
+    await press("Verify");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Email verification is not complete.");
+
+    await act(async () => { renderer.unmount(); });
+    mocks.signIn.status = "needs_client_trust";
+    await renderApp();
+    await credentials();
+    await press("Sign in");
+    await enter("Verification code", "123456");
+    await press("Verify");
+    expect(JSON.stringify(renderer.toJSON())).toContain("Device verification is not complete.");
+  });
+
+  it("resets email and device verification back to sign-in", async () => {
+    await renderApp();
+    await press("Create an account");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+    await enter("Verification code", "123456");
+    await press("Start over");
+    expect(mocks.signUp.reset).toHaveBeenCalledOnce();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Sign in");
+
+    await act(async () => { renderer.unmount(); });
+    mocks.signIn.status = "needs_client_trust";
+    await renderApp();
+    await credentials();
+    await press("Sign in");
+    await press("Start over");
+    expect(mocks.signIn.reset).toHaveBeenCalledOnce();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Sign in");
+  });
+
+  it("surfaces detailed account-loading errors and retries", async () => {
+    mocks.auth.isSignedIn = true;
+    mocks.loadAccount.mockRejectedValueOnce({ longMessage: "Clerk account details unavailable." });
+    await renderApp();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Clerk account details unavailable.");
+    await press("Retry account loading");
+    expect(mocks.loadAccount).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(renderer.toJSON())).toContain('"Signed in as "');
+    expect(JSON.stringify(renderer.toJSON())).toContain('"Artist"');
+
+    await act(async () => { renderer.unmount(); });
+    mocks.loadAccount.mockRejectedValueOnce("unstructured failure");
+    await renderApp();
+    expect(JSON.stringify(renderer.toJSON())).toContain("The request could not be completed.");
+  });
+
+  it("handles mismatched users, missing session IDs and Clerk loading", async () => {
+    mocks.auth.isSignedIn = true;
+    mocks.user.id = "different-user";
+    await renderApp();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Could not load the signed-in Clerk user.");
+    expect(mocks.loadAccount).not.toHaveBeenCalled();
+
+    await act(async () => { renderer.unmount(); });
+    mocks.auth.isLoaded = false;
+    await renderApp();
+    expect(renderer.root.findByProps({ accessibilityLabel: "Loading authentication" })).toBeDefined();
+
+    await act(async () => { renderer.unmount(); });
+    mocks.auth.isLoaded = true;
+    mocks.auth.userId = undefined;
+    await renderApp();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Could not identify your signed-in account.");
+  });
+
+  it("loads dashboard data with the active Clerk token", async () => {
+    const originalFetch = globalThis.fetch;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ data: { events: [] } }), { status: 200 }),
+    );
+    globalThis.fetch = fetcher;
+    mocks.auth.getToken.mockResolvedValue("native-token");
+    mocks.auth.isSignedIn = true;
+
+    try {
+      await renderApp();
+      await press("Load dashboard data");
+      expect(mocks.auth.getToken).toHaveBeenCalledWith({ template: "hasura" });
+      expect(fetcher).toHaveBeenCalledOnce();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   describe("native navigation", () => {
@@ -328,12 +525,13 @@ describe("native Clerk authentication", () => {
       await press("Events");
       await press("Apply for slot");
       expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
+      await press("Complete application");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       await press("Applications and invitations");
       expect(JSON.stringify(renderer.toJSON())).toContain("Applications screen");
       await press("Simulate invitation");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Event version 2");
     });
 
     it("navigates from an accepted invitation to confirmed bookings", async () => {
@@ -353,6 +551,10 @@ describe("native Clerk authentication", () => {
       await renderApp();
       await press("Venue bookings");
       expect(JSON.stringify(renderer.toJSON())).toContain("Venue bookings screen");
+      await press("Simulate venue booking change");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      await press("Events");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
     });
 
     it.each(["band", "promoter", "venue"])("opens booking history for %s accounts", async (role) => {

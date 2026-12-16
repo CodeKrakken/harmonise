@@ -189,8 +189,7 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
   const invitations = ownApplications.filter((application) => application.status === "invited");
   const ownBookings = data?.bookings.filter((booking) => booking.status === "confirmed" &&
     (role === "band" ? booking.bandId === accountId
-      : role === "promoter" ? booking.promoterId === accountId
-        : booking.venueId === accountId)) ?? [];
+      : role === "promoter" && booking.promoterId === accountId)) ?? [];
   const ownRequests = data?.venueRequests.filter((request) => role === "venue"
     ? request.venueId === accountId
     : role === "promoter" && request.promoterId === accountId) ?? [];
