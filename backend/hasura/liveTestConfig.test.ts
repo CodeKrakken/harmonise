@@ -4,6 +4,7 @@ import { loadLiveTestConfig, readLiveTestConfig } from "./liveTestConfig";
 
 const clerkKey = `pk_test_${Buffer.from("mighty-sparrow-6930.clerk.accounts.dev$").toString("base64")}`;
 const valid = {
+  HARMONISE_LIVE_CONFIRMATION: "YES_ISOLATED_ONLY",
   VITE_CLERK_PUBLISHABLE_KEY: clerkKey,
   VITE_HASURA_GRAPHQL_ENDPOINT: "https://harmonise-test.hasura.app/v1/graphql",
   HASURA_GRAPHQL_ADMIN_SECRET: "admin",

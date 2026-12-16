@@ -1,9 +1,14 @@
 const VERIFIED_TEST_HOST = "harmonise-test.hasura.app";
 
 function refuseUnpreparedLiveTests(): void {
-  throw new Error(
-    "Live tests are disabled: disposable target verification and fixture lifecycle are not integrated.",
-  );
+  try {
+    isolatedEndpoint(
+      process.env.HARMONISE_LIVE_CONFIRMATION ?? "",
+      process.env.VITE_HASURA_GRAPHQL_ENDPOINT,
+    );
+  } catch {
+    throw new Error("Live tests are disabled: explicit isolated-test confirmation is required.");
+  }
 }
 
 function isLoopback(hostname: string): boolean {

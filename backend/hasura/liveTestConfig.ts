@@ -22,7 +22,10 @@ function required(env: Record<string, string | undefined>, name: string): string
 }
 
 function readLiveTestConfig(env: Record<string, string | undefined>): LiveTestConfig {
-  const endpoint = isolatedEndpoint("YES_ISOLATED_ONLY", required(env, "VITE_HASURA_GRAPHQL_ENDPOINT"));
+  const endpoint = isolatedEndpoint(
+    required(env, "HARMONISE_LIVE_CONFIRMATION"),
+    required(env, "VITE_HASURA_GRAPHQL_ENDPOINT"),
+  );
   if (new URL(endpoint).hostname !== VERIFIED_TEST_HOST) {
     throw new Error("Live tests require the verified remote test Hasura project.");
   }
@@ -50,14 +53,20 @@ function readLiveTestConfig(env: Record<string, string | undefined>): LiveTestCo
 
 function loadLiveTestConfig(readFile: (path: string) => string): LiveTestConfig {
   refuseUnpreparedLiveTests();
+  return readLiveTestConfig(readLiveTestEnvironment(readFile));
+}
+
+function readLiveTestEnvironment(
+  readFile: (path: string) => string,
+): Record<string, string | undefined> {
   let contents: string;
   try {
     contents = readFile(TEST_ENV_FILE);
   } catch {
     throw new Error(`Live tests require ${TEST_ENV_FILE}.`);
   }
-  return readLiveTestConfig(parseEnv(contents));
+  return { ...parseEnv(contents), ...process.env };
 }
 
-export { loadLiveTestConfig, readLiveTestConfig };
+export { loadLiveTestConfig, readLiveTestConfig, readLiveTestEnvironment };
 export type { LiveTestConfig };

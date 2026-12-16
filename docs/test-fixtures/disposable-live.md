@@ -1,6 +1,209 @@
-# Disposable marketplace live-test preparation
+# Disposable marketplace live-test report and preparation log
 
-## Milestone 6 continuation - 2026-12-16
+## Final live verification - 2026-12-16
+
+**Milestone 6 completed against the isolated test environment.** Production was
+not accessed or changed.
+
+- Reused the existing `harmonise-test` Hasura project and its `default`
+  PostgreSQL source. The source already targeted the approved Neon runtime, so
+  no source cutover was necessary. No additional Hasura project was created.
+- Verified the Neon target as project `snowy-frog-04228173`, branch
+  `br-shy-flower-bjkkupp1`, database `neondb`. Migration-owner, restricted
+  runtime and restricted operator responsibilities remained separate; the
+  runtime and operator privileges were checked against PostgreSQL.
+- Deployed and verified the test-only JWT claims map on the existing test
+  Hasura project. It retains the Clerk Development issuer and JWKS URL, maps
+  the nested Hasura allowed/default-role and user-ID claims, and maps signed
+  top-level `sid` to `x-hasura-session-id`. The empty session-ID default
+  preserves legacy `hasura` template-token reads; test writes still require an
+  active database enrollment. Standard Clerk session tokens and legacy
+  template tokens were accepted, and each account remained isolated to its own
+  account row.
+- Independently verified and enrolled fresh, non-impersonated Clerk
+  Development sessions for the existing band, promoter and venue accounts.
+  Database readback confirmed each run/session/user binding. The session IDs
+  and run ID remain only in the private test environment file; all three
+  bindings are now expired.
+- Applied the reviewed run-scoped reconciliation and cleanup migration.
+  Runtime and operator privilege boundaries were verified. The final live run
+  recorded 19 run-owned provenance records, with 19 inserts, 18 updates and
+  19 deletes in mutation history. Operator reconciliation returned zero
+  issues, all enrolled bindings were expired, and lifecycle snapshot comparison
+  confirmed cleanup preserved the pre-run application data.
+- The final guarded live command,
+  `HARMONISE_LIVE_CONFIRMATION=YES_ISOLATED_ONLY npm run test:live`, passed
+  **12 tests across 2 files**, covering band/promoter/venue access, event
+  editing and completion, application acceptance and decline, venue requests
+  and availability, cross-account restrictions, cancellation history, and
+  both event-first cancellation/application race orderings.
+- A first run of the added availability case exposed that Hasura represents a
+  PostgreSQL `date[]` input as a string scalar. The store now sends the
+  validated dates as a PostgreSQL array literal; the store tests, build, and
+  complete live suite passed after that fix.
+- Offline checks: focused guard/provenance tests **52 passed**;
+  `backend/hasura/eventBookingStore.test.ts` **72 passed**; `npm run build`
+  passed TypeScript and the Vite build. Existing dependency directive and
+  bundle-size warnings remain.
+
+The test database source was already connected to the approved restricted
+runtime role, so only the test project's JWT configuration and reviewed
+test-only database migration/grants were required; production and production
+credentials were not used.
+
+## Historical preparation log
+
+The dated assessments below are retained as an audit trail of earlier states.
+Their blockers and “not yet verified” statements describe those earlier
+attempts and are superseded by the final verification above.
+
+## Hasura claims-map compatibility - 2026-12-16
+
+Updated the existing `harmonise-test` Hasura Cloud project's
+`HASURA_GRAPHQL_JWT_SECRET` in place. The deployed configuration now maps the
+existing nested Clerk Hasura role/user claims and maps the signed top-level
+`sid` claim to `x-hasura-session-id`. The session claim has an empty default so
+legacy Clerk `hasura` template tokens, which do not contain `sid`, remain
+accepted for existing application reads; the database's enrolled-session
+check rejects that empty value for test-only writes. The existing Clerk JWKS
+URL and issuer are retained. The original source and production projects were
+not changed.
+
+Verified the deployed config through the test endpoint's `/v1alpha1/config`.
+Fresh standard session tokens and legacy `hasura` template tokens for the band,
+promoter, and venue each read only their own existing account through
+`harmonise-test.hasura.app`. This confirms JWT compatibility and account
+isolation, but not PostgreSQL session-claim propagation.
+
+The currently saved Clerk sessions are already bound to the previously closed
+database run. Operator readback confirms their bindings are expired, and that
+run has no mutation history, no provenance records, and no reconciliation
+issues. Those session IDs cannot be enrolled again because the database
+enforces session-ID uniqueness. The next enrollment and database propagation
+probe therefore require three new Clerk sessions; do not reuse the saved IDs.
+Marketplace writes and source cutover remain blocked until a fresh run passes
+enrollment, provenance, cleanup, and the guarded live suites.
+
+## Actual verification continuation - 2026-12-16
+
+### Fresh-session enrollment and propagation gate
+
+The band, promoter and venue each completed a fresh, non-impersonated Clerk
+Development sign-in. Clerk's Backend API independently confirmed all three
+sessions, identities and token claims. The existing test Hasura accepted each
+token and denied cross-account reads. The trusted operator workflow verified
+the Neon project/branch/database and restricted operator role, created a new
+baseline-captured run, and enrolled each verified session. The run ID and
+session IDs are held only in the private test environment file.
+
+A controlled `test_publish_event` mutation was attempted using the enrolled
+promoter session to verify that Hasura propagates session identity into the
+PostgreSQL function argument. Hasura returned a database query error, so the
+required session-to-database claim propagation has **not** been demonstrated.
+No event, slot, provenance record or mutation history was created by the
+failed transaction. Read-only reconciliation found no issues. The empty run
+was completed and its guarded cleanup function ran successfully; existing
+counts remained events 4, slots 4, applications 2, bookings 2, venue requests
+4, and venue availability 0. No session was enrolled into the closed run again.
+
+The current Hasura JWT configuration reads Hasura claims from the
+`https://hasura.io/jwt/claims` namespace. Clerk session JWTs expose their
+session ID as the standard top-level `sid` claim, but the saved Clerk
+session-token customization cannot derive `{{session.id}}` (Clerk documents
+that shortcode as unavailable). Hasura's current namespace-only configuration
+therefore does not provide the trusted `x-hasura-session-id` variable required
+by the database enrollment functions. Resolving this requires a reviewed
+Hasura JWT `claims_map` that maps the existing nested role/user claims and
+top-level `sid`, followed by verification that both the existing custom
+`hasura` template clients and Clerk session tokens continue to work. The
+Hasura Cloud project settings require an authenticated Cloud account; that
+dashboard currently presents a login page. Until configuration and both token
+classes are verified, do not attempt marketplace writes, disable the live
+guard, or switch the test source.
+
+The existing test Hasura project is accessible and remains unchanged. An
+admin-authenticated metadata export returned HTTP 200 and showed exactly one
+PostgreSQL source named `default`, connected by `HARMONISE_TEST_DATABASE_URL`.
+An authenticated read-only SQL identity check returned `neondb`,
+`harmonise_test_runtime`, Neon project `snowy-frog-04228173`, and Neon branch
+`br-shy-flower-bjkkupp1`. The runtime role is not a superuser, role creator,
+database creator or RLS-bypass role. The three established account rows are
+present and there is exactly one band, one promoter and one venue account.
+This confirms that the existing test project can currently be inspected and
+is already connected to the approved Neon test target.
+
+The existing project uses its original JWT configuration and has not been cut
+over. The deployed Hasura config endpoint reports version
+`v2.51.10-cloud.1`, a JWT claims namespace of
+`https://hasura.io/jwt/claims`, JSON format, and no claims map. It does not
+reveal the configured issuer or JWKS URL. The deployed metadata now includes
+the 11 reviewed test-only marketplace functions, with `user` permissions and
+the `hasura_session` argument configuration. This preserves the existing
+claims namespace and does not establish that standard Clerk session tokens
+are accepted.
+
+The three existing Clerk Development sessions were active and bound to their
+expected account IDs when checked. Their existing `hasura` JWT template tokens
+were accepted by the current Hasura endpoint and returned only their matching
+account. The template currently includes user ID and role claims but no session
+ID. Standard Clerk session tokens were rejected with `jwt-invalid-claims`.
+Therefore, replacing the current Hasura claims namespace would break the
+existing clients. An attempted `{{session.id}}` addition to the custom JWT
+template was issued literally, not expanded; the template was restored and
+verified. Clerk custom JWT templates cannot provide session-bound claims. The
+supported Development **session token** customization now adds the existing
+Hasura claims namespace with a `user`-only role and `{{user.id}}`; Clerk
+session tokens supply the standard `sid` and `sub` claims.
+
+After saving that setting, freshly minted tokens for the three previously
+verified sessions contained the expected Hasura claims and were accepted by
+the existing Hasura endpoint. Each account could read its own account row and
+could not read another fixture account's row. The original Hasura JWT settings
+and existing template remain unchanged. These sessions are already recorded
+in the old run and must not be re-enrolled. PostgreSQL `hasura_session`
+argument propagation, fresh session enrollment and a test-source switch have
+not been completed.
+
+After the Development session-token customization, the band account completed
+a fresh, non-impersonated sign-in and email device verification. Clerk's
+Backend API confirmed the new active session belongs to the expected band
+user; its signed token had the expected `iss`, `sub`, `sid`, and Hasura claims.
+The existing test Hasura accepted that token and denied a cross-account read.
+The new session ID is stored only in the private `frontend/.env.test.local`;
+it has not been enrolled. The app's browser-side token request reported a
+network-change error and remained on its verification view, despite the
+independently verified active session. No new active promoter or venue session
+was found at the subsequent check.
+
+The run-scoped reconciliation and cleanup migration was applied to the
+verified test database in a transaction. The old run, which lacks the required
+migration-time baseline, was rejected for reconciliation/cleanup. A new
+baseline-captured empty run reconciled with no issues, completed, and cleaned
+up successfully; post-cleanup reconciliation remained clean. Counts for
+pre-existing events (4), slots (4), applications (2), bookings (2), venue
+requests (4), and venue availability (0) were unchanged. This verifies the
+empty-run cleanup path only; it does not prove cleanup of run-created
+marketplace records or substitute for live workflow tests.
+
+The restricted `harmonise_test_operator_login` connection was verified
+directly against the approved Neon project: it is a member of the operator
+role, not the owner, has no elevated role flags, and has no direct private
+schema table, sequence or function privileges. Runtime cannot execute the
+operator enrollment functions.
+
+`NEON_DISPOSABLE_OWNER_DATABASE_URL` was loaded from the private
+`frontend/.env.test.local` without printing or copying it. The TLS-verified
+connection was confirmed against Neon project `snowy-frog-04228173`, branch
+`br-shy-flower-bjkkupp1`, database `neondb`, as `neondb_owner`. The cleanup
+migration is deployed there. No role grant, Hasura source reconfiguration,
+fresh session enrollment, marketplace mutation or source switch was performed.
+Only the separate baseline-captured empty-run cleanup check described above
+was performed; the live marketplace guard remains enabled.
+
+Focused offline provenance and enrollment tests: 145 passed, 22 skipped. These
+tests do not substitute for live deployment verification.
+
+## Earlier Milestone 6 assessment - 2026-12-16 (superseded)
 
 **Not complete.** The newly supplied owner credential connected read-only through
 the Neon provider-reported pooled endpoint, with TLS certificate verification.
@@ -40,7 +243,7 @@ Offline verification: 1,317 tests passed and 25 skipped in the regular suite;
 and cleanup tests. Web build and native typecheck passed. These checks do not
 prove live isolation or authorize a deployment.
 
-## Latest Milestone 6 continuation
+## Previous deployment record - existing run
 
 The verified Neon target remains the isolated test project
 `snowy-frog-04228173`, branch `br-shy-flower-bjkkupp1`, database `neondb`.

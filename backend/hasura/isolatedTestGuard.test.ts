@@ -10,7 +10,15 @@ describe("isolated integration test guard", () => {
     vi.restoreAllMocks();
   });
 
-  it("refuses live startup until disposable verification is integrated", () => {
+  it("refuses live startup without explicit isolated-test confirmation", () => {
+    expect(() => refuseUnpreparedLiveTests()).toThrow(/disabled/);
+  });
+
+  it("allows explicit confirmation only for the pinned test endpoint", () => {
+    vi.stubEnv("HARMONISE_LIVE_CONFIRMATION", "YES_ISOLATED_ONLY");
+    vi.stubEnv("VITE_HASURA_GRAPHQL_ENDPOINT", "https://harmonise-test.hasura.app/v1/graphql");
+    expect(() => refuseUnpreparedLiveTests()).not.toThrow();
+    vi.stubEnv("VITE_HASURA_GRAPHQL_ENDPOINT", "https://harmonise.example.test/v1/graphql");
     expect(() => refuseUnpreparedLiveTests()).toThrow(/disabled/);
   });
 

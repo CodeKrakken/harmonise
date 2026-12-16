@@ -8,12 +8,11 @@ describe("test-only authentication metadata", () => {
     expect(config).toEqual({
       jwk_url: "https://mighty-sparrow-6930.clerk.accounts.dev/.well-known/jwks.json",
       issuer: "https://mighty-sparrow-6930.clerk.accounts.dev",
-      extra_required_claims: ["issuer"],
       claims_map: {
-        "x-hasura-allowed-roles": ["user"],
-        "x-hasura-default-role": "user",
-        "x-hasura-user-id": { path: "$.sub" },
-        "x-hasura-session-id": { path: "$.sid" },
+        "x-hasura-allowed-roles": { path: "$['https://hasura.io/jwt/claims']['x-hasura-allowed-roles']" },
+        "x-hasura-default-role": { path: "$['https://hasura.io/jwt/claims']['x-hasura-default-role']" },
+        "x-hasura-user-id": { path: "$['https://hasura.io/jwt/claims']['x-hasura-user-id']" },
+        "x-hasura-session-id": { path: "$.sid", default: "" },
       },
     });
   });

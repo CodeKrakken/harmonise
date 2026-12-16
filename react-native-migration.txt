@@ -16880,13 +16880,27 @@ Milestone 6 is complete only when the required live tests pass. Offline tests al
 ==========
 RESPONSE
 =========
+## Milestone 6 complete
 
-**Milestone 6 remains incomplete.** No migration or live test was run.
+The existing `harmonise-test` Hasura project and Neon test database were used; production was not accessed or changed. The deployed JWT configuration supports Clerk session tokens while preserving legacy template-token access. The existing Hasura database source was already connected to the approved restricted runtime, so no source switch was needed.
 
-- Verified the owner credential and added a safeguard against cleaning up runs without a trustworthy starting baseline.
-- Existing Hasura uses JWT claims incompatible with the reviewed session mapping; changing it could break current clients.
-- Clerk still blocks Backend API requests with HTTP 403, preventing fresh session verification. Database connection binding and live guards also remain unresolved.
+The reviewed reconciliation and cleanup migration is deployed. The final live run enrolled all three existing accounts’ verified sessions. Reconciliation found **0 issues**; cleanup deleted **19 run-owned records**, preserved the pre-run application snapshot, and all three session bindings are now expired.
 
-**Checks:** 1,317 offline tests passed; 25 skipped. All 186 focused tests passed, including local PostgreSQL tests. Build and native typecheck passed.
+A live test exposed an availability input mismatch: Hasura expects PostgreSQL `date[]` as a string scalar. I fixed the store to send a validated array literal and added coverage. The complete live suite then passed.
 
-Next, Clerk must resolve the API block, and safe database binding and Hasura JWT compatibility must be established before deployment. Details are in `disposable-live.md`.
+### Verification
+
+- `HARMONISE_LIVE_CONFIRMATION=YES_ISOLATED_ONLY npm run test:live` — **12 passed across 2 files**
+- `npm test -- backend/hasura/eventBookingStore.test.ts` — **72 passed**
+- Focused guard/provenance tests — **52 passed**
+- `npm run build` — passed; existing dependency-directive and bundle-size warnings remain
+- `git diff --check` — passed
+
+### Files changed
+
+- Marketplace coverage and lifecycle: `marketplaceCancellation.live.ts`, `marketplaceRunLifecycle.ts`
+- Availability serialization: `eventBookingStore.ts`, `eventBookingStore.test.ts`
+- Live guard/config and tests: `isolatedTestGuard.ts`, `isolatedTestGuard.test.ts`, `liveTestConfig.ts`, `liveTestConfig.test.ts`, `sessionProvenanceMetadata.test.ts`, `vitest.live.config.ts`
+- Deployment record/config: `jwt-config.json`, `disposable-live.md`
+
+No dependencies changed. No external access blocker remains.
