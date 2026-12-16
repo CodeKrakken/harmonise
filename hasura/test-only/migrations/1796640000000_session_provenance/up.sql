@@ -225,6 +225,9 @@ BEGIN
     WHERE record_type = TG_TABLE_NAME AND record_id = record_key;
 
   IF binding.run_id IS NULL THEN
+    IF coalesce(current_setting('harmonise_test.capability', true), '') <> '' THEN
+      RAISE EXCEPTION 'Test session is invalid or expired.';
+    END IF;
     IF record_run IS NOT NULL OR parent_run IS NOT NULL THEN
       RAISE EXCEPTION 'Protected test records require an enrolled session.';
     END IF;

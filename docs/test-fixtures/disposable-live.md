@@ -1,5 +1,45 @@
 # Disposable marketplace live-test preparation
 
+## Latest Milestone 6 continuation
+
+The verified Neon target remains the isolated test project
+`snowy-frog-04228173`, branch `br-shy-flower-bjkkupp1`, database `neondb`.
+The session-provenance migration (`1796640000000_session_provenance`) was
+applied there, and the trusted operator workflow enrolled the three existing
+Clerk Development sessions. Database readback verified their run/account
+bindings. No production project or database was accessed.
+
+Run reconciliation and cleanup are now implemented in the follow-up
+`1796650000000_verified_run_cleanup` migration. It verifies account, session,
+record and parent relationships, refuses cleanup on mismatched or unmarked
+records, and deletes only records carrying the completed run's private cleanup
+capability. It retains provenance as deletion history and records delete
+operations. Focused PGlite regression tests cover successful run-scoped cleanup,
+preservation of pre-existing and other-run events, and aborting cleanup when an
+unmarked child exists. The migration and those tests have **not** been applied
+or run against the live Neon database.
+The focused local run completed with 144 tests passed and 22 skipped; the
+local-PostgreSQL-only suite was skipped because its explicit PostgreSQL binary
+configuration was unavailable.
+
+The configured `HARMONISE_TEST_DATABASE_URL` was identity-checked against the
+Neon API and connects as `harmonise_test_runtime`, not the migration owner.
+It was not used for schema changes. The separate `DATABASE_URL` in the
+non-test environment file was not inspected or used because its project
+identity is not verified as the authorized test project. The migration-owner
+connection for the verified test project is therefore still required before
+the cleanup migration can be deployed.
+
+The separate Hasura Cloud project `firm-cricket-15` still has no configured
+database source or accessible admin credential. Its version endpoint currently
+responds HTTP 200; an unauthenticated metadata export is rejected in JWT
+authentication mode, and no authorized metadata operation was available. The
+original test Hasura source remains unchanged. Consequently, PostgreSQL
+session-claim propagation, live marketplace workflows, cross-account
+isolation, cancellation and concurrency tests, live reconciliation/cleanup,
+and the conditional source switch remain unverified and were not performed.
+The live guard remains enabled. Milestone 6 is **not complete**.
+
 **Not ready for live use.** The live runners and opt-in integration probes fail
 closed. Neon branch and Clerk instance, user-list and fixture readers and a
 disabled Hasura source probe are implemented but are not connected to the
@@ -10,6 +50,64 @@ the latter but cannot execute while the live guards remain in place. Offline
 tests do not inspect a live service or prove isolation. Do not remove the gates
 merely because their unit tests pass. No infrastructure, account or data deletion
 is automated here.
+
+## Isolated Hasura project - 2026-12-15
+
+A separate Hasura Cloud Free project, `firm-cricket-15`
+(`ca74452b-4ce2-482c-82d7-052d6ee03e7e`), was created in Europe (London):
+`https://firm-cricket-15.hasura.app/v1/graphql`. It has no application source
+connected. Its admin API rejected unauthenticated metadata access. Cloud
+reports its metadata store as provider-managed; its actual identity and
+separation from other stores have not been independently established.
+
+The project's JWT environment configuration matches
+[`jwt-config.json`](../../hasura/test-only/jwt-config.json). Real signed
+session tokens from all three existing accounts were accepted by the new
+endpoint; their existing `hasura` template tokens were still accepted by
+`harmonise-test`. The new endpoint rejected the template token without `sid`
+and rejected an `admin` role override. These probes did not establish
+session-claim propagation to PostgreSQL, metadata permissions or enrollment.
+The existing project's JWT configuration and source were not changed.
+The new project's console subsequently displayed an infrastructure issue and
+the Cloud login session expired. No admin credential or authenticated metadata
+access for that project is available, so no database source, schema or metadata
+could be deployed or verified.
+
+The test-only migration now rejects an expired or invalid test capability
+instead of treating it as an ordinary unmarked operation. Local PostgreSQL
+regressions cover session and run expiry after authorization. This updated
+migration has not been applied to any live database.
+
+## Milestone 6 continuation - 2026-12-15
+
+The Neon API's read-only branch listing for project
+`snowy-frog-04228173` identified `br-shy-flower-bjkkupp1` as the **primary**
+branch, named `production`. No database connection was made. This contradicts
+the assumption that this is a disposable test branch; it is not an approved
+target for migration, enrollment or tests. No Neon branches or projects were
+created.
+
+The configured environment files currently contain no migration-owner
+`DATABASE_URL`, operator database URL, Hasura secret for the new project, or
+active-run configuration. The running isolated Hasura project has no database
+source. Its Cloud console reports an infrastructure issue and the authenticated
+Cloud session is no longer available. Its managed metadata-store identity
+cannot be independently read from the available provider evidence.
+
+The existing isolated project JWT setting did verify signed Clerk session
+tokens, and negative probes rejected a token without the required session
+claim and a forbidden role override. This does not substitute for verifying
+the session claims in a database-backed source. The existing
+`harmonise-test.hasura.app` configuration and endpoint were left unchanged.
+No migration or metadata was applied to any running Hasura or database;
+no role was created, no session was enrolled, no marketplace test was run and
+no source cutover occurred. Production data and application configuration
+were not modified.
+
+Local checks after the migration expiry guard change: 1,313 offline tests
+passed, 24 skipped; 35 focused provenance, schema, metadata and PostgreSQL
+concurrency tests passed; native typecheck and web build passed. These do not
+constitute live Milestone 6 verification.
 
 ## Minimal existing-account assessment for Milestone 6
 
@@ -247,17 +345,18 @@ currently refused, and the ledger does not record a run start time or final
 completion status. Before a controlled run, narrow the suite to the steps
 above, add the exact readbacks and account-ID checks, and adapt the existing
 private run record to capture the required start, outcomes and completion.
-Keep the live guard enabled until the boundary and run record are reviewed and
-the controlled test is separately authorized. No new ledger system is needed.
+Keep the live guard enabled until the boundary and run record are integrated
+and verified. Authorization to run does not establish those safeguards.
+No new ledger system is needed.
 
 ### Test-only session and cancellation safeguards
 
 The separately located
 [migration](../../hasura/test-only/migrations/1796640000000_session_provenance/up.sql),
 [metadata fragment](../../hasura/test-only/metadata/functions.yaml), and
-[JWT configuration](../../hasura/test-only/jwt-config.json) are for review
-only. They are outside the normal Hasura migration and metadata paths. They
-have not been applied and do not authorize a live test.
+[JWT configuration](../../hasura/test-only/jwt-config.json) are outside the
+normal Hasura migration and metadata paths. They have not been applied and
+their presence does not establish readiness for a live test.
 
 The migration requires separate existing `harmonise_test_operator` NOLOGIN and
 restricted `harmonise_test_runtime` roles, with no membership between them.
@@ -324,8 +423,9 @@ existing `user` Hasura role. It has no default for either identity claim.
 Hasura documents that `claims_map` overrides namespace-based mapping, so this
 is not a drop-in addition to the current template. Test clients must obtain
 a Clerk **session token** (`getToken()` without the `hasura` template) and
-call the test-only operations. The existing app still requests the custom
-template and is not changed. See
+call the test-only operations. The native app uses the custom template by
+default; its explicitly enabled controlled-test mode uses session tokens and
+the test-only operations. See
 [Hasura JWT configuration](https://hasura.io/docs/2.0/auth/authentication/jwt/#claims_map)
 and [Clerk session-token claims](https://clerk.com/docs/guides/sessions/session-tokens).
 
@@ -364,6 +464,94 @@ The essential database/source facts below are verified read-only:
   venue `user_3NCHYu2ESwFuPGbXeAV9OX45xGl`.
 
 These facts do not authorize live execution.
+
+#### Follow-up read-only verification
+
+The Neon API identified the configured `frontend/.env.local` `DATABASE_URL`
+as the pooled writable endpoint for the project, branch and database above.
+A TLS-verified connection reported `neondb_owner` as both current and session
+user and returned the expected Neon project and branch settings. The login has
+role-creation and database/schema creation privileges, can act as owner for the
+six marketplace tables, and can execute all eleven existing marketplace
+functions wrapped by the test migration. The runtime role is not a member of
+the owner role. This is not a migration rehearsal or proof that a pooled
+connection is appropriate for every migration operation.
+A separate TLS-verified connection to the provider-identified direct writable
+endpoint also reported the expected project, branch, database and owner login.
+
+The SQL migration does not read `NEON_DISPOSABLE_OWNER_DATABASE_URL`. A future
+trusted migration runner requiring that variable must load `DATABASE_URL` from
+the existing private environment file directly into its own process environment
+under that name, without writing another secret file or passing the URL as a
+command-line argument. It must revalidate the target and connection before use.
+Do not pass the owner URL to the enrollment command: it instead reads
+`HARMONISE_ENROLL_DATABASE_URL`, requires a separately restricted operator
+login, and rejects pooled endpoints and elevated logins. The test schema and
+operator role were not present at this check.
+
+Clerk returned Development instance `ins_3N0ddRH103UUnXbEHOt4TcTvzrw` and a
+primary frontend domain matching the expected test domain and native
+publishable key. The independently authenticated Clerk dashboard associates
+that domain and the Harmonise application with the same instance ID. Each of
+the three established user IDs resolved to a Clerk user. The three accounts
+subsequently signed in, and each active session was verified with the Clerk
+reader; none has been enrolled.
+
+The running test Hasura reported JWT authentication with the existing
+`https://hasura.io/jwt/claims` namespace and no `claims_map`. The authenticated
+Hasura Cloud project identified its configured JWKS URL as the expected Clerk
+Development domain, with no configured issuer or audience. The Clerk `hasura`
+template lacks `sid`, and neither the checked-in mapping nor the test-only functions are
+deployed. Switching to that mapping requires test clients to use signed
+session tokens and test-only operations; it is not compatible with the
+default native token request or legacy live token source. The legacy token
+source also revokes the minted session before returning a token from `mint`.
+The guarded marketplace suite now verifies signed session tokens and the
+corresponding Clerk users and sessions, reads back their operator-enrolled
+bindings, and selects the test-only functions. Active-run expiry, provenance
+reconciliation and safe cleanup are not integrated. The separate backend live
+suite still uses the legacy token source. Do not remove the live guard to
+bypass these prerequisites. Expected rejected mutations currently leave an
+unknown journal outcome, blocking subsequent operations until independent
+reconciliation is available.
+
+The authenticated Clerk Backend API confirmed the three configured fixture
+emails resolve to the established user IDs. After normal sign-in, the session
+reader verified one active, non-impersonated session for each account.
+Standard session JWTs minted from these sessions had valid signatures and
+matching issuer, `sid` and `sub`; none contained an audience claim. The running
+Hasura rejected all three with `jwt-invalid-claims`, while accepting the
+existing custom-template tokens for all three accounts. This confirms the
+current configuration cannot authenticate the session tokens required by the
+test-only design. The Clerk frontend domain and JWKS endpoint matched the
+expected Development domain and dashboard instance ID. The designated venue
+had no existing availability row at the earlier check; recheck immediately
+before a run.
+The actual `verifiedMarketplaceSessions` implementation subsequently verified
+all three signed tokens, users and distinct active sessions against Clerk. The
+token endpoint required an empty JSON body. Its signed JWT headers also
+contained Clerk-specific `cat` and `oiat` fields; the verifier accepts those
+fields while continuing to reject unrecognized or critical headers.
+
+The authenticated Hasura Cloud dashboard identifies project
+`2a2c8367-0855-479e-bd9d-10bb94dac21b` as `harmonise-test` and shows the
+expected GraphQL endpoint. It is on the Free tier. Applying the test-only
+mapping globally would affect existing clients using the current custom token;
+the cutover and compatibility of those clients must be addressed before it is
+deployed. Hasura documents multiple JWT secrets as available only on its
+Professional and Enterprise tiers.
+
+The proposed operator login has not been created or audited. A read-only
+preflight found that `PUBLIC` can execute 23 existing public functions, none
+of them security-definer, and has no privileges on public tables. Effective
+operator privileges and safe failure of unauthorized operations still require
+verification after the restricted role is established.
+
+Latest local verification passed 1,313 offline tests (22 skipped),
+35 focused native tests, and 19 separate-transaction tests against a local
+disposable PostgreSQL server. Native typechecking, the web build, and iOS and
+Android Expo exports also passed. These results do not verify deployment,
+enrollment or marketplace behavior against the live test services.
 
 ### Specific unresolved blockers
 

@@ -5,37 +5,42 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AccountType, LiveEvent } from "../../shared.types";
 import { createAccountProfileStore } from "./accountProfileStore";
-import { createClerkTokenSource } from "./clerkTokens";
-import type { TokenIdentity } from "./clerkTokens";
 import { createEventBookingStore } from "./eventBookingStore";
 import { createHasuraClient } from "./hasuraClient";
 import { loadLiveTestConfig } from "./liveTestConfig";
 import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
 import { journalMarketplaceMutation } from "./marketplaceRunJournal";
 import { readLedger } from "./disposableLedger";
+import { createMarketplaceTokenProvider, requireVerifiedMarketplaceProvenance } from "./marketplaceSessions";
+import type { SessionBinding } from "./marketplaceSessions";
+import { verifyMarketplaceEnrollment } from "./marketplaceEnrollmentReadback";
 
 refuseUnpreparedLiveTests();
 const config = loadLiveTestConfig((path) => readFileSync(path, "utf8"));
-const tokens = createClerkTokenSource(config.clerkSecretKey);
 const roles: AccountType[] = ["band", "promoter", "venue"];
-let identities: Record<AccountType, TokenIdentity>;
+let identities: Record<AccountType, SessionBinding>;
+let tokenProvider: Awaited<ReturnType<typeof createMarketplaceTokenProvider>>;
 const ledgerPath = process.env.HARMONISE_DISPOSABLE_LEDGER_PATH ?? "";
-const runId = ledgerPath ? readLedger(ledgerPath).header.runId : randomUUID();
+let runId: string | undefined;
 const createdEventIds = new Set<string>();
 const createdRecordIds: { table: "events" | "performance_slots" | "gig_applications" | "confirmed_bookings" | "venue_booking_requests"; id: string }[] = [];
 
 function clientFor(role: AccountType) {
   return createHasuraClient({
     endpoint: config.endpoint,
-    getAccessToken: async () => (await tokens.mint(config.emails[role])).token,
+    getAccessToken: async () => {
+      if (!tokenProvider) throw new Error("Controlled session token is unavailable.");
+      return tokenProvider.getAccessToken(role);
+    },
   });
 }
 
 function storeFor(role: AccountType) {
-  return createEventBookingStore(clientFor(role));
+  return createEventBookingStore(clientFor(role), { testOnly: true });
 }
 
 function newEvent(): LiveEvent {
+  if (!runId) throw new Error("A private run ledger is required.");
   return {
     id: randomUUID(),
     promoterId: identities.promoter.userId,
@@ -89,11 +94,26 @@ async function fixture(kind: "application" | "invitation" | "venue") {
 }
 
 beforeAll(async () => {
-  const minted = await Promise.all(roles.map((role) => tokens.mint(config.emails[role])));
-  identities = { band: minted[0], promoter: minted[1], venue: minted[2] };
-  if (new Set(minted.map((identity) => identity.userId)).size !== 3) {
-    throw new Error("Marketplace live tests require three distinct test identities.");
+  if (!ledgerPath) throw new Error("A private run ledger is required.");
+  const { header } = readLedger(ledgerPath);
+  runId = header.runId;
+  const evidence = header.target.identity;
+  if (!evidence || roles.some((role) => !header.protectedUsers.some((user) =>
+    user.id === evidence.accounts[role] && user.email.toLowerCase() === config.emails[role].toLowerCase()))) {
+    throw new Error("Controlled account baseline is missing or mismatched.");
   }
+  requireVerifiedMarketplaceProvenance();
+  tokenProvider = await createMarketplaceTokenProvider({
+    sessionIds: {
+      band: process.env.HARMONISE_TEST_BAND_SESSION_ID ?? "",
+      promoter: process.env.HARMONISE_TEST_PROMOTER_SESSION_ID ?? "",
+      venue: process.env.HARMONISE_TEST_VENUE_SESSION_ID ?? "",
+    },
+    emails: config.emails,
+    secretKey: config.clerkSecretKey,
+    instanceId: evidence.clerk.instanceId,
+  }, (sessions) => verifyMarketplaceEnrollment(process.env, header.runId, sessions));
+  identities = tokenProvider.identities;
   for (const role of roles) {
     const accounts = createAccountProfileStore(clientFor(role));
     const account = await accounts.getAccountById(identities[role].userId);

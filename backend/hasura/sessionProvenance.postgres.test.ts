@@ -128,6 +128,8 @@ suite("local PostgreSQL session provenance and cancellation", () => {
     }
     await admin.query(await readFile(
       "hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
+    await admin.query(await readFile(
+      "hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
     await admin.query(`
       CREATE ROLE test_operator_login LOGIN INHERIT;
       GRANT harmonise_test_operator TO test_operator_login;
@@ -416,5 +418,34 @@ suite("local PostgreSQL session provenance and cancellation", () => {
       .rejects.toThrow(/not enrolled|expired/i);
     expect((await admin.query("SELECT status FROM public.events WHERE id=$1", [event])).rows)
       .toEqual([{ status: "open" }]);
+  });
+
+  it.each(["session", "run", "invalid capability"] as const)(
+    "rejects a test operation with an expired or invalid %s", async (condition) => {
+    const event = randomUUID();
+    const slot = randomUUID();
+    await admin.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    try {
+      if (condition === "invalid capability") {
+        await admin.query("SELECT set_config('harmonise_test.capability', 'invalid', true)");
+      } else {
+        await admin.query("SELECT harmonise_test.begin_operation($1::json)", [promoter]);
+      }
+      if (condition === "session") {
+        await admin.query(`UPDATE harmonise_test.sessions
+          SET expires_at = clock_timestamp() - interval '1 second' WHERE session_id = 'sess_promoter'`);
+      } else if (condition === "run") {
+        await admin.query("UPDATE harmonise_test.runs SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1", [run]);
+      }
+      await expect(admin.query(
+        "SELECT * FROM public.publish_event($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::json)",
+        [event, "Show", "Live", "2030-07-14T19:00:00Z", "London", 0, 100,
+          JSON.stringify([{ id: slot, title: "Slot", genre: "Jazz", startTime: "19:30",
+            durationMinutes: 45, financialTerms: { type: "no_guarantee" }, status: "available" }]), promoter],
+      )).rejects.toThrow(/expired|invalid/i);
+    } finally {
+      await admin.query("ROLLBACK");
+    }
+    expect((await admin.query("SELECT id FROM public.events WHERE id=$1", [event])).rows).toEqual([]);
   });
 });

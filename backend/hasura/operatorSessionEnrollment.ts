@@ -74,7 +74,10 @@ const OPERATOR_IDENTITY_SQL = `SELECT
           pg_catalog.to_regprocedure('harmonise_test.enrol_session(pg_catalog.uuid,pg_catalog.text,pg_catalog.text,pg_catalog.timestamptz)'),
           pg_catalog.to_regprocedure('harmonise_test.enrollment_status(pg_catalog.uuid,pg_catalog.text)'),
           pg_catalog.to_regprocedure('harmonise_test.run_records(pg_catalog.uuid)'),
-          pg_catalog.to_regprocedure('harmonise_test.run_history(pg_catalog.uuid)')
+          pg_catalog.to_regprocedure('harmonise_test.run_history(pg_catalog.uuid)'),
+          pg_catalog.to_regprocedure('harmonise_test.reconcile_run(pg_catalog.uuid)'),
+          pg_catalog.to_regprocedure('harmonise_test.complete_run(pg_catalog.uuid)'),
+          pg_catalog.to_regprocedure('harmonise_test.cleanup_run(pg_catalog.uuid)')
         ]) AS allowed(routine_oid)
         WHERE allowed.routine_oid::oid = routine.oid
       )
@@ -317,5 +320,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exitCode = await runOperatorSessionEnrollmentCli(process.env, console);
 }
 
-export { enrollOperatorSession, runOperatorSessionEnrollmentCli };
+export { databaseUrl, enrollOperatorSession, runOperatorSessionEnrollmentCli, verifyNeonTarget, verifyOperatorRole };
 export type { EnrollmentConnection, EnrollmentDependencies };

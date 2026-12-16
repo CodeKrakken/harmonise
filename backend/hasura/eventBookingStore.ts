@@ -355,7 +355,7 @@ function venueAvailabilityFromRow(value: unknown): VenueAvailability {
   };
 }
 
-function createEventBookingStore(client: HasuraClient) {
+function createEventBookingStore(client: HasuraClient, options: { testOnly?: boolean } = {}) {
   async function getEvents(): Promise<LiveEvent[]> {
     const response = record(await client.request<unknown>(`
       query BookingEvents {
@@ -475,9 +475,10 @@ function createEventBookingStore(client: HasuraClient) {
     args: Record<string, unknown>,
     key: "id" | "venue_id" = "id",
   ): Promise<string[]> {
+    const operation = options.testOnly ? `test_${field}` : field;
     const response = await client.request<unknown>(
-      `mutation ${field}($args: ${field}_args!) {
-        ${field}(args: $args) {
+      `mutation ${field}($args: ${operation}_args!) {
+        ${options.testOnly ? `${field}: ` : ""}${operation}(args: $args) {
           ${key}
         }
       }`,

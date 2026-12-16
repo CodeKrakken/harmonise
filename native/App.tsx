@@ -30,6 +30,7 @@ import { VenueBookingsScreen } from "./VenueBookingsScreen";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
+const testOnlySession = process.env.EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE;
 
 type AuthRoutes = {
   SignIn: undefined;
@@ -264,6 +265,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     userId,
     getToken: (options) => getTokenRef.current(options),
     isSessionActive: () => sessionActive.current,
+    testOnlySession: testOnlySession === "true",
   }), [endpoint, userId]);
   getTokenRef.current = getToken;
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
@@ -408,6 +410,9 @@ export default function App() {
         <Text>Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY and EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT in native/.env.local.</Text>
       </View>
     );
+  }
+  if (testOnlySession && testOnlySession !== "true" && testOnlySession !== "false") {
+    return <View style={styles.container}><Text>Invalid EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE.</Text></View>;
   }
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>

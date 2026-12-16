@@ -45,6 +45,54 @@ describe("native authenticated backend", () => {
       .toBe("Bearer second-token");
   });
 
+  it("uses the signed session and protected mutation in controlled test mode", async () => {
+    const userId = "user_3NCHELukSMVhUMljqjxzWVcOUck";
+    const eventId = "11111111-1111-4111-8111-111111111111";
+    const getToken = vi.fn().mockResolvedValue("session-token");
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string } = JSON.parse(String(init?.body));
+      expect(request.query).toContain("$args: test_cancel_event_args!");
+      expect(request.query).toContain("cancel_event: test_cancel_event(args: $args)");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer session-token");
+      return response({ data: { cancel_event: [{ id: eventId }] } });
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId, getToken,
+      isSessionActive: () => true, fetcher, testOnlySession: true,
+    });
+
+    await backend.marketplace.cancel(eventId);
+    expect(getToken).toHaveBeenCalledWith();
+  });
+
+  it.each([
+    ["https://example.test/v1/graphql", "user_3NCHELukSMVhUMljqjxzWVcOUck"],
+    ["https://harmonise-test.hasura.app/v1/graphql", "user_other"],
+  ])("rejects controlled test mode for an unapproved endpoint or account", async (endpoint, userId) => {
+    const getToken = vi.fn();
+    const fetcher = vi.fn<typeof fetch>();
+    const backend = createNativeBackend({
+      endpoint, userId, getToken, fetcher, testOnlySession: true, isSessionActive: () => true,
+    });
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("approved test endpoint and account");
+    expect(getToken).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("never provisions accounts or updates profiles in controlled test mode", async () => {
+    const userId = "user_3NCFaE9CfjuK2zfTFxlk1DM4yWd";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ data: { user_accounts_by_pk: null } }));
+    const backend = createNativeBackend({
+      endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId,
+      getToken: async () => "session-token", isSessionActive: () => true, fetcher, testOnlySession: true,
+    });
+    await expect(backend.loadAccount({ ...identity, id: userId }))
+      .rejects.toThrow("approved test account does not exist");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(() => backend.saveOwnProfile(createBasicProfile({ ...account, id: userId })))
+      .toThrow("Profile changes are disabled");
+  });
+
   it("rejects marketplace requests when the session is unavailable or Hasura fails", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValue(response({ errors: [{ message: "permission denied" }] }));

@@ -7,6 +7,15 @@ account/profile and event/booking stores. Account loading still goes through `lo
 writes are limited to the signed-in user's ID. Callers must surface rejected
 requests and session errors. Use the existing test Hasura endpoint for development.
 
+The separately deployed controlled-test configuration requires
+`EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE=true`. In this mode the app requests
+Clerk session tokens and calls the protected `test_*` marketplace functions.
+Only the designated test endpoint and three established accounts are accepted;
+account provisioning and profile changes are disabled. The mode cannot work
+until the test-only JWT configuration and functions are deployed and the
+current session is verified and enrolled by the operator. Leave it disabled
+for the existing Hasura JWT-template configuration.
+
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
 booking, venue availability and venue request operations. Cancellation requires
 the corresponding test-only migration and metadata. The Events screen shows

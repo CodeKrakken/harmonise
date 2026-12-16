@@ -10,6 +10,7 @@ const event = "33333333-3333-4333-8333-333333333333";
 const slot = "44444444-4444-4444-8444-444444444444";
 const application = "55555555-5555-4555-8555-555555555555";
 const venueRequest = "66666666-6666-4666-8666-666666666666";
+const baselineEvent = "77777777-7777-4777-8777-777777777777";
 
 function session(user: string, id = user) {
   return JSON.stringify({
@@ -19,13 +20,13 @@ function session(user: string, id = user) {
   });
 }
 
-async function publish() {
+async function publish(eventId = event, slotId = slot, sessionId = "promoter") {
   await db.query(`SELECT * FROM public.test_publish_event(
     $1, 'Show', 'Live', '2035-07-14T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json
-  )`, [event, JSON.stringify([{
-    id: slot, title: "Slot", genre: "Jazz", startTime: "19:30",
+  )`, [eventId, JSON.stringify([{
+    id: slotId, title: "Slot", genre: "Jazz", startTime: "19:30",
     durationMinutes: 45, financialTerms: { type: "no_guarantee" }, status: "available",
-  }]), session("promoter")]);
+  }]), session("promoter", sessionId)]);
 }
 
 describe("test-only session provenance migration", () => {
@@ -45,6 +46,7 @@ describe("test-only session provenance migration", () => {
     }
     await db.exec("CREATE ROLE harmonise_test_runtime; CREATE ROLE harmonise_test_operator; CREATE ROLE test_untrusted");
     await db.exec(await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
+    await db.exec(await readFile("hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
   }, 30_000);
 
   beforeEach(async () => {
@@ -61,6 +63,10 @@ describe("test-only session provenance migration", () => {
       INSERT INTO public.promoter_profiles (profile_id) VALUES ('promoter');
       INSERT INTO public.band_profiles (profile_id) VALUES ('band');
       INSERT INTO public.venue_profiles (profile_id) VALUES ('venue');
+      INSERT INTO public.events
+        (id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status)
+        VALUES ('${baselineEvent}', 'promoter', 'Baseline', 'Live',
+          '2035-07-14T19:00:00Z', 'London', 0, 100, 'open');
     `);
     await db.query("SELECT harmonise_test.create_run($1, now() + interval '1 hour', $2::text[])",
       [run, ["promoter", "band", "venue"]]);
@@ -81,6 +87,14 @@ describe("test-only session provenance migration", () => {
           'harmonise_test.enrol_session(uuid,text,text,timestamp with time zone)', 'EXECUTE') AS runtime_enrol,
         has_function_privilege('test_untrusted',
           'harmonise_test.enrol_session(uuid,text,text,timestamp with time zone)', 'EXECUTE') AS public_enrol,
+        has_function_privilege('harmonise_test_operator',
+          'harmonise_test.cleanup_run(uuid)', 'EXECUTE') AS operator_cleanup,
+        has_function_privilege('harmonise_test_runtime',
+          'harmonise_test.cleanup_run(uuid)', 'EXECUTE') AS runtime_cleanup,
+        has_function_privilege('test_untrusted',
+          'harmonise_test.cleanup_run(uuid)', 'EXECUTE') AS public_cleanup,
+        has_function_privilege('harmonise_test_operator',
+          'harmonise_test.capture_run_baseline()', 'EXECUTE') AS operator_baseline_trigger,
         has_table_privilege('harmonise_test_runtime', 'harmonise_test.sessions', 'SELECT') AS read_sessions,
         has_table_privilege('harmonise_test_operator', 'harmonise_test.provenance', 'INSERT') AS write_provenance,
         has_function_privilege('harmonise_test_runtime',
@@ -89,7 +103,9 @@ describe("test-only session provenance migration", () => {
           'public.test_cancel_event(uuid,json)', 'EXECUTE') AS public_cancel
     `);
     expect(privileges.rows).toEqual([{
-      operator_enrol: true, runtime_enrol: false, public_enrol: false, read_sessions: false,
+      operator_enrol: true, runtime_enrol: false, public_enrol: false,
+      operator_cleanup: true, runtime_cleanup: false, public_cleanup: false, read_sessions: false,
+      operator_baseline_trigger: false,
       write_provenance: false, runtime_cancel: true, public_cancel: false,
     }]);
     await db.exec("SET ROLE harmonise_test_runtime");
@@ -226,11 +242,13 @@ describe("test-only session provenance migration", () => {
 
   it("refuses cancellation when provenance points to a missing related record", async () => {
     await publish();
-    await db.exec("ALTER TABLE public.performance_slots DISABLE TRIGGER test_provenance_slots");
+    await db.exec(`ALTER TABLE public.performance_slots DISABLE TRIGGER test_provenance_slots;
+      ALTER TABLE public.performance_slots DISABLE TRIGGER test_provenance_cleanup_slots`);
     try {
       await db.query("DELETE FROM public.performance_slots WHERE id = $1", [slot]);
     } finally {
-      await db.exec("ALTER TABLE public.performance_slots ENABLE TRIGGER test_provenance_slots");
+      await db.exec(`ALTER TABLE public.performance_slots ENABLE TRIGGER test_provenance_slots;
+        ALTER TABLE public.performance_slots ENABLE TRIGGER test_provenance_cleanup_slots`);
     }
     await expect(db.query("SELECT * FROM public.test_cancel_event($1, $2::json)", [event, session("promoter")]))
       .rejects.toThrow("lack exact run provenance");
@@ -269,6 +287,99 @@ describe("test-only session provenance migration", () => {
     expect((await db.query("SELECT id FROM public.performance_slots WHERE id = $1", [slot])).rows).toEqual([]);
     await publish();
     await expect(db.query("DELETE FROM public.events WHERE id = $1", [event]))
-      .rejects.toThrow("Protected test records");
+      .rejects.toThrow(/Protected test records|Only verified cleanup/);
+  });
+
+  it("reconciles provenance and removes only a completed run's records", async () => {
+    const otherEvent = "88888888-8888-4888-8888-888888888888";
+    const otherSlot = "99999999-9999-4999-8999-999999999999";
+    await db.query("SELECT harmonise_test.create_run($1, now() + interval '1 hour', $2::text[])",
+      [otherRun, ["promoter", "band", "venue"]]);
+    await db.query("SELECT harmonise_test.enrol_session($1, 'sess_other', 'promoter', now() + interval '10 minutes')",
+      [otherRun]);
+    await publish(otherEvent, otherSlot, "other");
+    await publish();
+    await db.query("SELECT * FROM public.test_apply_to_slot($1, $2, '', $3::json)",
+      [application, slot, session("band")]);
+    await db.query("SELECT * FROM public.test_invite_application($1, $2::json)",
+      [application, session("promoter")]);
+    await db.query("SELECT * FROM public.test_respond_to_invitation($1, 'accept', $2::json)",
+      [application, session("band")]);
+    await db.query("SELECT * FROM public.test_request_venue($1, $2, 'venue', $3::json)",
+      [venueRequest, event, session("promoter")]);
+    await db.query("SELECT * FROM public.test_save_venue_availability(true, '{}'::date[], $1::json)",
+      [session("venue")]);
+
+    await db.exec("SET ROLE harmonise_test_operator");
+    try {
+      await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+      expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+      await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+
+    expect((await db.query("SELECT id FROM public.events WHERE id = ANY($1::uuid[])",
+      [[event, otherEvent, baselineEvent]])).rows.map((row) => row.id).sort())
+      .toEqual([baselineEvent, otherEvent].sort());
+    expect((await db.query("SELECT id FROM public.performance_slots WHERE id = $1", [otherSlot])).rows)
+      .toHaveLength(1);
+    expect((await db.query("SELECT id FROM public.performance_slots WHERE id = $1", [slot])).rows)
+      .toEqual([]);
+    expect((await db.query("SELECT deleted_at FROM harmonise_test.provenance WHERE run_id = $1", [run]))
+      .rows.every((row) => row.deleted_at !== null)).toBe(true);
+    expect((await db.query("SELECT operation FROM harmonise_test.mutation_history WHERE run_id = $1", [run]))
+      .rows.some((row) => row.operation === "DELETE")).toBe(true);
+    expect((await db.query("SELECT venue_id FROM public.venue_availability")).rows).toEqual([]);
+  });
+
+  it("detects an unmarked root event created after the run baseline", async () => {
+    const unmarkedEvent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    await db.query(`INSERT INTO public.events
+      (id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status)
+      VALUES ($1, 'promoter', 'Unmarked', 'Live', '2035-07-14T19:00:00Z', 'London', 0, 100, 'open')`,
+    [unmarkedEvent]);
+    await db.exec("SET ROLE harmonise_test_operator");
+    try {
+      await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+      expect((await db.query("SELECT issue, record_type, record_id FROM harmonise_test.reconcile_run($1)",
+        [run])).rows).toEqual([{
+        issue: "unmarked_or_foreign_root", record_type: "events", record_id: unmarkedEvent,
+      }]);
+      await expect(db.query("SELECT harmonise_test.cleanup_run($1)", [run]))
+        .rejects.toThrow("Run reconciliation failed");
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [unmarkedEvent])).rows)
+      .toHaveLength(1);
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [baselineEvent])).rows)
+      .toHaveLength(1);
+  });
+
+  it("aborts cleanup when provenance reconciliation finds an unmarked child", async () => {
+    await publish();
+    await db.exec("ALTER TABLE public.gig_applications DISABLE TRIGGER test_provenance_applications");
+    try {
+      await db.query(`INSERT INTO public.gig_applications
+        (id, event_id, slot_id, band_id, band_name, status)
+        VALUES ($1, $2, $3, 'band', 'Band', 'pending')`, [application, event, slot]);
+    } finally {
+      await db.exec("ALTER TABLE public.gig_applications ENABLE TRIGGER test_provenance_applications");
+    }
+    await db.exec("SET ROLE harmonise_test_operator");
+    try {
+      await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+      expect((await db.query("SELECT issue FROM harmonise_test.reconcile_run($1)", [run])).rows)
+        .toEqual([{ issue: "unmarked_or_foreign_child" }]);
+      await expect(db.query("SELECT harmonise_test.cleanup_run($1)", [run]))
+        .rejects.toThrow("Run reconciliation failed");
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [event])).rows)
+      .toHaveLength(1);
+    expect((await db.query("SELECT id FROM public.gig_applications WHERE id = $1", [application])).rows)
+      .toHaveLength(1);
   });
 });

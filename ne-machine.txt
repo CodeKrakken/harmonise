@@ -1,0 +1,164 @@
+
+============
+2ND MACHINE
+============
+
+=======
+PROMPT
+=======
+
+We are continuing Harmonise Milestone 6: secure live integration verification of the native marketplace workflows.
+
+The work has been developed extensively already. Do not redesign, rewrite or restart completed work. Inspect the current repository and continue from its actual state.
+
+## Architecture
+
+- Native mobile app: React Native / Expo.
+- Authentication: Clerk.
+- Database: Neon Postgres.
+- GraphQL backend: Hasura.
+- Production must remain completely untouched.
+
+## Verified test infrastructure
+
+- Neon project: `snowy-frog-04228173`
+- Neon branch: `br-shy-flower-bjkkupp1`
+- Database: `neondb`
+- Neon runtime role: `harmonise_test_runtime`
+- Hasura test endpoint: `harmonise-test.hasura.app/v1/graphql`
+- Clerk Development domain: `mighty-sparrow-6930.clerk.accounts.dev`
+
+Three existing Clerk test accounts are established:
+
+- Band: `user_3NCFaE9CfjuK2zfTFxlk1DM4yWd`
+- Promoter: `user_3NCHELukSMVhUMljqjxzWVcOUck`
+- Venue: `user_3NCHYu2ESwFuPGbXeAV9OX45xGl`
+
+Do not create, modify or delete these accounts.
+
+## Credential locations
+
+- `frontend/.env.test.local`: `CLERK_SECRET_KEY`, `NEON_API_KEY`, Hasura test settings and existing test account configuration.
+- `frontend/.env.local`: `DATABASE_URL`, previously identified as the potential Neon migration-owner connection.
+- `native/.env.local`: native Clerk publishable key and Hasura test endpoint.
+
+The Neon owner connection must be supplied to the trusted operator as `NEON_DISPOSABLE_OWNER_DATABASE_URL`. Copilot previously confirmed that this variable is not automatically read by the migration. Inspect the current implementation and determine how to supply it securely without duplicating secrets unnecessarily.
+
+Never expose secret values or commit credentials.
+
+## Clerk connection: RESOLVED ON NEW MACHINE
+
+The previous machine consistently received a Cloudflare HTTP 403:
+
+`The site owner has blocked access based on your browser's signature.`
+
+On this second machine and network, the same read-only request succeeded:
+
+`GET https://api.clerk.com/v1/instance`
+
+Result:
+- HTTP 200.
+- Authenticated instance response.
+- `environment_type: development`.
+- `Server: cloudflare`.
+- CF-RAY: `a6a6e7f71c506425-LHR`.
+- No redirect.
+
+The secret key is therefore accepted by Clerk's Development Backend API from this machine.
+
+The native publishable key matches the expected Development domain.
+
+One outstanding check: independently match the returned Clerk instance ID against the expected Development instance ID, using trusted configuration or provider information.
+
+Use the successful connection on this machine for subsequent Clerk verification.
+
+## Neon verification: STILL BLOCKED
+
+The Neon API key has been tested successfully. It can read the expected project, branch and database identity.
+
+However, the owner database credential has not been tested.
+
+`DATABASE_URL` exists in `frontend/.env.local`, but:
+- Its host matches the expected Neon test endpoint.
+- Its login and privileges remain unverified.
+- No database connection was made because trustworthy connection binding was unresolved.
+
+Next:
+1. Inspect the actual connection-loading code and migration scripts.
+2. Establish the exact database target independently using the Neon API.
+3. Only then attempt a read-only database connection.
+4. Verify the connected database, branch identity where available, login role and privileges.
+5. Confirm that the credential is genuinely suitable for the reviewed migration and operator-role creation.
+
+Do not assume that a connection string is an owner credential merely because it is named `DATABASE_URL`.
+
+## Hasura verification: PARTIALLY COMPLETE
+
+The Hasura test endpoint and admin secret work for read-only metadata and configuration requests.
+
+However:
+- The deployed JWT configuration's identity and claim mapping remain unverified.
+- The test-only configuration requires signed Clerk session `sid` and `sub` claims.
+- The native client currently requests the custom `hasura` JWT template.
+- Compatibility between the native token template, deployed Hasura configuration and test-only session binding remains unresolved.
+Inspect the existing reviewed JWT configuration and metadata. Determine exactly what must be deployed or corrected. Do not invent a replacement configuration.
+
+## Existing security implementation
+The repository already contains:
+
+- Test-only operator enrollment design and implementation.
+- Clerk session reader and tests.
+- Test-only migration, rollback and Hasura metadata.
+- JWT claim mapping work.
+- Database triggers recording run provenance.
+- Protected cancellation with event-first locking.
+- Concurrency tests.
+- Marketplace integration test preparation.
+The operator must verify sessions directly against Clerk and enroll them through the protected database procedure. Ordinary Hasura clients must never be allowed to assert session bindings.
+
+## Previous local verification
+Latest reported results:
+
+- 1,246 offline tests passed; 22 skipped.
+- 19 PostgreSQL concurrency tests passed previously.
+- Native TypeScript passed.
+- Web build passed.
+- iOS and Android Expo exports passed.
+These are implementation checks, not live integration verification.
+
+## Required next work
+Continue with the existing implementation.
+
+1. Verify the Clerk instance ID on this machine.
+2. Resolve and verify the Neon owner connection and privileges.
+3. Verify the Hasura deployed JWT configuration and native `hasura` template compatibility.
+4. Identify any genuinely missing external credentials or permissions.
+5. Complete all repository-side work that can be completed independently.
+6. Report precisely what remains before the controlled live deployment.
+Do not stop merely to produce another investigation report if you can resolve something yourself.
+
+## Strict safety boundaries
+Until all prerequisites are verified and I explicitly approve deployment:
+
+- No migrations.
+- No database mutations.
+- No operator enrollment.
+- No account or session changes.
+- No live marketplace tests.
+- No production access or configuration changes.
+Read-only checks against the verified test services are permitted.
+
+Keep production completely untouched.
+
+At the end, provide a concise status report distinguishing verified, unresolved and genuinely blocked items. Do not ask me to repeat information already available here.
+
+=========
+RESPONSE
+=========
+
+**Verified:** The Neon test branch and owner login, Clerk Development domain and three user IDs. The owner login has the checked migration privileges.
+
+**Unresolved:** Clerk’s instance ID still needs independent confirmation. Hasura’s deployed issuer/JWKS and session-claim mapping remain unverified. A restricted operator login must be established, and the guarded live suites need adaptation to enrolled sessions and test-only functions.
+
+Updated `disposable-live.md` with the findings and credential-handling distinction. No tests were run. No deployment, database mutation, or production access occurred.
+
