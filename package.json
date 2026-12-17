@@ -17,6 +17,7 @@
     "native:typecheck": "npm --prefix native run typecheck",
     "native:test": "vitest run --config vitest.config.ts native/",
     "native:check": "cd native && npx expo install --check && npx expo-doctor",
+    "native:android:release": "cd native && npx expo prebuild --platform android --clean --no-install && cd android && ./gradlew assembleRelease",
     "native:export:android": "cd native && npx expo export --platform android",
     "native:export:ios": "cd native && npx expo export --platform ios",
     "fixture-provision": "node --experimental-strip-types backend/hasura/provisionFixtures.ts",

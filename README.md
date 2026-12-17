@@ -73,20 +73,23 @@ The production Android App Bundle command is
 EAS login, project association, public build variables, and Apple signing
 must be configured before remote builds can run.
 
-To build a local Android debug APK with JDK 17 and Android SDK 37 installed:
+To build a standalone local Android release APK with JDK 17 and Android SDK 37
+installed:
 
 ```sh
-cd native
-npx expo prebuild --platform android
-cd android
-./gradlew assembleDebug
+npm run native:android:release
 ```
 
-The APK is written to
-`native/android/app/build/outputs/apk/debug/app-debug.apk`. On Windows, use
-`gradlew.bat assembleDebug`. Prebuild generates `native/android/` and may
-update the native package scripts. EAS uses the generated native project
-when it is present rather than regenerating it from `app.json`.
+The generated native project is written to `native/android/` and the release
+APK is written to `native/android/app/build/outputs/apk/release/app-release.apk`.
+The Expo public variables are loaded from `native/.env.local` and bundled into
+the JavaScript payload. Never put secret keys or database credentials in
+`EXPO_PUBLIC_*` variables.
+
+The repository also preserves the standalone test APK at
+`native/builds/harmonise-test-release.apk`. Install it with
+`adb install -r native/builds/harmonise-test-release.apk` after enabling an
+Android emulator or USB device. It does not require Metro to be running.
 
 Clerk's recommended SecureStore token cache persists the device session
 across restarts. MFA, password reset and other Clerk session tasks are not

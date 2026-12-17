@@ -136,22 +136,27 @@ simulator build. A signed device iOS build requires Apple signing credentials:
 npx eas-cli build --platform ios --profile production
 ```
 
-For a local Android debug APK with JDK 17 and Android SDK 37:
+For a standalone local Android release APK with JDK 17 and Android SDK 37:
 
 ```sh
-cd native
-npx expo prebuild --platform android
-cd android
-./gradlew assembleDebug
+npm run native:android:release
 ```
 
-The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
-On Windows, use `gradlew.bat assembleDebug`. Prebuild generates `android/`
-and may update the native package scripts. When that folder exists, EAS uses
-it instead of regenerating Android configuration from `app.json`.
+The generated native project is written to `native/android/` and the release
+APK is written to
+`native/android/app/build/outputs/apk/release/app-release.apk`. Prebuild
+generates native configuration from `app.json`, plugins and `eas.json`.
 
 Set `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` and
 `EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT` in the EAS build environment. These
 public values are bundled into the application; never provide Clerk secret
 keys, Hasura admin secrets, database URLs, or other privileged credentials.
 Only Hasura's test endpoint may be used for development and test builds.
+The standalone test APK is preserved at
+`native/builds/harmonise-test-release.apk`. On a booted emulator or device,
+install and launch it with:
+
+```sh
+adb install -r native/builds/harmonise-test-release.apk
+adb shell am start -n com.codekrakken.harmonise/com.codekrakken.harmonise.MainActivity
+```
