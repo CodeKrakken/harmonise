@@ -41,6 +41,8 @@ vi.mock("./ApplicationsScreen", () => ({ ApplicationsScreen: () => null }));
 vi.mock("./BookingsScreen", () => ({ BookingsScreen: () => null }));
 vi.mock("./BookingHistoryScreen", () => ({ BookingHistoryScreen: () => null }));
 vi.mock("./VenueBookingsScreen", () => ({ VenueBookingsScreen: () => null }));
+vi.mock("./TicketingScreen", () => ({ TicketingScreen: () => null }));
+vi.mock("./ReviewsScreen", () => ({ ReviewsScreen: () => null }));
 
 let renderer: ReactTestRenderer | undefined;
 

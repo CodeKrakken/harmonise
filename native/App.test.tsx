@@ -75,6 +75,8 @@ vi.mock("./DashboardScreen", () => ({
     React.createElement("Text", null, `Dashboard version ${refreshVersion}`),
     React.createElement("Button", { title: "Profiles", onPress: () => onNavigate("Profiles") }),
     React.createElement("Button", { title: "Events", onPress: () => onNavigate("Events") }),
+    React.createElement("Button", { title: "Ticketing", onPress: () => onNavigate("Ticketing") }),
+    React.createElement("Button", { title: "Reviews", onPress: () => onNavigate("Reviews") }),
     React.createElement("Button", { title: "Bookings", onPress: () => onNavigate("Bookings") }),
     React.createElement("Button", { title: "Load dashboard data", onPress: () => backend.marketplace.getEvents() }),
     account && React.createElement("Button", {
@@ -84,15 +86,17 @@ vi.mock("./DashboardScreen", () => ({
       React.createElement("Button", { title: "Venue bookings", onPress: () => onNavigate("VenueBookings") })),
 }));
 vi.mock("./EventsScreen", () => ({
-  EventsScreen: ({ onManageEvents, onApplications, onApply, refreshVersion }: {
+  EventsScreen: ({ onManageEvents, onApplications, onApply, onTicketing, refreshVersion }: {
     onManageEvents: () => void; onApplications: () => void;
     onApply: (eventId: string, slotId: string) => void; refreshVersion: number;
+    onTicketing: (eventId: string) => void;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Events discovery screen"),
       React.createElement("Text", null, `Event version ${refreshVersion}`),
       React.createElement("Button", { title: "Manage your events", onPress: onManageEvents }),
       React.createElement("Button", { title: "Applications and invitations", onPress: onApplications }),
+      React.createElement("Button", { title: "View event tickets", onPress: () => onTicketing("event-1") }),
       React.createElement("Button", { title: "Apply for slot", onPress: () => onApply("event-1", "slot-1") })),
 }));
 vi.mock("./ManageEventsScreen", () => ({
@@ -125,6 +129,13 @@ vi.mock("./VenueBookingsScreen", () => ({
       React.createElement("Text", null, "Venue bookings screen"),
       React.createElement("Button", { title: "Simulate venue booking change", onPress: onMarketplaceChanged })),
 }));
+vi.mock("./TicketingScreen", () => ({
+  TicketingScreen: ({ eventId }: { eventId?: string }) =>
+    React.createElement("Text", null, `Ticketing screen ${eventId ?? ""}`),
+}));
+vi.mock("./ReviewsScreen", () => ({
+  ReviewsScreen: () => React.createElement("Text", null, "Reviews screen"),
+}));
 vi.mock("./ApplyScreen", () => ({
   ApplyScreen: ({ eventId, slotId, onMarketplaceChanged }: {
     eventId: string; slotId: string; onMarketplaceChanged: () => void;
@@ -141,11 +152,11 @@ vi.mock("@react-navigation/native-stack", () => ({
         name: string;
         component?: React.ElementType;
         children?: (props: {
-          navigation: { navigate: (next: string, params?: { eventId: string; slotId: string }) => void };
-          route: { name: string; params?: { eventId: string; slotId: string } };
+          navigation: { navigate: (next: string, params?: { eventId?: string; slotId?: string }) => void };
+          route: { name: string; params?: { eventId?: string; slotId?: string } };
         }) => React.ReactNode;
       }>[];
-      const [history, setHistory] = React.useState<{ name: string; params?: { eventId: string; slotId: string } }[]>([
+      const [history, setHistory] = React.useState<{ name: string; params?: { eventId?: string; slotId?: string } }[]>([
         { name: screens[0].props.name },
       ]);
       const current = history[history.length - 1];
@@ -153,7 +164,7 @@ vi.mock("@react-navigation/native-stack", () => ({
       const screen = screens.find((item) => item.props.name === name);
       if (!screen) throw new Error(`Unknown screen: ${name}`);
       const navigation = {
-        navigate: (next: string, params?: { eventId: string; slotId: string }) =>
+        navigate: (next: string, params?: { eventId?: string; slotId?: string }) =>
           setHistory((previous) => [...previous, { name: next, params }]),
         replace: (next: string) => setHistory((previous) => [...previous.slice(0, -1), { name: next }]),
         goBack: () => setHistory((previous) => previous.length > 1 ? previous.slice(0, -1) : previous),
@@ -491,6 +502,17 @@ describe("native Clerk authentication", () => {
         expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
       },
     );
+
+    it("opens ticketing and review workflows from the dashboard and events", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press("Reviews");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Reviews screen");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      await press("Events");
+      await press("View event tickets");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Ticketing screen event-1");
+    });
 
     it("navigates from event discovery to promoter management and back", async () => {
       mocks.auth.isSignedIn = true;

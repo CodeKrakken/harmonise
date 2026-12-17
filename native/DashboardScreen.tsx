@@ -437,6 +437,8 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
             </>
           )}
           <Button title="View profile" onPress={() => onNavigate("Profiles")} />
+          <Button title="Ticketing" onPress={() => onNavigate("Ticketing")} />
+          <Button title="Reviews" onPress={() => onNavigate("Reviews")} />
         </View>
       )}
     </ScrollView>

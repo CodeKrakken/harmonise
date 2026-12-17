@@ -16,12 +16,13 @@ type EventsState = { accountId: string | undefined } & (
   | { status: "loaded"; events: LiveEvent[]; profiles: Profile[] }
 );
 
-function EventsScreen({ account, backend, onManageEvents, onApplications, onApply, refreshVersion = 0 }: {
+function EventsScreen({ account, backend, onManageEvents, onApplications, onApply, onTicketing, refreshVersion = 0 }: {
   account: LocalAccount | undefined;
   backend: EventsBackend;
   onManageEvents?: () => void;
   onApplications?: () => void;
   onApply?: (eventId: string, slotId: string) => void;
+  onTicketing?: (eventId: string) => void;
   refreshVersion?: number;
 }) {
   const focused = useIsFocused();
@@ -80,6 +81,8 @@ function EventsScreen({ account, backend, onManageEvents, onApplications, onAppl
                 <Text>{formatLondonEventTime(event.startsAt)}</Text>
                 <Text>Location: {event.location}</Text>
                 <Text>Promoter: {promoter?.name || "Promoter profile unavailable"}</Text>
+                {onTicketing && <Button title={`View tickets for ${event.title}`}
+                  onPress={() => onTicketing(event.id)} />}
                 <Text style={styles.heading}>Available slots</Text>
                 {event.slots.filter((slot) => slot.status === "available").map((slot) => (
                   <View key={slot.id} style={styles.section}>

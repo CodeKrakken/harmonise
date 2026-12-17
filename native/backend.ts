@@ -66,6 +66,24 @@ function createNativeBackend({
       },
       getTicketInventory: tickets.getInventory,
     },
+    ticketing: {
+      getInventory: tickets.getInventory,
+      getReservations: tickets.getReservations,
+      getGrants: tickets.getGrants,
+      setAccess: tickets.setAccess,
+      createType: tickets.createType,
+      reserve: tickets.reserve,
+    },
+    reviews: {
+      async getByReviewer(reviewerId: string) {
+        requireOwnProfile(reviewerId);
+        return reviews.getByReviewer(reviewerId);
+      },
+      getForProfile: reviews.getForProfile,
+      getReputationFor: reviews.getReputationFor,
+      submit: reviews.submit,
+      submitVenueReview: reviews.submitVenueReview,
+    },
     loadAccount(identity: AccountIdentity) {
       if (identity.id !== userId) throw new Error("Account does not match the signed-in user.");
       if (testOnlySession) {

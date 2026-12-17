@@ -82,6 +82,51 @@ describe("native authenticated backend", () => {
     expect(getToken).toHaveBeenCalledWith({ template: "hasura" });
   });
 
+  it("exposes authenticated ticket and review operations from the existing Hasura stores", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string; variables: Record<string, unknown> } =
+        JSON.parse(String(init?.body));
+      if (request.query.includes("TicketInventory")) {
+        return response({ data: { ticket_types: [], ticket_availability: [] } });
+      }
+      if (request.query.includes("TicketingGrants")) return response({ data: { ticketing_grants: [] } });
+      if (request.query.includes("ProfileReviews")) return response({ data: { reviews: [] } });
+      if (request.query.includes("ReviewReputation")) return response({ data: { review_reputation: [] } });
+      if (request.query.includes("SubmittedReviews")) return response({ data: { reviews: [] } });
+      if (request.query.includes("submit_review")) return response({ data: { submit_review: [{ id: "review" }] } });
+      if (request.query.includes("create_ticket_type")) {
+        return response({ data: { create_ticket_type: [{ id: "type" }] } });
+      }
+      if (request.query.includes("reserve_tickets")) {
+        return response({ data: { reserve_tickets: [{ id: "reservation" }] } });
+      }
+      throw new Error("Unexpected native backend operation.");
+    });
+    const getToken = vi.fn().mockResolvedValue("ticket-review-token");
+    const backend = createNativeBackend({
+      endpoint: "https://example.test/v1/graphql", userId: identity.id,
+      getToken, isSessionActive: () => true, fetcher,
+    });
+
+    await expect(backend.ticketing.getInventory("event")).resolves.toEqual([]);
+    await expect(backend.ticketing.getGrants("event")).resolves.toEqual([]);
+    await backend.ticketing.createType("type", "event", "General", 1200, 10);
+    await backend.ticketing.reserve("reservation", "type", 1, "Alice", "alice@example.test");
+    await expect(backend.reviews.getByReviewer(identity.id)).resolves.toEqual([]);
+    await expect(backend.reviews.getForProfile(identity.id)).resolves.toEqual([]);
+    await expect(backend.reviews.getReputationFor(identity.id)).resolves.toEqual({ average: 0, reviewCount: 0 });
+    await backend.reviews.submit("booking", "promoter", {
+      reliability: 5, communication: 5, professionalism: 5,
+      paymentReliability: 5, organisation: 5, fairness: 5,
+    }, "Good event.");
+    await expect(backend.reviews.getByReviewer("another-user"))
+      .rejects.toThrow("Dashboard profile does not match the signed-in user.");
+    expect(fetcher).toHaveBeenCalledTimes(8);
+    expect(getToken).toHaveBeenCalledTimes(8);
+    expect(fetcher.mock.calls.every(([, init]) =>
+      new Headers(init?.headers).get("authorization") === "Bearer ticket-review-token")).toBe(true);
+  });
+
   it("does not allow dashboard profile reads for another account", async () => {
     const fetcher = vi.fn<typeof fetch>();
     const backend = createNativeBackend({

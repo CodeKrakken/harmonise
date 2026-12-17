@@ -28,6 +28,8 @@ import { BookingsScreen } from "./BookingsScreen";
 import { BookingHistoryScreen } from "./BookingHistoryScreen";
 import { VenueBookingsScreen } from "./VenueBookingsScreen";
 import { DashboardScreen } from "./DashboardScreen";
+import { TicketingScreen } from "./TicketingScreen";
+import { ReviewsScreen } from "./ReviewsScreen";
 import type { MainRoutes } from "./routes";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -320,6 +322,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
                 onManageEvents={() => navigation.navigate("ManageEvents")}
                 onApplications={() => navigation.navigate("Applications")}
+                onTicketing={(eventId) => navigation.navigate("Ticketing", { eventId })}
                 onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
@@ -349,6 +352,15 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
               {() => <VenueBookingsScreen key={`${account?.id}:${account?.accountType}`} account={account} backend={backend}
                 refreshVersion={eventsVersion} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
                 onMutationError={setEventError} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="Ticketing">
+              {({ route }) => <TicketingScreen key={`${account?.id}:${account?.accountType}`}
+                account={account} backend={backend} eventId={route.params?.eventId}
+                refreshVersion={eventsVersion} />}
+            </MainStack.Screen>
+            <MainStack.Screen name="Reviews">
+              {() => <ReviewsScreen key={`${account?.id}:${account?.accountType}`}
+                account={account} backend={backend} refreshVersion={eventsVersion} />}
             </MainStack.Screen>
           </MainStack.Navigator>
         </View>

@@ -83,3 +83,17 @@ remain remote, and Clerk's SecureStore session cache is unchanged.
 The native entry point initializes `crypto.randomUUID` with Expo Crypto when
 the runtime does not already provide it. Existing shared store logic continues
 to use the same UUID API without changes.
+
+Ticketing is available from the dashboard or an event's ticket link. Event
+promoters and participants with an active ticketing grant can manage ticket
+types, reservation summaries, and attendee details; Hasura remains the
+authority for these permissions. Attendees can view remaining quantities and
+make reservations, but the current backend has no attendee-owned reservation
+history query and does not support editing or deleting ticket types. The
+native workflow does not collect payment details or process payments.
+
+Reviews is available from the dashboard. It shows backend-derived reputation,
+received and submitted history, and review forms only for completed events
+that match existing confirmed-booking or promoter/venue eligibility. Review
+submissions use the existing authenticated Hasura functions and their
+eligibility, duplicate, and rating rules.

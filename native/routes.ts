@@ -8,6 +8,8 @@ export type MainRoutes = {
   Bookings: undefined;
   BookingHistory: undefined;
   VenueBookings: undefined;
+  Ticketing: { eventId?: string } | undefined;
+  Reviews: undefined;
 };
 
 export type DashboardDestination = Exclude<keyof MainRoutes, "Dashboard">;

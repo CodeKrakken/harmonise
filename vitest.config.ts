@@ -10,6 +10,8 @@ export default defineConfig({
       "./backend/**/*.test.ts",
       "./frontend/**/*.test.ts",
       "./frontend/**/*.test.tsx",
+      "./native/**/*.test.ts",
+      "./native/**/*.test.tsx",
       "./shared.*.test.ts",
     ],
     coverage: {
