@@ -17169,3 +17169,205 @@ RESPONSE
 - `git diff --check`: **passed**.
 
 No production services or data were accessed or changed. Expo exports are bundle checks; I did not launch a device or simulator. Milestone 9 was not started.
+
+==========
+PROMPT
+=========
+
+# Harmonise — React Native Migration Milestone 9: Testing and native builds
+
+Complete Milestone 9 of the React Native migration.
+
+Milestones 1–8 are complete. The native Expo application now includes authentication, navigation, shared storage and backend integration, profiles, events, bookings, dashboards, ticketing and reviews.
+
+This is the final migration milestone. Carry out the implementation, testing and builds. Do not stop at an audit or a plan.
+
+## 1. Inspect the native application
+
+Work on the existing `copilot-build` branch.
+
+Inspect:
+- `native/` and its Expo configuration.
+- Native application components and navigation.
+- Native authentication and storage.
+- Native backend and Hasura integration.
+- Existing native tests and test configuration.
+- Root and native package scripts.
+- Existing Android, iOS and EAS build configuration, if present.
+
+Keep the inspection focused on native migration and build readiness.
+
+## 2. Complete automated testing
+
+Run the existing test suites and resolve failures attributable to the native migration.
+
+Verify:
+
+- Native authentication, registration, verification and sign-out.
+- Authentication persistence across application restarts.
+- Account isolation and local storage persistence.
+- Navigation and authenticated-route protection.
+- Profile viewing and editing.
+- Event discovery and event management.
+- Applications, invitations and confirmed bookings.
+- Venue availability and booking requests.
+- Cancellation and booking history.
+- Band, promoter and venue dashboards.
+- Ticket reservations and promoter ticket management.
+- Reviews, reputation and review eligibility.
+- Account switching and stale-request protection.
+- Error, loading and empty states.
+
+Add missing tests where necessary. Do not weaken or remove existing tests to obtain a passing result.
+
+Run:
+- The complete native test suite.
+- The complete repository test suite.
+- Native TypeScript checks.
+- The existing web build.
+- Expo configuration and dependency compatibility checks.
+
+Resolve relevant failures rather than merely reporting them. Do not make unrelated changes.
+
+## 3. Verify iOS and Android compatibility
+
+Check that the application is correctly configured for both platforms.
+
+Verify:
+- Expo configuration and native dependencies.
+- Metro configuration and shared imports.
+- Clerk authentication and SecureStore integration.
+- AsyncStorage and account-scoped persistence.
+- Navigation and platform-specific behaviour.
+- Environment variable handling.
+- Application identifiers, icons, splash screen and permissions.
+- No secrets or privileged credentials are bundled into the application.
+
+Fix any native configuration or compatibility problems discovered.
+
+## 4. Produce native builds
+
+Produce working Android and iOS build configurations and build outputs.
+
+Use the existing Expo tooling and the least disruptive supported approach.
+
+- Produce an Android build.
+- Produce an iOS build where the available environment supports it.
+- If iOS compilation requires macOS or external Apple signing, configure everything possible locally and identify only the unavoidable external step.
+- Do not claim a platform build succeeded unless an actual build completed successfully.
+- Do not introduce unnecessary dependencies or paid services.
+
+If EAS Build is already configured, reuse it. Otherwise, establish the minimum appropriate configuration and document any required account or signing setup.
+
+## 5. Runtime verification
+
+Where a simulator, emulator or physical device is available, launch the application and exercise the principal workflows.
+
+At minimum, verify that:
+- The application launches.
+- Authentication works.
+- Each account role reaches the correct dashboard.
+- Navigation between the main screens works.
+- Backend requests use the authenticated account.
+- Signing out prevents access to authenticated screens.
+- Switching accounts does not expose another account's local data.
+
+Do not report device testing as complete if only static exports or builds were performed.
+
+## 6. Safety and scope
+
+- Never access or modify production services or production data.
+- Use only the existing test environment for live backend testing.
+- Do not change Hasura schemas, migrations, metadata or permissions unless a migration-specific defect makes this unavoidable; if so, do not deploy infrastructure changes as part of this milestone.
+- Do not introduce payment processing.
+- Do not redesign the application.
+- Do not replace working native implementations with web components.
+- Preserve the existing Vite application.
+- Do not upgrade unrelated dependencies.
+- Avoid unnecessary abstractions and dependencies.
+- Do not use TypeScript `any`.
+- Do not create another branch.
+- Do not ask me to approve routine implementation decisions or read-only checks.
+- Use the cheapest suitable Copilot model.
+
+Complete all repository-side work. Do not stop after identifying problems or producing a list of recommendations.
+
+If a genuinely external requirement prevents completion, finish everything else and state precisely what remains and why.
+
+## 7. Completion criteria
+
+Milestone 9 is complete when:
+
+- Native tests pass.
+- The complete repository test suite passes, apart from clearly identified pre-existing unrelated failures.
+- Native TypeScript checks pass.
+- The existing web build passes.
+- Expo configuration and dependency checks pass.
+- Android build succeeds.
+- iOS build succeeds, or the exact external requirement preventing it is documented.
+- Available runtime testing is completed and accurately reported.
+- No production services or data have been accessed or changed.
+
+## 8. Final report
+
+Report:
+
+1. Files created and modified.
+2. Dependencies added, removed or changed.
+3. Tests run and exact results.
+4. TypeScript and web build results.
+5. Expo compatibility check results.
+6. Android build result and artifact location.
+7. iOS build result and artifact location, or the precise outstanding requirement.
+8. Simulator, emulator or physical-device testing actually completed.
+9. Remaining limitations or external setup requirements.
+
+Update the README with the exact commands for running, testing and building the native application.
+
+Update `react-native-migration.txt` to record Milestone 9 completion and the actual verification results.
+
+Do not begin a new feature or expand the project scope.
+
+**This is the final React Native migration milestone. Finish and verify it.**
+
+============
+RESPONSE
+=========
+
+## Status: Milestone 9 is **not complete yet**
+
+**Done**
+- Native tests: **207 passed**; repository suite: **1,593 passed, 25 skipped**.
+- Native TypeScript check passed; web build passed with existing bundler warnings.
+- Expo dependency check and Doctor passed **20/20** before the generated Android project was restored.
+- iOS and Android Expo exports passed; these are JavaScript bundles, not native apps.
+- Android debug build succeeded. The 55 MB x86_64 APK is `app-debug.apk`. It was built with placeholder service values, not production credentials.
+- README and migration log were updated. The work remains on `copilot-build`; no production services or data were accessed.
+
+**Still outstanding**
+- No emulator or device launch/workflow testing has been done.
+- iOS was not built: this Linux host lacks Xcode/macOS, and EAS requires login and project setup; signed device builds also need Apple signing.
+- Expo Doctor should be rerun with `native/android/` present. It previously reported one configuration-sync warning in that state; the 20/20 pass was before the generated Android folder was restored.
+
+So, the **Android build is now produced**, but runtime verification and iOS build requirements remain, and the final Expo Doctor state needs rechecking.
+
+==========
+PROMPT
+========
+
+Continue React Native Migration Milestone 9. The Android debug APK has already built successfully, but Milestone 9 is not complete.
+
+Complete the remaining repository-side work.
+
+1. Inspect the current Expo configuration and generated `native/android/` project. Rerun Expo Doctor in the final project state and resolve the configuration-sync warning without discarding required native configuration.
+2. Trace how environment variables reach the native application and Android build. The previous APK used placeholder service values. Ensure a new test APK uses the existing Clerk Development publishable key and Harmonise test Hasura endpoint from the local native environment. Never embed secret credentials.
+3. Rebuild the Android APK and verify its configuration. Record its exact location and size.
+4. Check the Android installation and runtime-testing instructions. Make sure the APK can be installed and launched independently.
+5. Inspect EAS configuration. Prepare an iOS Simulator build profile and configure the project for an EAS cloud build. A simulator build does not require Apple signing credentials.
+6. Do not start a paid or cloud build without my explicit involvement in authentication or account setup.
+7. Run the full native and repository test suites, native typecheck, web build, Expo Doctor and Android build again.
+8. Update `react-native-migration.txt` and README with accurate results.
+
+Do not access production. Do not change backend schemas, metadata or permissions. Do not introduce unrelated changes or dependencies. Do not claim runtime testing has passed unless it has actually been performed.
+
+Complete all repository work before reporting. Clearly identify any remaining action that requires me.

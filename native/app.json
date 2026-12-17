@@ -4,6 +4,38 @@
     "slug": "harmonise-native",
     "version": "1.0.0",
     "platforms": ["ios", "android"],
-    "plugins": ["expo-secure-store", ["@clerk/expo", { "appleSignIn": false }]]
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.codekrakken.harmonise",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.codekrakken.harmonise",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#102336"
+      },
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#102336"
+        }
+      ],
+      ["@clerk/expo", { "appleSignIn": false }]
+    ]
   }
 }

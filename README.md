@@ -14,11 +14,10 @@ TypeScript.
 
 ### Native development
 
-The iOS and Android app is isolated in `native/`; it supports Clerk
-authentication and account provisioning but does not yet include the web
-app's other features. It uses Expo SDK 58, React 19.3 and React
-Native 0.88.2 independently of the web dependencies. Use Node.js 22.13 or
-later on the 22 line, 24.3 or later on the 24 line, or 26 or later.
+The iOS and Android app is isolated in `native/`. It uses Expo SDK 58,
+React 19.3 and React Native 0.88 independently of the web dependencies.
+Use Node.js 22.13 or later on the 22 line, 24.3 or later on the 24 line,
+or 26 or later.
 
 Copy `native/.env.example` to `native/.env.local` and set
 `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` to the publishable key for the same
@@ -41,18 +40,53 @@ From the repository root (the native tests use the root Vitest installation):
 ```sh
 npm ci
 npm ci --prefix native
+npm run native:test
 npm run native:typecheck
-npm exec -- vitest run --root native
 npm run native
 ```
 
 Install the current Expo Go app on an Android or iOS device, connect it to
 the same network as the development machine, and scan the QR code. On a
-physical iOS device, sign in to Expo Go and run `npx --prefix native expo
-login` using the same Expo account. Alternatively, `npm run native:android`
-opens Expo Go in a configured Android emulator, and `npm run native:ios`
-opens it in an iOS simulator on macOS. These commands start Expo Go, not a
-native development build.
+physical iOS device, sign in to Expo Go and run
+`npx --prefix native expo login` using the same Expo account. Alternatively,
+`npm run native:android` opens Expo Go in a configured Android emulator, and
+`npm run native:ios` opens it in an iOS simulator on macOS. These commands
+start Expo Go, not a native development build.
+
+Run `npm test` for the complete repository suite, `npm run build` for the
+existing web build, and `npm run native:check` for Expo dependency and
+configuration checks. `npm run native:export:android` and
+`npm run native:export:ios` create Metro bundles; they are not installable
+native binaries.
+
+Native builds use EAS Build. First sign in and associate this app with an Expo
+project using `cd native && npx eas-cli login && npx eas-cli init`. Set the
+public Clerk publishable key and test Hasura endpoint as EAS environment
+variables for the build; never add secrets to `EXPO_PUBLIC_*` values.
+`cd native && npx eas-cli build --platform android --profile preview`
+produces an internal APK. `cd native && npx eas-cli build --platform ios --profile preview`
+produces an unsigned simulator build. Device-distributable
+iOS builds use the production profile and require Apple signing credentials:
+`cd native && npx eas-cli build --platform ios --profile production`.
+The production Android App Bundle command is
+`cd native && npx eas-cli build --platform android --profile production`.
+EAS login, project association, public build variables, and Apple signing
+must be configured before remote builds can run.
+
+To build a local Android debug APK with JDK 17 and Android SDK 37 installed:
+
+```sh
+cd native
+npx expo prebuild --platform android
+cd android
+./gradlew assembleDebug
+```
+
+The APK is written to
+`native/android/app/build/outputs/apk/debug/app-debug.apk`. On Windows, use
+`gradlew.bat assembleDebug`. Prebuild generates `native/android/` and may
+update the native package scripts. EAS uses the generated native project
+when it is present rather than regenerating it from `app.json`.
 
 Clerk's recommended SecureStore token cache persists the device session
 across restarts. MFA, password reset and other Clerk session tasks are not
@@ -94,7 +128,7 @@ verifying playback with the providers.
 | Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
 | Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
 | Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. Shared data is not live-verified. |
-| Platform | React Native Web with Vite; a separate Expo app implements native authentication and account provisioning, pending manual verification. |
+| Platform | React Native Web with Vite; a separate Expo app implements native authentication, profiles, events, bookings, dashboards, ticketing and reviews. Native simulator/device and signed-build verification remains environment-dependent. |
 
 Browser-local data is a demo, not shared or tamper-resistant. Shared
 Hasura features have local database-contract tests but are not production

@@ -97,3 +97,61 @@ received and submitted history, and review forms only for completed events
 that match existing confirmed-booking or promoter/venue eligibility. Review
 submissions use the existing authenticated Hasura functions and their
 eligibility, duplicate, and rating rules.
+
+## Running, testing, and building
+
+From the repository root, install both dependency trees and configure
+`native/.env.local` from `.env.example` with the Clerk publishable key and
+the test Hasura GraphQL endpoint:
+
+```sh
+npm ci
+npm ci --prefix native
+npm run native
+```
+
+`npm run native:test` runs all native unit tests; `npm test` runs the complete
+repository suite. `npm run native:typecheck` checks the native TypeScript,
+`npm run build` builds the Vite application, and `npm run native:check`
+validates Expo dependencies and project configuration. Metro exports can be
+checked with `npm run native:export:android` and
+`npm run native:export:ios`; these produce JavaScript bundles, not installable
+native builds.
+
+EAS build profiles are in `eas.json`. Sign in and associate the app with an
+Expo project before building:
+
+```sh
+cd native
+npx eas-cli login
+npx eas-cli init
+npx eas-cli build --platform android --profile preview
+npx eas-cli build --platform ios --profile preview
+```
+
+The preview Android profile creates an APK; the preview iOS profile creates a
+simulator build. A signed device iOS build requires Apple signing credentials:
+
+```sh
+npx eas-cli build --platform ios --profile production
+```
+
+For a local Android debug APK with JDK 17 and Android SDK 37:
+
+```sh
+cd native
+npx expo prebuild --platform android
+cd android
+./gradlew assembleDebug
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+On Windows, use `gradlew.bat assembleDebug`. Prebuild generates `android/`
+and may update the native package scripts. When that folder exists, EAS uses
+it instead of regenerating Android configuration from `app.json`.
+
+Set `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` and
+`EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT` in the EAS build environment. These
+public values are bundled into the application; never provide Clerk secret
+keys, Hasura admin secrets, database URLs, or other privileged credentials.
+Only Hasura's test endpoint may be used for development and test builds.
