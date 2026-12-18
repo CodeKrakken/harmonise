@@ -17448,3 +17448,15 @@ remaining actions are:
 2. Configure EAS public test environment variables.
 3. Run the iOS Simulator cloud build with an Expo account.
 4. Use macOS/Xcode and Apple signing for a signed device iOS build.
+
+==========
+
+Yes. The React Native migration is complete.
+
+All nine migration milestones have been completed, with the following qualification:
+- Android: built, installed and tested successfully.
+- iOS: native code and Expo exports verified, but no physical-device build because Apple signing requires paid membership.
+- Web: existing application retained.
+The next phase is the wider Harmonise roadmap, particularly Task 8: Release Verification.
+
+The migration is finished; now the focus shifts to making Harmonise ready for actual users.
