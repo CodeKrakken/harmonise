@@ -91,6 +91,10 @@ The repository also preserves the standalone test APK at
 `adb install -r native/builds/harmonise-test-release.apk` after enabling an
 Android emulator or USB device. It does not require Metro to be running.
 
+Repository-side production preparation is documented in
+[docs/deployment.md](docs/deployment.md). No production hosting, EAS project,
+database, Clerk instance or Apple signing setup is configured by this repository.
+
 Clerk's recommended SecureStore token cache persists the device session
 across restarts. MFA, password reset and other Clerk session tasks are not
 implemented in the native UI. Account provisioning reuses the existing
@@ -100,7 +104,11 @@ one native process share a single provisioning attempt. Exactly-once
 provisioning across separate devices or the web cannot be guaranteed by
 this client-side check; that requires server-side idempotency or coordination.
 The existing Hasura integration and its permissions remain unverified against
-a live deployment.
+a live production deployment. The isolated protected test environment now runs
+12 live Vitest tests across account/profile and marketplace suites, plus one
+live Playwright registration, reload, device-trust and sign-out lifecycle test.
+The suites use run-scoped Clerk sessions, the isolated Neon branch and run-owned
+cleanup. The test operator and runtime roles remain separate.
 
 ## Current milestone
 
@@ -131,7 +139,7 @@ verifying playback with the providers.
 | Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
 | Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
 | Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. Shared data is not live-verified. |
-| Platform | React Native Web with Vite; a separate Expo app implements native authentication, profiles, events, bookings, dashboards, ticketing and reviews. Native simulator/device and signed-build verification remains environment-dependent. |
+| Platform | React Native Web with Vite; a separate Expo app implements native authentication, profiles, events, bookings, dashboards, ticketing and reviews. Android release build and emulator launch are verified; iOS signing remains environment-dependent. |
 
 Browser-local data is a demo, not shared or tamper-resistant. Shared
 Hasura features have local database-contract tests but are not production

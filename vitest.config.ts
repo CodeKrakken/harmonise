@@ -30,7 +30,7 @@ export default defineConfig({
         "frontend/testSetup.ts",
         "shared.types.ts",
       ],
-      reporter: ["text", "html"],
+      reporter: ["text", "html", "json"],
     },
   },
 });

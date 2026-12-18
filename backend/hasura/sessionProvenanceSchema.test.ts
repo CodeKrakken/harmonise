@@ -49,6 +49,7 @@ describe("test-only session provenance migration", () => {
     await db.exec(await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
     await db.query("INSERT INTO harmonise_test.runs(id, expires_at) VALUES ($1, now())", [run]);
     await db.exec(await readFile("hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
+    await db.exec(await readFile("hasura/test-only/migrations/1796660000000_orphan_cleanup_repair/up.sql", "utf8"));
     legacyBaselineCaptured = (await db.query<{ baseline_captured: boolean }>(
       "SELECT baseline_captured FROM harmonise_test.runs WHERE id = $1", [run],
     )).rows[0]?.baseline_captured;
@@ -270,6 +271,37 @@ describe("test-only session provenance migration", () => {
     await db.query("SELECT * FROM public.test_save_venue_availability(false, '{}'::date[], $1::json)", [session("venue")]);
     expect((await db.query("SELECT calendar_enabled FROM public.venue_availability")).rows)
       .toEqual([{ calendar_enabled: false }]);
+  });
+
+  it("cleans orphan venue availability provenance without a public row", async () => {
+    await db.query(`
+      INSERT INTO harmonise_test.provenance
+        (record_type, record_id, event_id, run_id, created_by_session)
+      VALUES ('venue_availability', 'venue', NULL, $1, 'sess_venue')
+    `, [run]);
+    await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+    await db.exec("SET ROLE harmonise_test_operator");
+    try {
+      await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+    expect((await db.query(
+      "SELECT deleted_at IS NOT NULL AS deleted FROM harmonise_test.provenance WHERE record_type = 'venue_availability'",
+    )).rows).toEqual([{ deleted: true }]);
+  });
+
+  it("allows a later run to reuse a venue availability ID after provenance is deleted", async () => {
+    await db.query(`
+      INSERT INTO harmonise_test.provenance
+        (record_type, record_id, event_id, run_id, created_by_session, deleted_at)
+      VALUES ('venue_availability', 'venue', NULL, $1, 'sess_venue', now())
+    `, [run]);
+    await db.exec("DELETE FROM public.venue_availability");
+    await db.query("SELECT * FROM public.test_save_venue_availability(true, '{}'::date[], $1::json)",
+      [session("venue")]);
+    expect((await db.query("SELECT venue_id FROM public.venue_availability")).rows)
+      .toEqual([{ venue_id: "venue" }]);
   });
 
   it("leaves ordinary unmarked event cancellation available", async () => {

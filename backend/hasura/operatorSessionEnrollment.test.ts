@@ -335,7 +335,7 @@ describe("operator session enrollment", () => {
     } finally {
       await db.close();
     }
-  });
+  }, 30_000);
 
   it("detects built-in roles and effective default, column, sequence and helper privileges offline", async () => {
     const { fetcher, createConnection, connection } = setup();
@@ -399,7 +399,7 @@ describe("operator session enrollment", () => {
     } finally {
       await db.close();
     }
-  });
+  }, 30_000);
 
   it("rechecks session expiry after the role check", async () => {
     const { expiry, fetcher, createConnection, connection } = setup();

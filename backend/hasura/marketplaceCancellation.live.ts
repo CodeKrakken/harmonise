@@ -246,7 +246,32 @@ describe("isolated Hasura marketplace permissions", () => {
       .toMatchObject({ status: "declined" });
 
     const availableDates = ["2040-01-02", "2040-01-03"];
-    await venue.saveVenueAvailability(identities.venue.userId, true, availableDates);
+    const diagnostic = new pg.Client({
+      connectionString: liveEnvironment.HARMONISE_TEST_DATABASE_URL,
+      ssl: { rejectUnauthorized: true },
+      connectionTimeoutMillis: 10_000,
+      statement_timeout: 15_000,
+      query_timeout: 20_000,
+    });
+    await diagnostic.connect();
+    try {
+      await diagnostic.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      await diagnostic.query(
+        "SELECT * FROM public.test_save_venue_availability($1::boolean, $2::date[], $3::json)",
+        [true, availableDates, sessionArgument("venue")],
+      );
+      await diagnostic.query("ROLLBACK");
+    } catch (error) {
+      await diagnostic.query("ROLLBACK").catch(() => undefined);
+      throw new Error(`Direct live venue availability call failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    } finally {
+      await diagnostic.end();
+    }
+    try {
+      await venue.saveVenueAvailability(identities.venue.userId, true, availableDates);
+    } catch (error) {
+      throw new Error(`Live venue availability mutation failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
     expect(await venue.getVenueAvailability(identities.venue.userId)).toEqual({
       venueId: identities.venue.userId,
       calendarEnabled: true,

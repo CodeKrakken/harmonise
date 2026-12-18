@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       VITE_CLERK_PUBLISHABLE_KEY: ""
       VITE_HASURA_GRAPHQL_ENDPOINT: ""
@@ -23,5 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:coverage
+      - run: npm run native:test
+      - run: npm run native:typecheck
+      - run: npm run native:check
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
