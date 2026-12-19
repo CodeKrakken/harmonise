@@ -2,6 +2,7 @@ node_modules/
 .expo/
 native/.env*
 !native/.env.example
+native/android/
 coverage/
 dist/
 playwright-report/
