@@ -15,6 +15,10 @@ describe("account and profile Hasura permissions", () => {
     expect(metadata).toContain("role: user");
     expect(metadata).toContain("id:\n          _eq: X-Hasura-User-Id");
     expect(metadata).toContain("id: x-hasura-user-id");
+    const insertPermissions = metadata.split("insert_permissions:")[1].split("select_permissions:")[0];
+    expect(insertPermissions).toMatch(/^\s+- name$/m);
+    expect(metadata.split("select_permissions:")[1]).toMatch(/^\s+- name$/m);
+    expect(metadata).not.toMatch(/^\s+- username$/m);
     expect(metadata).not.toContain("update_permissions:");
   });
 

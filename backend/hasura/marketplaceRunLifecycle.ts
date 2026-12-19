@@ -55,6 +55,7 @@ const TEST_FUNCTIONS = [
   "test_apply_to_slot", "test_cancel_event", "test_complete_event", "test_decline_applications",
   "test_edit_event", "test_invite_application", "test_publish_event", "test_request_venue",
   "test_respond_to_invitation", "test_respond_to_venue_request", "test_save_venue_availability",
+  "test_create_ticket_type", "test_reserve_tickets", "test_submit_review", "test_submit_venue_review",
 ];
 const SNAPSHOT_SQL = `SELECT
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.user_accounts r) AS user_accounts,

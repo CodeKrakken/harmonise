@@ -1,3 +1,4 @@
+import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { createAccountProfileStore } from "../backend/hasura/accountProfileStore";
 import { createSharedEventHistoryStore } from "../backend/hasura/eventHistoryStore";
 import { createEventBookingStore } from "../backend/hasura/eventBookingStore";
@@ -7,6 +8,7 @@ import { createSharedTicketStore } from "../backend/hasura/ticketStore";
 import type { Profile } from "../shared.types";
 import { loadAccount } from "./account";
 import type { AccountIdentity } from "./account";
+import { assertControlledTestMode } from "./controlledTestMode";
 
 type NativeBackendOptions = {
   endpoint: string;
@@ -17,13 +19,6 @@ type NativeBackendOptions = {
   testOnlySession?: boolean;
 };
 
-const TEST_ENDPOINT = "https://harmonise-test.hasura.app/v1/graphql";
-const TEST_USERS = new Set([
-  "user_3NCFaE9CfjuK2zfTFxlk1DM4yWd",
-  "user_3NCHELukSMVhUMljqjxzWVcOUck",
-  "user_3NCHYu2ESwFuPGbXeAV9OX45xGl",
-]);
-
 function createNativeBackend({
   endpoint, userId, getToken, isSessionActive, fetcher, testOnlySession = false,
 }: NativeBackendOptions) {
@@ -32,9 +27,7 @@ function createNativeBackend({
     fetcher,
     getAccessToken: async () => {
       if (!isSessionActive()) throw new Error("Your session changed. Sign in again.");
-      if (testOnlySession && (endpoint.trim() !== TEST_ENDPOINT || !TEST_USERS.has(userId))) {
-        throw new Error("Controlled test mode requires the approved test endpoint and account.");
-      }
+      assertControlledTestMode(testOnlySession, endpoint, userId);
       const token = testOnlySession ? await getToken() : await getToken({ template: "hasura" });
       if (!isSessionActive()) throw new Error("Your session changed. Sign in again.");
       return token;
@@ -67,6 +60,7 @@ function createNativeBackend({
       getTicketInventory: tickets.getInventory,
     },
     ticketing: {
+      getRecoveryScope: () => digestStringAsync(CryptoDigestAlgorithm.SHA256, endpoint.trim()),
       getInventory: tickets.getInventory,
       getReservations: tickets.getReservations,
       getGrants: tickets.getGrants,

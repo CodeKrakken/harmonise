@@ -91,6 +91,13 @@ authority for these permissions. Attendees can view remaining quantities and
 make reservations, but the current backend has no attendee-owned reservation
 history query and does not support editing or deleting ticket types. The
 native workflow does not collect payment details or process payments.
+The app saves only the request reference, scoped to the backend, account and
+event, before submitting a reservation. It blocks a new request while the
+outcome is uncertain. In the same screen, retry uses the original request;
+after a restart, contact the organiser with the saved reference before
+clearing it. Confirmed references remain saved until the attendee acknowledges
+them. Clearing a reference does not cancel the reservation. Storage failures
+are reported and prevent an untracked request.
 
 Reviews is available from the dashboard. It shows backend-derived reputation,
 received and submitted history, and review forms only for completed events

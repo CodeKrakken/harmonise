@@ -1,4 +1,5 @@
 import { useIsFocused } from "@react-navigation/native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -37,6 +38,20 @@ type State = { status: "loading"; identity: Identity } | {
 } | Loaded;
 type PendingType = { id: string; name: string; description: string; pricePence: number; quantity: number };
 type PendingReservation = { id: string; typeId: string; quantity: number; name: string; email: string };
+type Recovery = { identity: Identity; eventId: string; key: string; reference: string | null };
+let recoveryWrites: Promise<void> = Promise.resolve();
+
+function saveRecoveryReference(key: string, reference: string): Promise<void> {
+  const task = recoveryWrites.then(async () => {
+    const existing = await AsyncStorage.getItem(key);
+    if (existing !== null && existing !== reference) {
+      throw new Error("Another reservation reference is already saved; check with the organiser.");
+    }
+    await AsyncStorage.setItem(key, reference);
+  });
+  recoveryWrites = task.then(() => undefined, () => undefined);
+  return task;
+}
 
 function failureMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -63,6 +78,9 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
   const [typeQuantity, setTypeQuantity] = useState("");
   const [pendingType, setPendingType] = useState<PendingType>();
   const [pendingReservation, setPendingReservation] = useState<PendingReservation>();
+  const [recovery, setRecovery] = useState<Recovery>();
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [receipt, setReceipt] = useState<{
     id: string; typeName: string; quantity: number; totalPence: number;
   }>();
@@ -71,11 +89,20 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
   const operation = useRef<Identity | null>(null);
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
+  useEffect(() => () => { focusedRef.current = false; }, []);
   const identity = useRef<Identity>({ accountId, accountType, backend });
   if (identity.current.accountId !== accountId || identity.current.accountType !== accountType ||
       identity.current.backend !== backend) {
     identity.current = { accountId, accountType, backend };
   }
+  const lastEvent = useRef<{ identity: Identity; eventId: string } | null>(null);
+  if (state.status === "loaded" && state.identity === identity.current && state.eventId) {
+    lastEvent.current = { identity: identity.current, eventId: state.eventId };
+  }
+  const recoveryEventId = selectedId ??
+    (lastEvent.current?.identity === identity.current ? lastEvent.current.eventId : undefined);
+  const recoveryEventRef = useRef(recoveryEventId);
+  recoveryEventRef.current = recoveryEventId;
 
   useEffect(() => {
     setSelectedId(requestedEventId);
@@ -147,6 +174,29 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
     return () => { active = false; };
   }, [focused, accountId, accountType, backend, selectedId, attempt, refreshVersion]);
 
+  useEffect(() => {
+    if (!focused || !accountId || !accountType || !recoveryEventId) return;
+    let active = true;
+    const requestIdentity = identity.current;
+    setRecovery(undefined);
+    setRecoveryError("");
+    void (async () => {
+      const scope = await backend.ticketing.getRecoveryScope();
+      const key = `harmonise-native-reservation-reference:${JSON.stringify([
+        scope, accountId, accountType, recoveryEventId,
+      ])}`;
+      const reference = await AsyncStorage.getItem(key);
+      if (reference !== null &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reference)) {
+        throw new Error("The saved reservation reference is invalid. Contact the organiser.");
+      }
+      if (active) setRecovery({ identity: requestIdentity, eventId: recoveryEventId, key, reference });
+    })().catch((error: unknown) => {
+      if (active) setRecoveryError(failureMessage(error, "Could not read the reservation recovery reference."));
+    });
+    return () => { active = false; };
+  }, [focused, accountId, accountType, backend, recoveryEventId, recoveryAttempt]);
+
   function isCurrent(requestIdentity: Identity): boolean {
     return identity.current === requestIdentity && focusedRef.current;
   }
@@ -187,17 +237,34 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
   }
 
   async function reserve(request: PendingReservation): Promise<void> {
-    if (operation.current && operation.current === identity.current) return;
+    if ((operation.current && operation.current === identity.current) ||
+        !recovery || recovery.identity !== identity.current ||
+        recovery.eventId !== recoveryEventId ||
+        (recovery.reference !== null && recovery.reference !== request.id)) return;
     const currentIdentity = identity.current;
+    const currentRecovery = recovery;
+    const sameRequest = () => isCurrent(currentIdentity) && recoveryEventRef.current === currentRecovery.eventId;
     operation.current = currentIdentity;
     setBusy(true);
     setNotice(undefined);
-    setPendingReservation(request);
     try {
+      try {
+        await saveRecoveryReference(currentRecovery.key, request.id);
+      } catch (error) {
+        if (sameRequest()) setNotice({
+          text: `Could not save the reservation recovery reference: ${failureMessage(error, "Storage unavailable.")} ` +
+            "The reservation was not sent.", error: true,
+        });
+        if (sameRequest()) setRecoveryAttempt((value) => value + 1);
+        return;
+      }
+      if (!sameRequest()) return;
+      setRecovery({ ...currentRecovery, reference: request.id });
+      setPendingReservation(request);
       const result = await backend.ticketing.reserve(
         request.id, request.typeId, request.quantity, request.name, request.email,
       );
-      if (isCurrent(currentIdentity)) {
+      if (sameRequest()) {
         setPendingReservation(undefined);
         const ticket = state.status === "loaded"
           ? state.inventory.find((item) => item.id === request.typeId)
@@ -212,17 +279,39 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
         setQuantity("1");
       }
     } catch (error) {
-      if (isCurrent(currentIdentity)) setNotice({
+      if (sameRequest()) setNotice({
         text: `${failureMessage(error, "Reservation request failed.")} The reservation may have succeeded. ` +
           "Retry the same request; do not start a second reservation until its outcome is clear.",
         error: true,
       });
     } finally {
       if (operation.current === currentIdentity) operation.current = null;
-      if (isCurrent(currentIdentity)) {
+      if (identity.current === currentIdentity && recoveryEventRef.current === currentRecovery.eventId) {
         setBusy(false);
         setAttempt((value) => value + 1);
       }
+    }
+  }
+
+  async function clearRecovery(): Promise<void> {
+    if (!recovery || recovery.identity !== identity.current || busy) return;
+    const currentRecovery = recovery;
+    setBusy(true);
+    try {
+      await AsyncStorage.removeItem(currentRecovery.key);
+      if (isCurrent(currentRecovery.identity) && recoveryEventRef.current === currentRecovery.eventId) {
+        setRecovery({ ...currentRecovery, reference: null });
+        setPendingReservation(undefined);
+        setNotice({ text: receipt?.id === currentRecovery.reference
+          ? "Reservation reference saved."
+          : "Reference cleared. Check with the organiser before making another reservation.", error: false });
+      }
+    } catch (error) {
+      if (isCurrent(currentRecovery.identity) && recoveryEventRef.current === currentRecovery.eventId) {
+        setNotice({ text: `Could not clear the reservation reference: ${failureMessage(error, "Storage unavailable.")}`, error: true });
+      }
+    } finally {
+      if (isCurrent(currentRecovery.identity) && recoveryEventRef.current === currentRecovery.eventId) setBusy(false);
     }
   }
 
@@ -304,17 +393,46 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
 
   const current = account && state.identity.accountId === accountId &&
     state.identity.accountType === accountType && state.identity.backend === backend;
+  const recoveryReady = recovery?.identity === identity.current && recovery.eventId === recoveryEventId;
+  const recoveryPanel = recoveryEventId && <View>
+    {recoveryError ? <>
+      <Text accessibilityLiveRegion="polite">{`Could not read the reservation recovery reference: ${recoveryError}`}</Text>
+      <Button title="Retry recovery storage" onPress={() => setRecoveryAttempt((value) => value + 1)} />
+    </> : !recoveryReady ? <Text>Checking reservation recovery…</Text> : recovery.reference && <>
+      <Text>{`Reservation reference: ${recovery.reference}`}</Text>
+      {pendingReservation?.id === recovery.reference ?
+        <>
+          <Button title="Retry reservation" disabled={busy} onPress={() => { void reserve(pendingReservation); }} />
+          <Text>Clearing the reference does not cancel the reservation and another request may duplicate it.</Text>
+          <Button title="Clear reference after checking with the organiser" disabled={busy}
+            onPress={() => { void clearRecovery(); }} />
+        </> :
+        receipt?.id === recovery.reference ?
+        <>
+          <Text>Save your reservation reference before continuing.</Text>
+          <Button title="I saved my reservation reference" disabled={busy}
+            onPress={() => { void clearRecovery(); }} />
+        </> :
+        <>
+          <Text>The reservation may have succeeded. Please contact the organiser before making another reservation.</Text>
+          <Button title="Clear reference after checking with the organiser" disabled={busy}
+            onPress={() => { void clearRecovery(); }} />
+        </>}
+    </>}
+  </View>;
   if (!account) return <Text>Sign in to view tickets.</Text>;
   if (!focused || !current || state.status === "loading") {
     return <ActivityIndicator accessibilityLabel="Loading ticketing" />;
   }
   if (state.status === "error") return <ScrollView contentContainerStyle={styles.content}>
     <Text style={styles.title}>Tickets</Text>
+    {recoveryPanel}
     <Text accessibilityLiveRegion="polite">{state.message}</Text>
     <Button title="Retry tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
   if (state.events.length === 0) return <ScrollView contentContainerStyle={styles.content}>
     <Text style={styles.title}>Tickets</Text>
+    {recoveryPanel}
     <Text>{accountType === "promoter" ? "No events to manage." : "No events have tickets available."}</Text>
     <Button title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
@@ -322,6 +440,7 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
   const selected = state.events.find((event) => event.id === state.eventId);
   if (!selected) return <ScrollView contentContainerStyle={styles.content}>
     <Text style={styles.title}>Tickets</Text>
+    {recoveryPanel}
     <Text>No ticket information is available for this event.</Text>
     <Button title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
@@ -347,6 +466,7 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
       <Text>Reservations only. No payment is collected.</Text>
     </View>
     {notice && <Text accessibilityLiveRegion="polite">{notice.text}</Text>}
+    {recoveryPanel}
     {state.canManage && <View style={styles.card} accessibilityLabel="Reservation summary">
       <Text style={styles.heading}>Reservation summary</Text>
       <Text>{reservedCount} tickets reserved</Text>
@@ -375,11 +495,9 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
         {!!ticket.description && <Text>{ticket.description}</Text>}
         <Text>{`£${(ticket.pricePence / 100).toFixed(2)} · ${ticket.remaining} remaining of ${ticket.quantity}`}</Text>
         {ticket.remaining === 0 && <Text>Sold out</Text>}
-        {canReserve && ticket.remaining > 0 && !state.canManage && (
-          pendingReservation?.typeId === ticket.id ? <>
-            <Text>Reservation reference: {pendingReservation.id}</Text>
-            <Button title="Retry reservation" disabled={busy} onPress={() => { void reserve(pendingReservation); }} />
-          </> : <>
+        {canReserve && ticket.remaining > 0 && !state.canManage &&
+          recoveryReady && recovery.reference === null && (
+          <>
             <TextInput accessibilityLabel="Name" value={name} onChangeText={setName}
               placeholder="Your name" editable={!busy} />
             <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail}

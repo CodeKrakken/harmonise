@@ -54,6 +54,10 @@ vi.mock("@clerk/expo", () => ({
   useUser: () => ({ isLoaded: mocks.userLoaded, user: mocks.user }),
 }));
 vi.mock("@clerk/expo/token-cache", () => ({ tokenCache: {} }));
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: vi.fn(),
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined) },
 }));

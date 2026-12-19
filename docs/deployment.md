@@ -15,7 +15,26 @@ Before a production Android build:
 4. Use a production Clerk publishable key and production Hasura endpoint.
    Never put Clerk secret keys, Hasura admin secrets or database URLs in
    `EXPO_PUBLIC_*` variables.
-5. Build with `cd native && npx eas-cli build --platform android --profile production`.
+5. Configure Android upload signing through EAS: create a new upload key or
+   provide the existing upload keystore, its alias, keystore password and key
+   password securely. For an existing Play application, use the registered
+   upload key; do not use a debug keystore. Keep signing credentials out of
+   the repository and public environment variables.
+6. Confirm `com.codekrakken.harmonise` is the intended package and that
+   `android.versionCode` in `native/app.json` is greater than every version
+   already uploaded to Google Play. The local version source does not increment
+   it automatically.
+7. Build with `cd native && npx eas-cli build --platform android --profile production`.
+
+The production EAS profile selects the `production` environment. On the EAS
+build worker, Expo configuration rejects a non-live Clerk key, the known
+isolated test endpoint, an unsafe GraphQL URL, or enabled test-session mode.
+It also rejects malformed live keys and keys encoding a Clerk Development
+domain. Metro substitutes a production-only module that rejects controlled
+test sessions and does not bundle the approved test endpoint or account IDs.
+This does not prove that the configured endpoint and Clerk instance belong
+together or that the backend is production-ready; verify those separately.
+The guard does not apply to preview builds or standalone local Gradle builds.
 
 No production credentials or hosting account are configured in this checkout.
 No EAS build or production deployment has been started.
@@ -51,5 +70,10 @@ Before deployment, verify:
 - The production Neon migration history and schema match the reviewed migrations.
 - Production metadata and row permissions are applied and tested.
 - Ticket-retention scheduling, monitoring and abuse controls are operational.
+- The operator has selected an appropriate treatment for abandoned and
+  cancelled reservations. Current reservations do not expire or cancel
+  individually; cancellation closes sales but preserves reservation records.
+  The retention worker removes names and emails 28 days after the event start,
+  even when an event was cancelled earlier.
 - Production environment variables contain no secrets in public `VITE_*` or
   `EXPO_PUBLIC_*` variables.

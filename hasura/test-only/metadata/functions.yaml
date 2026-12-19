@@ -64,3 +64,27 @@
   configuration: { exposed_as: mutation, session_argument: hasura_session }
   permissions:
     - role: user
+- function:
+    name: test_create_ticket_type
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_reserve_tickets
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_submit_review
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_submit_venue_review
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user

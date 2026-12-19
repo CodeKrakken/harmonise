@@ -76,6 +76,7 @@ const metadataFunctions = [
   "test_apply_to_slot", "test_cancel_event", "test_complete_event", "test_decline_applications",
   "test_edit_event", "test_invite_application", "test_publish_event", "test_request_venue",
   "test_respond_to_invitation", "test_respond_to_venue_request", "test_save_venue_availability",
+  "test_create_ticket_type", "test_reserve_tickets", "test_submit_review", "test_submit_venue_review",
 ];
 const snapshot = {
   events: [{ id: "event-1", nested: { date: "2025-01-01" } }],

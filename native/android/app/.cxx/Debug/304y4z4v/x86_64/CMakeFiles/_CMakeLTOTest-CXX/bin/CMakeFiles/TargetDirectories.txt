@@ -1,0 +1,4 @@
+/home/pea/code/harmonise/native/android/app/.cxx/Debug/304y4z4v/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/foo.dir
+/home/pea/code/harmonise/native/android/app/.cxx/Debug/304y4z4v/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/boo.dir
+/home/pea/code/harmonise/native/android/app/.cxx/Debug/304y4z4v/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/edit_cache.dir
+/home/pea/code/harmonise/native/android/app/.cxx/Debug/304y4z4v/x86_64/CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/rebuild_cache.dir

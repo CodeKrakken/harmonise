@@ -189,6 +189,30 @@ describe("event cancellation database contract", () => {
     await expect(cancel(secondEvent)).rejects.toThrow("Only draft or open");
   });
 
+  it("closes ticket sales on cancellation while preserving reservations and idempotent retries", async () => {
+    const typeId = "77777777-7777-4777-8777-777777777777";
+    const reservationId = "88888888-8888-4888-8888-888888888888";
+    const guest = JSON.stringify({ "x-hasura-role": "anonymous" });
+    await db.query("SELECT * FROM public.create_ticket_type($1, $2, 'General', 1000, 3, '', $3::json)",
+      [typeId, event, session("promoter")]);
+    const reserve = (id: string) => db.query(
+      "SELECT * FROM public.reserve_tickets($1, $2, 2, 'Alice', 'alice@example.test', $3::json)",
+      [id, typeId, guest],
+    );
+    await reserve(reservationId);
+    await cancel();
+    expect((await reserve(reservationId)).rows).toEqual([{ id: reservationId }]);
+    await expect(reserve("99999999-9999-4999-8999-999999999999")).rejects.toThrow("closed");
+    expect((await db.query(
+      "SELECT reserved_quantity::int, remaining::int FROM public.ticket_availability WHERE ticket_type_id = $1",
+      [typeId],
+    )).rows).toEqual([{ reserved_quantity: 2, remaining: 0 }]);
+    expect((await db.query(
+      "SELECT attendee_name, attendee_email, quantity FROM public.ticket_reservations WHERE id = $1",
+      [reservationId],
+    )).rows).toEqual([{ attendee_name: "Alice", attendee_email: "alice@example.test", quantity: 2 }]);
+  });
+
   it("does not grant the new function or marketplace writes to an untrusted database role", async () => {
     await db.exec("CREATE ROLE cancellation_untrusted NOLOGIN");
     try {

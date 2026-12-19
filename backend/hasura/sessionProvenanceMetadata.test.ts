@@ -19,10 +19,13 @@ describe("test-only authentication metadata", () => {
 
   it("exposes each test mutation only to the user role with a hidden session argument", async () => {
     const metadata = await readFile("hasura/test-only/metadata/functions.yaml", "utf8");
-    const migration = await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8");
-    const names = Array.from(migration.matchAll(/CREATE FUNCTION public\.(test_[a-z_]+)\(/g), (match) => match[1]);
+    const migrations = await Promise.all([
+      "hasura/test-only/migrations/1796640000000_session_provenance/up.sql",
+      "hasura/test-only/migrations/1796670000000_ticket_review_provenance/up.sql",
+    ].map((path) => readFile(path, "utf8")));
+    const names = migrations.flatMap((migration) =>
+      Array.from(migration.matchAll(/CREATE FUNCTION public\.(test_[a-z_]+)\(/g), (match) => match[1]));
     const entries = metadata.trim().split("\n- function:");
-    expect(names).toHaveLength(11);
     expect(entries).toHaveLength(names.length);
     for (const [index, entry] of entries.entries()) {
       expect(entry).toContain(`name: ${names[index]}`);

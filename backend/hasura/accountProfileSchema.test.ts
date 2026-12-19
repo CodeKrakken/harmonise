@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -80,4 +80,31 @@ describe("account and role-profile schema", () => {
       "INSERT INTO public.profiles (id, account_type, name, contact_email) VALUES ('schema-band', 'venue', 'Wrong role', 'wrong@example.test')",
     )).rejects.toThrow();
   });
+
+  it("keeps the canonical account name after every active migration on a fresh database", async () => {
+    const fresh = new PGlite();
+    try {
+      const root = "hasura/migrations/default";
+      const migrations = (await readdir(root, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      for (const migration of migrations) {
+        if ((await readdir(`${root}/${migration}`)).length === 0) continue;
+        await fresh.exec(await readFile(`${root}/${migration}/up.sql`, "utf8"));
+      }
+      const columns = await fresh.query<{ column_name: string }>(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'user_accounts'
+          AND column_name IN ('name', 'username')
+      `);
+      expect(columns.rows).toEqual([{ column_name: "name" }]);
+      await fresh.query(
+        "INSERT INTO public.user_accounts (id, email, name, account_type) VALUES ($1, $2, $3, $4)",
+        ["canonical-band", "canonical@example.test", "Canonical band", "band"],
+      );
+      expect((await fresh.query("SELECT name FROM public.user_accounts WHERE id = $1", ["canonical-band"])).rows)
+        .toEqual([{ name: "Canonical band" }]);
+    } finally {
+      await fresh.close();
+    }
+  }, 60_000);
 });

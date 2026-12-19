@@ -6,9 +6,17 @@ import type { SharedTicketReservation, TicketInventory } from "../backend/hasura
 import type { ConfirmedBooking, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { TicketingScreen } from "./TicketingScreen";
+import { randomUUID } from "expo-crypto";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "request-id" }));
+vi.mock("expo-crypto", () => ({ randomUUID: vi.fn(() => "55555555-5555-4555-8555-555555555555") }));
+const storage = vi.hoisted(() => ({
+  values: new Map<string, string>(),
+  getItem: vi.fn<(key: string) => Promise<string | null>>(),
+  setItem: vi.fn<(key: string, value: string) => Promise<void>>(),
+  removeItem: vi.fn<(key: string) => Promise<void>>(),
+}));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: storage }));
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
@@ -53,9 +61,10 @@ const backend: Backend = {
     getInventory: vi.fn<() => Promise<TicketInventory[]>>(),
     getReservations: vi.fn<() => Promise<SharedTicketReservation[]>>(),
     getGrants: vi.fn<() => Promise<{ eventId: string; profileId: string; active: boolean }[]>>(),
+    getRecoveryScope: vi.fn<() => Promise<string>>(),
     setAccess: vi.fn<() => Promise<void>>(),
     createType: vi.fn<() => Promise<void>>(),
-    reserve: vi.fn<() => Promise<{ id: string }>>(),
+    reserve: vi.fn<Backend["ticketing"]["reserve"]>(),
   },
 };
 let renderer: ReactTestRenderer | undefined;
@@ -63,14 +72,20 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(randomUUID).mockReturnValue("55555555-5555-4555-8555-555555555555");
+  storage.values.clear();
+  storage.getItem.mockImplementation(async (key) => storage.values.get(key) ?? null);
+  storage.setItem.mockImplementation(async (key, value) => { storage.values.set(key, value); });
+  storage.removeItem.mockImplementation(async (key) => { storage.values.delete(key); });
   vi.mocked(backend.marketplace.getEvents).mockResolvedValue([event]);
   vi.mocked(backend.marketplace.getConfirmedBookings).mockResolvedValue([]);
   vi.mocked(backend.ticketing.getInventory).mockResolvedValue(inventory);
   vi.mocked(backend.ticketing.getReservations).mockResolvedValue([receipt]);
   vi.mocked(backend.ticketing.getGrants).mockResolvedValue([]);
+  vi.mocked(backend.ticketing.getRecoveryScope).mockResolvedValue("backend-scope");
   vi.mocked(backend.ticketing.setAccess).mockResolvedValue(undefined);
   vi.mocked(backend.ticketing.createType).mockResolvedValue(undefined);
-  vi.mocked(backend.ticketing.reserve).mockResolvedValue({ id: "reservation" });
+  vi.mocked(backend.ticketing.reserve).mockImplementation(async (id) => ({ id }));
 });
 afterEach(async () => {
   if (renderer) await act(async () => { renderer?.unmount(); });
@@ -202,6 +217,186 @@ describe("native ticketing", () => {
     await press("Retry reservation");
     expect(backend.ticketing.reserve).toHaveBeenCalledTimes(2);
     expect(backend.ticketing.reserve.mock.calls[1][0]).toBe(requestId);
+  });
+
+  it("keeps an uncertain reservation retryable when the last tickets sell out", async () => {
+    vi.mocked(backend.ticketing.getInventory).mockResolvedValueOnce(inventory)
+      .mockResolvedValue([{ ...inventory[0], remaining: 0, reservedQuantity: inventory[0].quantity }]);
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect(content()).toContain("Sold out");
+    expect(content()).toContain("Reservation reference: 55555555-5555-4555-8555-555555555555");
+    await press("Retry reservation");
+    expect(backend.ticketing.reserve).toHaveBeenLastCalledWith(
+      "55555555-5555-4555-8555-555555555555", inventory[0].id, 1, "Alice", "alice@example.test",
+    );
+  });
+
+  it("blocks new requests for other ticket types while a reservation is uncertain", async () => {
+    vi.mocked(backend.ticketing.getInventory).mockResolvedValue([
+      inventory[0], { ...inventory[0], id: "another-type", name: "Other" },
+    ]);
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    await act(async () => {
+      renderer?.root.findAllByProps({ accessibilityLabel: "Name" })[0].props.onChangeText("Alice");
+      renderer?.root.findAllByProps({ accessibilityLabel: "Email" })[0].props.onChangeText("alice@example.test");
+    });
+    await act(async () => {
+      renderer?.root.findAllByProps({ title: "Reserve tickets" })[0].props.onPress();
+    });
+    expect(renderer?.root.findAllByProps({ title: "Reserve tickets" })).toHaveLength(0);
+    expect(content()).toContain("Reservation reference: 55555555-5555-4555-8555-555555555555");
+  });
+
+  it("preserves only the uncertain reference across a screen restart and blocks duplicate requests", async () => {
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect([...storage.values.values()]).toEqual(["55555555-5555-4555-8555-555555555555"]);
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await renderScreen(band, event.id);
+    expect(content()).toContain("55555555-5555-4555-8555-555555555555");
+    expect(content()).toContain("contact the organiser");
+    expect(content()).not.toContain("Reserve tickets");
+    await press("Clear reference after checking with the organiser");
+    expect(content()).toContain("Reserve tickets");
+  });
+
+  it("allows an uncertain reference to be cleared only with a duplicate warning", async () => {
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect(content()).toContain("Clearing the reference does not cancel the reservation");
+    await press("Clear reference after checking with the organiser");
+    expect(storage.values.size).toBe(0);
+    expect(content()).toContain("Reserve tickets");
+  });
+
+  it("does not submit a reservation when its recovery reference cannot be stored", async () => {
+    storage.setItem.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect(backend.ticketing.reserve).not.toHaveBeenCalled();
+    expect(content()).toContain("Storage unavailable");
+    expect(content()).toContain("reservation was not sent");
+  });
+
+  it("keeps the original retry accessible when the event is no longer listed", async () => {
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    vi.mocked(backend.marketplace.getEvents).mockResolvedValue([]);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect(content()).toContain("No events have tickets available");
+    await press("Retry reservation");
+    expect(backend.ticketing.reserve).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks reservations when recovery cannot be read", async () => {
+    storage.getItem.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await renderScreen(band, event.id);
+    expect(content()).toContain("Storage unavailable");
+    expect(content()).not.toContain("Reserve tickets");
+    await press("Retry recovery storage");
+    expect(content()).toContain("Reserve tickets");
+  });
+
+  it("retains a successful reservation reference until the attendee acknowledges it", async () => {
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    expect(storage.values.size).toBe(1);
+    expect(content()).not.toContain("Reserve tickets");
+    await press("I saved my reservation reference");
+    expect(storage.values.size).toBe(0);
+    expect(content()).toContain("Reserve tickets");
+  });
+
+  it("keeps the reference if the attendee cannot clear it", async () => {
+    storage.removeItem.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    await press("I saved my reservation reference");
+    expect(content()).toContain("Could not clear the reservation reference");
+    expect(content()).not.toContain("Reserve tickets");
+    expect(storage.values.size).toBe(1);
+    await press("I saved my reservation reference");
+    expect(storage.values.size).toBe(0);
+    expect(content()).toContain("Reserve tickets");
+  });
+
+  it("does not share unresolved references between accounts", async () => {
+    vi.mocked(backend.ticketing.reserve).mockRejectedValueOnce(new Error("Connection lost"));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    const anotherBand = { ...band, id: "another-band" };
+    await act(async () => { renderer?.update(
+      <TicketingScreen account={anotherBand} backend={backend} eventId={event.id} />,
+    ); });
+    expect(content()).not.toContain("Reservation reference:");
+    expect(content()).toContain("Reserve tickets");
+    expect(storage.values.size).toBe(1);
+  });
+
+  it("does not send competing requests from two open screens for the same event", async () => {
+    let finish: ((result: { id: string }) => void) | undefined;
+    vi.mocked(randomUUID).mockReturnValueOnce("55555555-5555-4555-8555-555555555555")
+      .mockReturnValueOnce("66666666-6666-4666-8666-666666666666");
+    vi.mocked(backend.ticketing.reserve).mockImplementation(() =>
+      new Promise((resolve) => { finish = resolve; }));
+    await act(async () => { renderer = create(<>
+      <TicketingScreen account={band} backend={backend} eventId={event.id} />
+      <TicketingScreen account={band} backend={backend} eventId={event.id} />
+    </>); });
+    await act(async () => {
+      for (const input of renderer?.root.findAllByProps({ accessibilityLabel: "Name" }) ?? []) {
+        input.props.onChangeText("Alice");
+      }
+      for (const input of renderer?.root.findAllByProps({ accessibilityLabel: "Email" }) ?? []) {
+        input.props.onChangeText("alice@example.test");
+      }
+    });
+    await act(async () => {
+      for (const button of renderer?.root.findAllByProps({ title: "Reserve tickets" }) ?? []) {
+        button.props.onPress();
+      }
+    });
+    expect(backend.ticketing.reserve).toHaveBeenCalledTimes(1);
+    await act(async () => { finish?.({ id: "reservation" }); });
+  });
+
+  it("keeps the recovery reference if the screen closes before the response arrives", async () => {
+    let finish: ((result: { id: string }) => void) | undefined;
+    vi.mocked(backend.ticketing.reserve).mockImplementation(() =>
+      new Promise((resolve) => { finish = resolve; }));
+    await renderScreen(band, event.id);
+    await enter("Name", "Alice");
+    await enter("Email", "alice@example.test");
+    await press("Reserve tickets");
+    await act(async () => { renderer?.unmount(); });
+    renderer = undefined;
+    await act(async () => { finish?.({ id: "reservation" }); });
+    expect(storage.values.size).toBe(1);
+    await renderScreen(band, event.id);
+    expect(content()).toContain("contact the organiser");
+    expect(content()).not.toContain("Reserve tickets");
   });
 
   it("discards old account results after the signed-in account changes", async () => {

@@ -293,7 +293,10 @@ the historical `002_account_username` migration was removed and
 renamed `user_accounts.name` to `username`, whereas the current
 `001` migration and adapter expect `name`. Inspect each environment's
 actual schema and migration history in isolation before deciding how
-to reconcile it; do not blindly recreate or apply the old migration.
+to reconcile it; do not blindly recreate or apply the old migration. All
+current active migrations, account metadata and application queries use
+`name`; the mismatch affects only databases that actually applied the removed
+migration. A fresh-install regression test applies the active migration chain.
 
 ### Isolated backend verification
 

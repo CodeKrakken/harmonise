@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createBasicProfile } from "../backend/components/profileStore/profileStore";
 import { createNativeBackend } from "./backend";
 
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_algorithm: string, value: string) => `digest:${value}`,
+}));
+
 const identity = {
   id: "user-1",
   email: "artist@example.com",
@@ -21,6 +26,14 @@ function response(data: unknown, status = 200): Response {
 }
 
 describe("native authenticated backend", () => {
+  it("scopes reservation recovery to the configured backend", async () => {
+    const make = (endpoint: string) => createNativeBackend({
+      endpoint, userId: identity.id, getToken: async () => "token", isSessionActive: () => true,
+    });
+    expect(await make("https://first.example/v1/graphql").ticketing.getRecoveryScope())
+      .not.toBe(await make("https://second.example/v1/graphql").ticketing.getRecoveryScope());
+  });
+
   it("uses a fresh Clerk token for each marketplace request", async () => {
     const getToken = vi.fn()
       .mockResolvedValueOnce("first-token")

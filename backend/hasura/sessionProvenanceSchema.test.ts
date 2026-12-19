@@ -50,6 +50,7 @@ describe("test-only session provenance migration", () => {
     await db.query("INSERT INTO harmonise_test.runs(id, expires_at) VALUES ($1, now())", [run]);
     await db.exec(await readFile("hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
     await db.exec(await readFile("hasura/test-only/migrations/1796660000000_orphan_cleanup_repair/up.sql", "utf8"));
+    await db.exec(await readFile("hasura/test-only/migrations/1796670000000_ticket_review_provenance/up.sql", "utf8"));
     legacyBaselineCaptured = (await db.query<{ baseline_captured: boolean }>(
       "SELECT baseline_captured FROM harmonise_test.runs WHERE id = $1", [run],
     )).rows[0]?.baseline_captured;
@@ -325,6 +326,81 @@ describe("test-only session provenance migration", () => {
     await publish();
     await expect(db.query("DELETE FROM public.events WHERE id = $1", [event]))
       .rejects.toThrow(/Protected test records|Only verified cleanup/);
+  });
+
+  it("reconciles and cleans a run-owned ticket and reservation without touching existing events", async () => {
+    const ticket = "88888888-8888-4888-8888-888888888888";
+    const reservation = "99999999-9999-4999-8999-999999999999";
+    await publish();
+    await db.query("SELECT * FROM public.test_create_ticket_type($1, $2, 'Ticket', 1200, 5, '', $3::json)",
+      [ticket, event, session("promoter")]);
+    await db.query("SELECT * FROM public.test_reserve_tickets($1, $2, 2, 'Guest', 'guest@example.test', $3::json)",
+      [reservation, ticket, session("band")]);
+    await db.query("SELECT * FROM public.test_reserve_tickets($1, $2, 2, 'Guest', 'guest@example.test', $3::json)",
+      [reservation, ticket, session("band")]);
+    expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+    await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+    await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+    expect((await db.query("SELECT id FROM public.ticket_types WHERE id = $1", [ticket])).rows).toEqual([]);
+    expect((await db.query("SELECT id FROM public.ticket_reservations WHERE id = $1", [reservation])).rows).toEqual([]);
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [baselineEvent])).rows).toHaveLength(1);
+    expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+  });
+
+  it("refuses unmarked ticket children and denies test wrappers to untrusted roles", async () => {
+    const ticket = "88888888-8888-4888-8888-888888888888";
+    await publish();
+    await db.query("SELECT * FROM public.test_create_ticket_type($1, $2, 'Ticket', 1200, 5, '', $3::json)",
+      [ticket, event, session("promoter")]);
+    const privileges = await db.query(`
+      SELECT has_function_privilege('test_untrusted',
+        'public.test_create_ticket_type(uuid,uuid,text,integer,integer,text,json)', 'EXECUTE') AS untrusted,
+        has_function_privilege('harmonise_test_runtime',
+        'public.test_create_ticket_type(uuid,uuid,text,integer,integer,text,json)', 'EXECUTE') AS runtime
+    `);
+    expect(privileges.rows).toEqual([{ untrusted: false, runtime: true }]);
+    await expect(db.query("DELETE FROM public.ticket_types WHERE id = $1", [ticket]))
+      .rejects.toThrow();
+    await db.query("DELETE FROM harmonise_test.provenance WHERE record_type = 'ticket_types' AND record_id = $1", [ticket]);
+    expect((await db.query("SELECT issue FROM harmonise_test.reconcile_run($1)", [run])).rows)
+      .toContainEqual({ issue: "unmarked_dependent_record" });
+    await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+    await expect(db.query("SELECT harmonise_test.cleanup_run($1)", [run])).rejects.toThrow("Run reconciliation failed");
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [event])).rows).toHaveLength(1);
+  });
+
+  it("reconciles and cleans reciprocal run-owned reviews after a completed booking", async () => {
+    await db.query(`SELECT * FROM public.test_publish_event(
+      $1, 'Past show', 'Live', '2001-01-01T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json
+    )`, [event, JSON.stringify([{
+      id: slot, title: "Slot", genre: "Jazz", startTime: "19:30",
+      durationMinutes: 45, financialTerms: { type: "no_guarantee" }, status: "available",
+    }]), session("promoter")]);
+    await db.query("SELECT * FROM public.test_apply_to_slot($1, $2, '', $3::json)",
+      [application, slot, session("band")]);
+    await db.query("SELECT * FROM public.test_invite_application($1, $2::json)", [application, session("promoter")]);
+    await db.query("SELECT * FROM public.test_respond_to_invitation($1, 'accept', $2::json)",
+      [application, session("band")]);
+    await db.query("SELECT * FROM public.test_request_venue($1, $2, 'venue', $3::json)",
+      [venueRequest, event, session("promoter")]);
+    await db.query("SELECT * FROM public.test_respond_to_venue_request($1, 'accept', $2::json)",
+      [venueRequest, session("venue")]);
+    const booking = (await db.query<{ id: string }>("SELECT id FROM public.confirmed_bookings WHERE event_id = $1", [event])).rows[0].id;
+    await expect(db.query(
+      "SELECT * FROM public.test_submit_review($1, 'promoter', 5, 5, 5, 5, 5, 5, 'Good', $2::json)",
+      [booking, session("band")],
+    )).rejects.toThrow("completed");
+    await db.query("SELECT * FROM public.test_complete_event($1, $2::json)", [event, session("promoter")]);
+    await db.query("SELECT * FROM public.test_submit_review($1, 'promoter', 5, 5, 5, 5, 5, 5, 'Good', $2::json)",
+      [booking, session("band")]);
+    await db.query("SELECT * FROM public.test_submit_venue_review($1, 'venue', 4, 4, 4, 4, 4, 4, 'Good', $2::json)",
+      [event, session("promoter")]);
+    expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+    await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+    await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+    expect((await db.query("SELECT id FROM public.reviews WHERE event_id = $1", [event])).rows).toEqual([]);
+    expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+    expect((await db.query("SELECT id FROM public.events WHERE id = $1", [baselineEvent])).rows).toHaveLength(1);
   });
 
   it("reconciles provenance and removes only a completed run's records", async () => {
