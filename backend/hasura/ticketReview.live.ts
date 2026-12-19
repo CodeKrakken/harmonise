@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AccountType, LiveEvent, ReviewRatings } from "../../shared.types";
 import { createEventBookingStore } from "./eventBookingStore";
+import { createClerkTokenSource } from "./clerkTokens";
 import { createHasuraClient } from "./hasuraClient";
 import { readLiveTestConfig, readLiveTestEnvironment } from "./liveTestConfig";
 import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
@@ -188,6 +189,19 @@ describe("live ticket and review verification", () => {
       attendeeName: "Live Test Band",
       attendeeEmail: "band-live-reservation@example.test",
     });
+    const freshPromoter = await createClerkTokenSource(config.clerkSecretKey)
+      .mintActive(config.emails.promoter);
+    try {
+      expect(freshPromoter.userId).toBe(identities.promoter.userId);
+      const freshStore = createSharedTicketStore(createHasuraClient({
+        endpoint: config.endpoint,
+        getAccessToken: async () => freshPromoter.token,
+      }));
+      await expect(freshStore.getReservations(selected.id))
+        .resolves.toEqual(promoterReservations);
+    } finally {
+      await freshPromoter.revoke();
+    }
     await expect(ticketStore("band").getReservations(selected.id)).resolves.toEqual([]);
     await expect(ticketStore("venue").getReservations(selected.id)).resolves.toEqual([]);
   }, 180_000);

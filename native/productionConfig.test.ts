@@ -17,14 +17,17 @@ describe("production Expo configuration", () => {
   it("uses the production EAS environment and keeps the configured app identity", () => {
     expect(eas.build.production.environment).toBe("production");
     expect(eas.build.production.android.buildType).toBe("app-bundle");
+    expect(eas.build.production.ios.simulator).toBe(false);
     expect(app.expo.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Number.isSafeInteger(app.expo.android.versionCode)).toBe(true);
     expect(app.expo.android.versionCode).toBeGreaterThan(0);
+    expect(app.expo.ios.buildNumber).toMatch(/^[1-9]\d*$/);
     vi.stubEnv("EAS_BUILD_PROFILE", "production");
     vi.stubEnv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", liveKey);
     vi.stubEnv("EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT", "https://api.example.com/v1/graphql");
     vi.stubEnv("EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE", "false");
     expect(configure().android.package).toBe("com.codekrakken.harmonise");
+    expect(configure().ios.bundleIdentifier).toBe("com.codekrakken.harmonise");
   });
 
   it.each([

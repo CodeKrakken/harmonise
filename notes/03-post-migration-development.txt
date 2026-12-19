@@ -862,3 +862,136 @@ RESPONSE
 - **Android:** Hardened production configuration and excluded known test identities from a synthetic production bundle. The existing test APK is unchanged.
 - **Tests:** Offline 1,631 passed, 25 skipped; native 238 passed; isolated live 3 passed. Coverage: 98.14% statements, 97.15% branches, 98.72% functions, 98.68% lines; native files are excluded. Expo Doctor 20/20 and web build passed.
 - **Remaining:** Production credentials and signing, Android SDK, trusted ticket abuse controls, and a monitored retention scheduler. A signed production build was not performed.
+
+=========
+PROMPT
+======
+
+We are resuming **Harmonise Task 8B — Release Verification and Deployment**.
+
+Your job is to carry Task 8B through to completion. Do not stop at investigation, planning, or writing a report. Inspect the repository and roadmap, determine the exact remaining work, implement it, run the relevant checks, and provide evidence of the results.
+
+## Project context
+
+Harmonise is a React Native / Expo mobile application for iOS and Android.
+
+- Mobile is the primary product.
+- Do not make a website, web hosting, or web deployment a dependency for completing the mobile application.
+- The existing isolated test infrastructure was established under Task 8A. Reuse it.
+- Do not access, modify, or risk production data or infrastructure during test verification.
+- Work on the existing `copilot-build` branch. Do not create another branch.
+
+## Previously established position
+
+The last recorded Task 8B assessment identified:
+
+- Test coverage: 98.14% statements, 97.15% branches, 98.72% functions, 98.68% lines.
+- 29 E2E tests passed.
+- 207 native tests passed.
+- Builds, typechecks, Expo checks, and Android/iOS exports passed.
+- Live account/profile suite: 8 passed.
+- Live marketplace suite: 4 skipped.
+- Android APK installed and launched successfully.
+
+Outstanding areas included:
+
+1. Protected operator database access and session enrollment.
+2. Fresh Clerk session IDs for live verification.
+3. Executable live browser registration and account-lifecycle tests.
+4. Live verification of events, reviews, reputation, ticketing, and cross-device workflows.
+5. Remaining test coverage.
+6. Mobile release readiness, including iOS signing and deployment configuration.
+
+These are historical findings, not assumptions about the current repository. Recheck everything before deciding what remains.
+
+## Required approach
+
+### 1. Establish the actual current state
+Read the roadmap, Task 8A/8B documentation, relevant implementation, environment configuration, and test results.
+
+Identify precisely:
+- What Task 8B requires.
+- What has already been completed.
+- What remains incomplete.
+- Which existing infrastructure and tests can be reused.
+
+Do not redo completed work.
+
+### 2. Complete repository-side implementation
+Implement all remaining work that can be completed safely within the repository.
+
+This includes:
+- Completing missing automated tests.
+- Improving coverage and addressing meaningful uncovered branches.
+- Implementing executable live browser tests for registration and account lifecycle.
+- Completing live marketplace verification for events, reviews, reputation, ticketing, and cross-device behaviour.
+- Fixing any defects those tests expose.
+- Completing mobile release preparation for Android and iOS.
+- Updating documentation and release checklists to reflect verified reality.
+
+Do not substitute mock tests for live verification where live verification is required.
+
+### 3. Handle external dependencies properly
+Where a task genuinely requires an external credential, account action, signing certificate, or service configuration:
+
+- Determine exactly what is missing.
+- Complete every repository-side prerequisite.
+- Use existing test infrastructure wherever possible.
+- Never invent credentials, bypass security controls, or claim an unperformed test passed.
+- Do not stop the entire task because one external dependency is unavailable.
+- Isolate only the genuinely unavoidable manual steps, with precise instructions.
+
+Do not treat a website hosting target as an outstanding dependency. Harmonise is a mobile app.
+
+### 4. Security and data protection
+- Use only the established test Clerk, Hasura, and Neon environment for live testing.
+- Preserve the trusted operator/session-enrollment security model.
+- Do not allow ordinary clients to assert privileged test-session claims.
+- Do not weaken production security to make tests pass.
+- Do not expose secrets in source control, logs, reports, or test output.
+
+### 5. Verification
+Run the complete relevant test and release-verification suites.
+
+Verify:
+- Unit and integration tests.
+- Coverage.
+- Browser E2E tests.
+- Live backend and marketplace tests.
+- Native tests.
+- TypeScript checks.
+- Android build/export.
+- iOS build/export and any signing requirements that can be verified without external credentials.
+
+Report actual results, including skipped tests and their reasons.
+
+## Completion criteria
+
+Task 8B should be marked complete only when all achievable acceptance criteria have been implemented and verified.
+
+If an external action is genuinely unavoidable, complete everything else and document that action precisely. Do not falsely mark it complete.
+
+At the end, provide:
+1. What you implemented.
+2. What you verified, with actual test results.
+3. Any remaining external/manual actions and why they cannot be completed autonomously.
+4. Whether Task 8B is complete, and the evidence supporting that conclusion.
+
+**Do the work, not merely describe the work. Make settled implementation decisions autonomously. Do not ask me to approve routine implementation choices or read-only investigation.**
+
+========
+RESPONSE
+========
+
+## Task 8B: **Not complete**
+
+**Implemented:** Expanded live profile-persistence and ticket-session tests, added native ticket safety tests and iOS build numbering, included native code in coverage, and updated the `release checklist`.
+
+**Final verification:**
+- Offline: **1,656 passed, 0 failed, 3 skipped**; includes 22 local PostgreSQL tests. Skips require separate opt-in fixtures.
+- Isolated live backend: **15 passed**; live browser: **1 passed**. Events, permissions, tickets, reviews and fresh-session persistence were exercised.
+- Browser E2E: **29 passed** with mocks/demo data; native: **240 passed**.
+- Coverage including native: **97.41% statements, 95.39% branches, 98.10% functions, 98.58% lines**.
+- Typechecks, build, Expo checks and Android/iOS exports passed. Earlier fixture-overlap and incomplete-form test failures passed on rerun.
+
+**Remaining:** Verify live workflows on native devices; configure and verify production Clerk, Hasura and Neon; associate an Expo project and supply Android/iOS signing credentials. Ticket abuse controls, monitored retention and privacy review remain unfinished. No signed release build or deployment was performed; production was not accessed.

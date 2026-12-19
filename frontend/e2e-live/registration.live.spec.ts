@@ -92,13 +92,15 @@ async function deleteExactClerkUser(userId: string, email: string): Promise<void
 test("registers, persists and signs out a run-owned live band account", async ({ browser, page }) => {
   const runId = randomUUID().replaceAll("-", "");
   const email = `hm+clerk_test_${runId}_band@example.com`;
+  const username = `Live Test ${runId.slice(0, 8)}`;
+  const description = `Run-owned profile ${runId}`;
   const password = `H!${randomBytes(24).toString("base64url")}A9`;
   let userId = "";
 
   try {
     await page.goto("/register");
     await expect(page.getByRole("form", { name: "Registration form" })).toBeVisible();
-    await page.getByLabel("Username").fill(`Live Test ${runId.slice(0, 8)}`);
+    await page.getByLabel("Username").fill(username);
     await page.getByLabel("Account type").selectOption("band");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
@@ -107,6 +109,8 @@ test("registers, persists and signs out a run-owned live band account", async ({
     await page.getByLabel("Verification code").fill("424242");
     await page.getByRole("button", { name: "Verify email" }).click();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("navigation", { name: "Main navigation" }).getByText(username, { exact: true }))
+      .toBeVisible({ timeout: 30_000 });
 
     for (;;) {
       const found = await findClerkUser(email);
@@ -116,6 +120,13 @@ test("registers, persists and signs out a run-owned live band account", async ({
       }
       await page.waitForTimeout(250);
     }
+
+    await page.getByRole("link", { name: "Edit profile" }).click();
+    await page.getByLabel("Location").fill("London");
+    await page.getByLabel("Description").fill(description);
+    await page.getByLabel("Genre").fill("Jazz");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.getByText(description, { exact: true })).toBeVisible({ timeout: 30_000 });
 
     await page.reload();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
@@ -145,6 +156,12 @@ test("registers, persists and signs out a run-owned live band account", async ({
       await expect(signedOut).toBeVisible({ timeout: 30_000 });
       await freshPage.reload();
       await expect(freshPage.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 30_000 });
+      await expect(freshPage.getByRole("navigation", { name: "Main navigation" }).getByText(username, { exact: true }))
+        .toBeVisible({ timeout: 30_000 });
+      await freshPage.goto(`/profiles/${userId}`);
+      await expect(freshPage.getByRole("heading", { name: username, exact: true }))
+        .toBeVisible({ timeout: 30_000 });
+      await expect(freshPage.getByText(description, { exact: true })).toBeVisible();
       await freshPage.getByRole("button", { name: "Sign out" }).click();
     } finally {
       await fresh.close();

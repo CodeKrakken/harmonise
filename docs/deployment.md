@@ -36,30 +36,51 @@ This does not prove that the configured endpoint and Clerk instance belong
 together or that the backend is production-ready; verify those separately.
 The guard does not apply to preview builds or standalone local Gradle builds.
 
-No production credentials or hosting account are configured in this checkout.
+No production credentials or Expo project association are configured in this checkout.
 No EAS build or production deployment has been started.
-
-## Web
-
-The Vite application remains a separate deployment target. It can be built
-with `npm ci && npm run build`. Set the public `VITE_CLERK_PUBLISHABLE_KEY`
-and `VITE_HASURA_GRAPHQL_ENDPOINT` variables in the selected static host.
-
-No hosting provider, domain, deployment secret or production URL is configured.
-Do not use test-only endpoints or Clerk keys in production.
 
 ## iOS
 
-iOS source and Expo exports are prepared. A signed simulator or device build
-requires macOS, an Expo account, and Apple signing credentials. A paid Apple
-Developer membership is the external requirement for device signing.
+The production EAS profile builds for devices, not the simulator. The same
+production environment variables and test-mode restrictions apply as for
+Android. The bundle identifier is `com.codekrakken.harmonise`; confirm it is
+available to the intended Apple Developer team.
+
+Before a device release:
+
+1. Associate the app with an Expo project and configure the public production
+   Clerk and Hasura values in its production environment.
+2. Enrol in the Apple Developer Program and configure the app identifier,
+   distribution certificate and provisioning profile securely with EAS.
+   Never commit signing keys or passwords.
+3. Ensure `ios.buildNumber` in `native/app.json` is greater than previous
+   uploads for the same app version. The local version source does not
+   increment it automatically.
+4. Run `cd native && npx eas-cli build --platform ios --profile production`,
+   then verify the signed build on a device before any submission.
+
+The preview EAS profile targets an iOS simulator and does not establish device
+signing readiness. A local native iOS build requires macOS and Xcode; a
+JavaScript export alone is not an installable build.
 
 ## Production readiness checks
 
 Isolated live verification is complete for the account/profile and protected
 marketplace suites, and for one Clerk browser registration and session-lifecycle
-test. This is evidence for the test environment only; it does not establish
-production configuration or deployment readiness.
+test, including a profile edit read back in a fresh browser session. This is
+evidence for the test environment only; it does not establish native-device
+workflow coverage, production configuration or deployment readiness.
+
+On 2026-12-19, isolated account tests passed 8/8, protected marketplace
+tests passed 7/7, and the live browser lifecycle passed 1/1. Marketplace
+writes used test-only functions and run-scoped cleanup. The browser test
+used a fresh browser context, not a second physical device. No production
+services were used for these tests.
+
+The offline coverage run passed 1,656 tests with three opt-in integration
+tests skipped; it included 22 local PostgreSQL concurrency tests. Coverage
+including native source was 97.41% statements, 95.39% branches, 98.10%
+functions and 98.58% lines. These figures do not establish device coverage.
 
 Before deployment, verify:
 

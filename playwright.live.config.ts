@@ -24,6 +24,7 @@ export default defineConfig({
       VITE_CLERK_PUBLISHABLE_KEY: live.publishableKey,
       VITE_HASURA_GRAPHQL_ENDPOINT: live.endpoint,
       VITE_DEMO_MODE: "false",
+      VITE_SHARED_PROFILE_EDIT_PREVIEW: "true",
     },
   },
 });

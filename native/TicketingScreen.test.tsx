@@ -141,6 +141,26 @@ describe("native ticketing", () => {
     expect(content()).toContain("Ticket type created");
   });
 
+  it("rejects incomplete or out-of-range ticket types without sending a request", async () => {
+    await renderScreen(promoter, event.id);
+    await press("Create ticket type");
+    expect(content()).toContain("Enter a ticket name.");
+    await enter("Ticket name", "Advance");
+    await enter("Ticket price (£)", "1.999");
+    await press("Create ticket type");
+    expect(content()).toContain("Enter a valid ticket price in pounds.");
+    await enter("Ticket price (£)", "21474836.48");
+    await press("Create ticket type");
+    expect(content()).toContain("Enter a valid ticket price in pounds.");
+    await enter("Ticket price (£)", "10");
+    for (const quantity of ["0", "1.5", "2147483648"]) {
+      await enter("Quantity available", quantity);
+      await press("Create ticket type");
+      expect(content()).toContain("Enter a positive whole-number ticket quantity.");
+    }
+    expect(backend.ticketing.createType).not.toHaveBeenCalled();
+  });
+
   it("does not fetch attendee information for a non-owner without an active grant", async () => {
     await renderScreen(band, event.id);
     expect(backend.ticketing.getReservations).not.toHaveBeenCalled();
@@ -174,6 +194,20 @@ describe("native ticketing", () => {
     await press("Grant ticketing access to Band");
     expect(backend.ticketing.setAccess).toHaveBeenCalledWith(event.id, band.id, true);
     expect(content()).toContain("Ticketing access updated");
+  });
+
+  it("reports failed access revocation and reloads the grant state", async () => {
+    vi.mocked(backend.marketplace.getConfirmedBookings).mockResolvedValue([booking]);
+    vi.mocked(backend.ticketing.getGrants).mockResolvedValue([
+      { eventId: event.id, profileId: band.id, active: true },
+    ]);
+    vi.mocked(backend.ticketing.setAccess).mockRejectedValueOnce(new Error("Access update failed"));
+    await renderScreen(promoter, event.id);
+    await press("Revoke ticketing access from Band");
+    expect(backend.ticketing.setAccess).toHaveBeenCalledWith(event.id, band.id, false);
+    expect(content()).toContain("Access update failed");
+    expect(content()).toContain("Refresh before retrying.");
+    expect(backend.ticketing.getGrants).toHaveBeenCalledTimes(2);
   });
 
   it("validates quantities and prevents duplicate reservations", async () => {

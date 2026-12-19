@@ -7,6 +7,7 @@
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.codekrakken.harmonise",
+      "buildNumber": "1",
       "supportsTablet": true
     },
     "android": {

@@ -19,6 +19,8 @@ export default defineConfig({
         "backend/**/*.ts",
         "frontend/**/*.ts",
         "frontend/**/*.tsx",
+        "native/**/*.ts",
+        "native/**/*.tsx",
         "shared.*.ts",
       ],
       exclude: [

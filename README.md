@@ -8,7 +8,7 @@ TypeScript.
 
 - `npm run dev` starts the app.
 - `npm test` runs Vitest and Testing Library.
-- `npm run test:coverage` reports test coverage.
+- `npm run test:coverage` reports backend, web, native and shared TypeScript coverage.
 - `npm run e2e` runs Playwright tests.
 - `npm run build` checks types and builds the app.
 
@@ -105,10 +105,12 @@ provisioning across separate devices or the web cannot be guaranteed by
 this client-side check; that requires server-side idempotency or coordination.
 The existing Hasura integration and its permissions remain unverified against
 a live production deployment. The isolated protected test environment now runs
-12 live Vitest tests across account/profile and marketplace suites, plus one
-live Playwright registration, reload, device-trust and sign-out lifecycle test.
-The suites use run-scoped Clerk sessions, the isolated Neon branch and run-owned
-cleanup. The test operator and runtime roles remain separate.
+15 live Vitest tests across account/profile and marketplace suites, plus one
+live Playwright registration, profile-edit, reload, fresh-browser sign-in and
+sign-out lifecycle test.
+Marketplace tests use operator-enrolled Clerk sessions, the isolated Neon branch
+and run-owned cleanup. The browser test creates and removes an exact test
+account. The test operator and runtime roles remain separate.
 
 ## Current milestone
 
@@ -135,10 +137,10 @@ verifying playback with the providers.
 | Requirement | Current state |
 | --- | --- |
 | Accounts and profiles | Clerk/Hasura account and profile integration; editable demo profiles and separately gated experimental shared editing. Sample profiles are labelled. |
-| Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses active Hasura migrations and metadata. Database contracts are locally tested; permissions and persistence are not live-verified. The local demo remains browser-local. |
-| Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use active Hasura migrations and metadata. The local demo remains browser-local; live Hasura permissions and persistence are not verified. |
+| Events, applications, band bookings and venue bookings | Remote event, application, invitation, confirmed-booking, venue availability and venue-booking persistence uses Hasura. Protected workflows have been tested against the isolated backend; the local demo remains browser-local. |
+| Reviews, reputation and completed history | Remote reviews, calculated reputation and completed-event history use Hasura. Protected review workflows have been tested against the isolated backend; the local demo remains browser-local. |
 | Ticketing | Shared ticket types and unpaid reservations use active Hasura migrations and metadata; local browser demos remain available. No payment processing is integrated. |
-| Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. Shared data is not live-verified. |
+| Dashboards | Authenticated remote dashboards read role-specific event, application, booking, venue, ticket and reputation data from Hasura; local/demo dashboards remain browser-local. End-to-end native dashboard workflows have not been verified against live services. |
 | Platform | React Native Web with Vite; a separate Expo app implements native authentication, profiles, events, bookings, dashboards, ticketing and reviews. Android release build and emulator launch are verified; iOS signing remains environment-dependent. |
 
 Browser-local data is a demo, not shared or tamper-resistant. Shared
@@ -159,17 +161,17 @@ tabs or devices. No payment is collected.
 
 ### Remaining launch work
 
-- Assemble and verify the backend in an isolated environment, including
-  migration reconciliation, permissions, session claims, concurrency,
-  failure recovery and end-to-end workflows. Active migrations and remaining
-  shared drafts must not be applied to production before that verification.
+- Verify production backend configuration, migrations, permissions and
+  session claims separately from the isolated test environment. Active
+  migrations and remaining shared drafts must not be applied to production
+  without review.
 - Provide trusted abuse prevention and a monitored retention job, and
   complete a privacy review before collecting real attendee details.
 - Band media supports opt-in YouTube, SoundCloud, Spotify and Vimeo
   players for recognised public link formats. Other links remain
   external links; provider privacy and embedding restrictions still apply.
-- Native iOS and Android feature migration and verification remain pending.
-  Real payment processing remains deliberately out of scope.
+- Complete live native workflow and signed release verification. Real payment
+  processing remains deliberately out of scope.
 
 ### Ticketing privacy preparation
 
@@ -301,14 +303,9 @@ migration. A fresh-install regression test applies the active migration chain.
 ### Isolated backend verification
 
 Remaining draft SQL and JSON metadata fragments are not active migrations
-or complete Hasura metadata. The active migrations and metadata have local
-contract tests but are not live-verified. Use a disposable Hasura instance
-and separate Neon database, with test identities and no production data or
-credentials. First inspect the actual schema and migration history,
-reconcile the historical username migration, and assemble and review
-complete metadata.
-Do not run the CLI against an environment until its endpoint and database
-have been independently verified as disposable.
+or complete Hasura metadata. Protected tests exercise the established isolated
+Hasura, Neon and Clerk Development environment, not production. Do not run
+live tests against an unverified endpoint or database.
 
 #### Live test environment
 
@@ -317,15 +314,14 @@ For an approval-gated, six-user account/profile fixture lifecycle, see the
 [owner-only cleanup runbook](docs/test-fixtures/cleanup.md). These templates do
 not authorize execution and must not be used with existing test users.
 
-`npm run test:live` and `npm run e2e:live` are **disabled**. The former target
-was the shared test environment, which is not safe for destructive live tests.
-The disposable marketplace test safeguards and fixture lifecycle are not yet
-integrated. See [disposable live-test preparation](docs/test-fixtures/disposable-live.md).
+`npm run test:live` and `npm run e2e:live` require
+`HARMONISE_LIVE_CONFIRMATION=YES_ISOLATED_ONLY` and the verified test endpoint.
+Marketplace tests additionally require fresh test sessions and a restricted
+operator; they reconcile and clean up their own run. Run live suites serially:
+their baseline comparisons can fail if another live test changes fixtures
+at the same time. See
+[disposable live-test preparation](docs/test-fixtures/disposable-live.md).
 Ordinary `npm test` and `npm run e2e` remain independent of live services.
-
-Do not run the old shared-environment live suites or reuse its account
-identities. The eventual disposable configuration and credentials still require
-independent verification and approval.
 
 The hosted test source uses the server-side `HARMONISE_TEST_DATABASE_URL`
 with `harmonise_test_runtime`. Repository metadata instead references
@@ -335,9 +331,9 @@ the hosted source's runtime variable when deploying metadata, then verify the
 actual database role and metadata consistency. Do not copy connection strings
 or secrets into metadata.
 
-Known gap: Clerk Development asks for an email code on a first sign-in from a
-new browser (`needs_client_trust`); the app does not handle it yet, so that
-case is a `test.fixme` in the live browser suite.
+The live browser lifecycle test covers the configured Development instance,
+including the device-trust challenge when Clerk requests it; it does not prove
+every production authentication configuration.
 
 #### Shared marketplace cancellation (test environment only)
 

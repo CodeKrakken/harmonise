@@ -137,11 +137,17 @@ npx eas-cli build --platform ios --profile preview
 ```
 
 The preview Android profile creates an APK; the preview iOS profile creates a
-simulator build. A signed device iOS build requires Apple signing credentials:
+simulator build. A device iOS release requires an Apple Developer membership,
+an app identifier, distribution certificate and provisioning profile configured
+securely with EAS. The production profile uses the production EAS environment:
 
 ```sh
 npx eas-cli build --platform ios --profile production
 ```
+
+The checked-in iOS `buildNumber` and Android `versionCode` use local version
+management; increment each beyond the last corresponding store upload before a
+new release. See [deployment preparation](../docs/deployment.md).
 
 For a standalone local Android release APK with JDK 17 and Android SDK 37:
 

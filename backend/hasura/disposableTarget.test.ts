@@ -48,6 +48,13 @@ describe("disposable target checks", () => {
     })).not.toThrow();
   });
 
+  it("rejects a disposable branch used as its own parent or a parent from another project", () => {
+    for (const origin of [
+      { kind: "empty-parent" as const, parentProject: target.project, parentBranch: target.branch, reviewedEmpty: true },
+      { kind: "empty-parent" as const, parentProject: "other-project", parentBranch: "br-clean-parent", reviewedEmpty: true },
+    ]) expect(() => assertDisposableOrigin(target, origin)).toThrow();
+  });
+
   it("rejects nonempty and incomplete relation inventories", () => {
     const relations = ["public.user_accounts", "public.profiles", "public.band_profiles",
       "public.promoter_profiles", "public.venue_profiles", "public.events",
@@ -60,6 +67,9 @@ describe("disposable target checks", () => {
     expect(() => assertEmptyApplicationRelations(relations, { ...counts, "public.ticket_reservations": 1 })).toThrow();
     expect(() => assertEmptyApplicationRelations(relations.slice(1), counts)).toThrow();
     expect(() => assertEmptyApplicationRelations(relations, { ...counts, "public.extra": 0 })).toThrow();
+    expect(() => assertEmptyApplicationRelations(
+      [...relations.slice(0, -1), relations[0]], counts,
+    )).toThrow();
     expect(() => assertEmptyApplicationRelations([...relations, "public.extra"],
       { ...counts, "public.extra": 0 })).toThrow();
   });
