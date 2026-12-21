@@ -995,3 +995,92 @@ RESPONSE
 - Typechecks, build, Expo checks and Android/iOS exports passed. Earlier fixture-overlap and incomplete-form test failures passed on rerun.
 
 **Remaining:** Verify live workflows on native devices; configure and verify production Clerk, Hasura and Neon; associate an Expo project and supply Android/iOS signing credentials. Ticket abuse controls, monitored retention and privacy review remain unfinished. No signed release build or deployment was performed; production was not accessed.
+
+
+=========
+PROMPT
+=======
+
+## Task: Implement Android end-to-end testing with Maestro
+Implement a complete Maestro UI end-to-end test suite for the Harmonise Android app.
+
+### Context
+
+- Harmonise is an Android-only React Native / Expo application.
+- Maestro CLI 2.14.0 is installed locally.
+- Android Studio is installed.
+- An Android emulator is running and visible through ADB as `emulator-5554`.
+- The project uses Clerk authentication, Hasura and Neon.
+- The existing automated test suites must be preserved.
+- Existing manual testing has already covered authentication, profile management and event management. Do not ask me to repeat those tests unnecessarily.
+- Use the existing isolated test backend, never production.
+- Do not introduce iOS testing or web deployment work.
+
+### Implementation
+
+1. Inspect the repository, native app structure, existing test scripts, authentication flow, navigation and test fixtures.
+2. Create a maintainable Maestro test suite in an appropriate location, preferably `native/.maestro/` or another location consistent with the repository.
+3. Implement end-to-end flows covering:
+
+- App launch and session persistence.
+- Login and logout.
+- Profile viewing and editing.
+- Event discovery and event details.
+- Promoter event and slot management.
+- Band applications and promoter invitations.
+- Confirmed bookings and booking history.
+- Venue availability and booking requests.
+- Booking cancellations.
+- Ticket availability, reservations and management.
+- Reviews and reputation.
+- Role-based permissions and access restrictions.
+4. Reuse existing test accounts and fixtures wherever possible. Do not create uncontrolled test data or leave disposable accounts and records behind.
+5. Make tests deterministic. Use appropriate setup, test data, cleanup and explicit assertions. Avoid arbitrary sleeps where reliable state-based waits are possible.
+6. Handle Clerk authentication appropriately. Do not hardcode credentials, secrets or tokens in committed flow files. Use environment variables or a secure local configuration.
+7. Ensure the flows work against the isolated test environment and cannot accidentally target production.
+8. Add clear instructions for running the suite against the Android emulator, including any necessary environment variables and app installation/build steps.
+9. Add convenient npm scripts if appropriate.
+10. Run the tests against the connected emulator and fix failures rather than merely reporting them.
+
+### Implementation requirements
+
+- Inspect existing code before changing it.
+- Make implementation decisions autonomously.
+- Reuse existing infrastructure and avoid unnecessary dependencies.
+- Do not weaken application security or bypass real authentication merely to make tests pass.
+- Do not replace real application behaviour with mocks in Maestro tests.
+- Do not modify production configuration or data.
+- Preserve all existing tests and functionality.
+- Do not stop after creating example flows or a proposed plan.
+
+### Completion criteria
+The task is complete only when:
+
+- The Maestro suite exists in the repository.
+- The flows cover all applicable workflows listed above.
+- The emulator can launch the actual Harmonise app.
+- Maestro executes the flows successfully against the isolated test backend.
+- Any failures are fixed or documented with a specific, independently verified external dependency.
+- The test instructions and scripts are committed-ready.
+At completion, report:
+
+- Files created or changed.
+- Workflows covered.
+- Exact commands to run the suite.
+- Number of tests/flows passing and failing.
+- Any remaining genuine blockers requiring my intervention.
+Carry the implementation through to working tests. Do not return a planning document instead of implementing the suite.
+
+========
+RESPONSE
+=========
+
+**Incomplete.** Added two signed-out smoke flows and a guarded runner in `native/.maestro/`, plus scripts and instructions in `package.json` and `README.md`.
+
+- Emulator launch verified. Best Maestro run: **1 passed, 1 failed**; the latest attempt was blocked before execution by competing ADB versions. Native tests: **240 passed**.
+- Authenticated and marketplace workflows remain unimplemented and unverified. Local fixture passwords are unavailable; protected mutations also need fresh enrolled sessions and run-scoped cleanup.
+- Align all ADB clients to the Android SDK platform-tools version, then run:
+
+```sh
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro
+```

@@ -1,0 +1,20 @@
+appId: com.codekrakken.harmonise
+name: Signed-out launch and validation
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- assertVisible: "Email"
+- assertVisible: "Password"
+- tapOn:
+    text: "^SIGN IN$"
+    index: 2
+- assertVisible: "Enter a valid email address."
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- assertVisible: "Email"
+- assertVisible: "Password"

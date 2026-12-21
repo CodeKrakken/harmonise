@@ -173,3 +173,46 @@ install and launch it with:
 adb install -r native/builds/harmonise-test-release.apk
 adb shell am start -n com.codekrakken.harmonise/com.codekrakken.harmonise.MainActivity
 ```
+
+### Android Maestro smoke tests
+
+The current Maestro suite is limited to signed-out launch/relaunch, sign-in
+validation, registration navigation and account-type selection. It does not
+log in, create accounts, mutate marketplace data or verify authenticated
+session persistence. Run it with the app signed out on a disposable emulator.
+It preserves app data, but launches and stops the app. Existing sessions are
+not cleared.
+
+Install Maestro CLI 2.14.0, a compatible Node.js version, and Android SDK
+platform-tools. Start an emulator and install the preserved test APK above.
+From the repository root:
+
+```sh
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+adb -s emulator-5554 install -r native/builds/harmonise-test-release.apk
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro
+```
+
+To run one flow, append `-- auth-validation` or `-- registration-navigation`.
+Set `ANDROID_SERIAL` for a different emulator and `MAESTRO_CLI` if Maestro is
+not at `~/.maestro/bin/maestro`. The runner only accepts emulator serials,
+requires explicit confirmation and checks the SHA-256 of both the local and
+installed APK against the specifically reviewed test artifact. That artifact
+embeds the isolated `harmonise-test.hasura.app` endpoint and the existing
+Clerk Development publishable key. It is an older build, so passing these
+flows does not verify changes made since that APK was built. A new APK must
+be independently reviewed for its bundled endpoint and Clerk instance before
+updating the runner's pinned hash. Do not run these flows directly against an
+unverified build.
+
+Maestro analytics are disabled by the runner. Its local debug logs, screen
+hierarchies and screenshots may contain account information; protect or
+remove them appropriately. No credentials are needed for these smoke flows.
+
+The requested authenticated marketplace suite is not implemented. It needs
+secure test-account login, fresh independently verified and operator-enrolled
+Clerk sessions, and run-scoped fixture setup and cleanup before mutations can
+be tested safely. The controlled-test mode currently disables profile writes.
+See [disposable live fixtures](../docs/test-fixtures/disposable-live.md);
+do not bypass those guards or use unowned records for UI tests.

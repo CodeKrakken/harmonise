@@ -1,0 +1,17 @@
+appId: com.codekrakken.harmonise
+name: Registration navigation and account types
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- tapOn: "CREATE AN ACCOUNT"
+- assertVisible: "Join Harmonise"
+- tapOn: "BAND"
+- assertVisible: "Account type: band"
+- tapOn: "PROMOTER"
+- assertVisible: "Account type: promoter"
+- tapOn: "VENUE"
+- assertVisible: "Account type: venue"
+- tapOn: "ALREADY REGISTERED.*SIGN IN"
+- assertVisible: "CREATE AN ACCOUNT"

@@ -7,7 +7,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:maestro": "node .maestro/run.mjs"
   },
   "dependencies": {
     "@clerk/expo": "^4.18.4",
