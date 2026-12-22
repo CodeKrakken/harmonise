@@ -15,6 +15,9 @@ account provisioning and profile changes are disabled. The mode cannot work
 until the test-only JWT configuration and functions are deployed and the
 current session is verified and enrolled by the operator. Leave it disabled
 for the existing Hasura JWT-template configuration.
+Ticket creation, reservations and review submissions use the protected
+test-only provenance wrappers in this mode. Changing ticketing grants is
+disabled because no run-scoped grant cleanup is available.
 
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
 booking, venue availability and venue request operations. Cancellation requires
@@ -176,12 +179,10 @@ adb shell am start -n com.codekrakken.harmonise/com.codekrakken.harmonise.MainAc
 
 ### Android Maestro smoke tests
 
-The current Maestro suite is limited to signed-out launch/relaunch, sign-in
-validation, registration navigation and account-type selection. It does not
-log in, create accounts, mutate marketplace data or verify authenticated
-session persistence. Run it with the app signed out on a disposable emulator.
-It preserves app data, but launches and stops the app. Existing sessions are
-not cleared.
+The default Maestro suite covers signed-out launch/relaunch, sign-in validation,
+registration navigation and account-type selection. Run it with the app signed
+out on a disposable emulator. It preserves app data, but launches and stops
+the app. Existing sessions are not cleared.
 
 Install Maestro CLI 2.14.0, a compatible Node.js version, and Android SDK
 platform-tools. Start an emulator and install the preserved test APK above.
@@ -195,6 +196,12 @@ HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:ma
 ```
 
 To run one flow, append `-- auth-validation` or `-- registration-navigation`.
+There is also an experimental read-only band flow, run separately with
+`-- band-readonly`. It requires an existing band session on the emulator;
+it checks session persistence, event browsing, profile viewing and cancelled
+editing, and review-history navigation without creating data. It has not yet
+been verified with a signed-in account. Do not enter credentials into Maestro
+flows: its local command logs may record input values.
 Set `ANDROID_SERIAL` for a different emulator and `MAESTRO_CLI` if Maestro is
 not at `~/.maestro/bin/maestro`. The runner only accepts emulator serials,
 requires explicit confirmation and checks the SHA-256 of both the local and
@@ -210,9 +217,20 @@ Maestro analytics are disabled by the runner. Its local debug logs, screen
 hierarchies and screenshots may contain account information; protect or
 remove them appropriately. No credentials are needed for these smoke flows.
 
+If both flows time out waiting for `CREATE AN ACCOUNT`, inspect Maestro's
+failure screenshots and the emulator before changing selectors. Android
+system dialogs can obscure an already-loaded sign-in screen. For a
+`System UI isn't responding` dialog, select **Wait**, let the emulator recover,
+and rerun the suite; investigate emulator resource pressure or restart the
+emulator if it recurs. The flows intentionally do not dismiss system errors
+or clear app data.
+
 The requested authenticated marketplace suite is not implemented. It needs
 secure test-account login, fresh independently verified and operator-enrolled
 Clerk sessions, and run-scoped fixture setup and cleanup before mutations can
 be tested safely. The controlled-test mode currently disables profile writes.
+The runner does not yet create a controlled-test APK or enroll the actual
+sessions established by the app; existing backend-only sessions are not a
+substitute. The default pinned APK does not enable controlled-test mode.
 See [disposable live fixtures](../docs/test-fixtures/disposable-live.md);
 do not bypass those guards or use unowned records for UI tests.

@@ -83,7 +83,7 @@ function numeric(value: unknown): number {
   throw new Error(INVALID_DATA);
 }
 
-function createSharedReviewStore(client: HasuraClient) {
+function createSharedReviewStore(client: HasuraClient, options: { testOnly?: boolean } = {}) {
   async function getForProfile(profileId: string): Promise<SharedReview[]> {
     const response = record(await client.request<unknown>(`
       query ProfileReviews($profileId: String!) {
@@ -151,9 +151,10 @@ function createSharedReviewStore(client: HasuraClient) {
     feedback: string,
   ): Promise<void> {
     const operation = "bookingId" in anchor ? "submit_review" : "submit_venue_review";
+    const functionName = options.testOnly ? `test_${operation}` : operation;
     const response = await client.request<unknown>(`
-      mutation ${operation}($args: ${operation}_args!) {
-        ${operation}(args: $args) { id }
+      mutation ${operation}($args: ${functionName}_args!) {
+        ${options.testOnly ? `${operation}: ` : ""}${functionName}(args: $args) { id }
       }
     `, { args: {
       ...("bookingId" in anchor

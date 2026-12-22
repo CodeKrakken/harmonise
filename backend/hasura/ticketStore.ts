@@ -65,7 +65,7 @@ function receiptFromRow(value: unknown): TicketReceipt {
   };
 }
 
-function createSharedTicketStore(client: HasuraClient) {
+function createSharedTicketStore(client: HasuraClient, options: { testOnly?: boolean } = {}) {
   async function getGrants(eventId: string): Promise<TicketingGrant[]> {
     const response = record(await client.request<unknown>(`
       query TicketingGrants($eventId: uuid!) {
@@ -85,6 +85,9 @@ function createSharedTicketStore(client: HasuraClient) {
   }
 
   async function setAccess(eventId: string, profileId: string, active: boolean): Promise<void> {
+    if (options.testOnly) {
+      throw new Error("Ticketing access changes are not supported in controlled test mode.");
+    }
     const response = await client.request<unknown>(`
       mutation set_ticketing_access($args: set_ticketing_access_args!) {
         set_ticketing_access(args: $args) { event_id profile_id active }
@@ -159,9 +162,10 @@ function createSharedTicketStore(client: HasuraClient) {
   async function createType(
     id: string, eventId: string, name: string, pricePence: number, quantity: number, description = "",
   ): Promise<void> {
+    const operation = options.testOnly ? "test_create_ticket_type" : "create_ticket_type";
     const response = await client.request<unknown>(`
-      mutation create_ticket_type($args: create_ticket_type_args!) {
-        create_ticket_type(args: $args) { id }
+      mutation create_ticket_type($args: ${operation}_args!) {
+        ${options.testOnly ? "create_ticket_type: " : ""}${operation}(args: $args) { id }
       }
     `, { args: { requested_type_id: id, requested_event_id: eventId,
       ticket_name: name, ticket_price: pricePence, ticket_quantity: quantity,
@@ -177,9 +181,10 @@ function createSharedTicketStore(client: HasuraClient) {
   async function reserve(
     id: string, ticketTypeId: string, quantity: number, name: string, email: string,
   ): Promise<{ id: string }> {
+    const operation = options.testOnly ? "test_reserve_tickets" : "reserve_tickets";
     const response = await client.request<unknown>(`
-      mutation reserve_tickets($args: reserve_tickets_args!) {
-        reserve_tickets(args: $args) { id }
+      mutation reserve_tickets($args: ${operation}_args!) {
+        ${options.testOnly ? "reserve_tickets: " : ""}${operation}(args: $args) { id }
       }
     `, { args: { requested_reservation_id: id, requested_type_id: ticketTypeId,
       requested_quantity: quantity, requested_name: name, requested_email: email } });

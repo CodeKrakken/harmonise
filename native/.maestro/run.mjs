@@ -13,7 +13,8 @@ const serial = process.env.ANDROID_SERIAL ?? "emulator-5554";
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), "Android/Sdk");
 const adb = join(sdk, "platform-tools/adb");
 const maestro = process.env.MAESTRO_CLI || join(homedir(), ".maestro/bin/maestro");
-const flows = ["auth-validation", "registration-navigation"];
+const smokeFlows = ["auth-validation", "registration-navigation"];
+const flows = [...smokeFlows, "band-readonly"];
 
 function command(program, args) {
   const result = spawnSync(program, args, { encoding: "utf8" });
@@ -49,7 +50,7 @@ try {
   }
   const result = spawnSync(maestro, [
     "test", "--udid", serial, "--no-ansi",
-    ...(selected.length ? selected : flows).map((name) => join(directory, `${name}.yaml`)),
+    ...(selected.length ? selected : smokeFlows).map((name) => join(directory, `${name}.yaml`)),
   ], {
     stdio: "inherit",
     env: {

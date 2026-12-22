@@ -1084,3 +1084,149 @@ RESPONSE
 ```sh
 HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro
 ```
+
+=======
+PROMPT
+=======
+
+Investigate and fix the two failing Maestro smoke tests.
+
+Latest result:
+- Signed-out launch and validation: failed because "CREATE AN ACCOUNT" was not visible.
+- Registration navigation and account types: failed for the same assertion.
+
+Inspect the Maestro screenshots, recordings and logs from the failed run. Inspect the actual app UI and relevant source code.
+
+Determine whether:
+1. The app is displaying the wrong screen.
+2. The expected text is incorrect or outdated.
+3. The app has not finished loading when the assertion runs.
+4. There is another genuine navigation or rendering problem.
+
+Fix the underlying issue. Do not simply remove assertions or change application behaviour to satisfy incorrect tests.
+
+Rerun the Maestro suite against the Android emulator and report the results.
+
+===========
+RESPONSE
+=============
+
+The app showed the correct sign-in screen; an Android System UI error dialog blocked it. Selecting **Wait** restored the emulator. No app or assertion changes were needed.
+
+Added recovery guidance to `README.md`. Maestro passed twice: **2 passed, 0 failed** each run. The emulator’s resource pressure may recur.
+
+===========
+PROMPT
+========
+
+## Task: Complete the Harmonise Android Maestro E2E test suite
+
+The initial Maestro setup is working. Two signed-out smoke tests have passed twice (2/2 each run). An Android System UI resource issue caused the earlier failures; it was resolved by selecting Wait. Recovery guidance is documented in the README.
+
+Now implement the authenticated and marketplace workflows. Do not spend time revisiting the completed smoke tests unless necessary.
+
+### Environment
+
+- Harmonise is an Android-only React Native / Expo app.
+- Maestro CLI 2.14.0 is installed.
+- Android emulator: `emulator-5554`.
+- Maestro files already exist in `native/.maestro/`.
+- Runner: `native/.maestro/run.mjs`.
+- Script: `npm --prefix native run test:maestro`.
+- The runner requires `HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY`.
+- Backend: isolated test Clerk, Hasura and Neon environment.
+- Never access or modify production.
+- Existing native automated tests must remain intact.
+
+### First: resolve test prerequisites
+
+Inspect the existing Maestro implementation, README instructions, test infrastructure, fixture scripts, backend configuration and existing test accounts.
+
+The previous attempt identified these obstacles:
+- Fixture passwords were not available to the test runner.
+- Protected mutations require fresh enrolled sessions.
+- Test data needs run-scoped cleanup.
+
+Resolve these properly using existing project infrastructure.
+
+1. Reuse existing test accounts and fixture provisioning wherever possible.
+2. Establish a secure way to supply test credentials locally through environment variables or an appropriate ignored configuration file. Never commit credentials.
+3. Implement any necessary test-only account/session provisioning using the existing isolated test infrastructure.
+4. Ensure protected mutations use valid, freshly enrolled sessions.
+5. Implement reliable run-scoped test data creation and cleanup.
+6. Make the runner refuse to execute if it cannot establish that the target is the isolated test environment.
+7. Do not weaken production security or bypass real authentication.
+
+Do not stop at reporting missing credentials. Determine whether they can be recovered from existing local configuration, fixture tooling or the established test setup. Only request manual intervention where an actual external credential or account-level action is unavoidable.
+
+### Implement Maestro workflows
+
+Cover the following real application journeys:
+
+- Login and logout.
+- Session persistence after restarting the app.
+- Profile viewing and editing.
+- Event discovery and event details.
+- Promoter event and slot management.
+- Band applications.
+- Promoter invitations.
+- Confirmed bookings and booking history.
+- Venue availability and booking requests.
+- Booking cancellations.
+- Ticket availability and reservations.
+- Promoter ticket management and attendee access.
+- Reviews, reputation and review history.
+- Role-based permissions and access restrictions.
+
+Use the appropriate existing test accounts for band, promoter and venue roles.
+
+Test both successful operations and important rejection/validation cases.
+
+### Test quality
+
+- Exercise the actual Android application and real isolated backend.
+- Do not substitute mocked API responses for real application workflows.
+- Use reliable state-based waits rather than arbitrary sleeps.
+- Assert meaningful outcomes, not merely successful navigation.
+- Keep flows modular and reusable.
+- Avoid unnecessary duplicate tests.
+- Ensure test data is isolated between runs.
+- Clean up disposable data even when a test fails.
+- Preserve the existing two passing smoke tests.
+
+### Execution
+
+Run the suite against `emulator-5554`.
+
+Fix failures and rerun until the implemented workflows pass. If Android System UI becomes unresponsive, recover the emulator and rerun without unnecessarily changing application code.
+
+Add appropriate npm scripts and update the README with exact setup and execution instructions.
+
+### Completion report
+
+Report:
+- Workflows implemented.
+- Number of Maestro flows passing and failing.
+- Which operations were verified against the real isolated backend.
+- Any workflows that remain unimplemented and the precise reason.
+- Any manual credential or account setup genuinely required.
+- Exact command to run the complete suite.
+
+Implement and execute the tests. Do not return another plan or a partial smoke-test-only implementation.
+
+=========
+RESPONSE
+========
+
+**Incomplete.** Added an experimental read-only band flow and protected ticket/review mutation routing. The full marketplace suite and session-enrollment runner are not implemented.
+
+- Maestro: **2 passed**, **1 failed** because the emulator is signed out.
+- Native tests: **241 passed**; targeted tests: **35 passed**. Typecheck passed.
+- Verified test Clerk identities and Neon operator login—not marketplace workflows.
+- Fixture passwords are unavailable locally. To try the band flow, sign in to the test band account on the emulator, then run:
+
+```sh
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro -- band-readonly
+```
+
+There is no complete-suite command yet. Protected writes still require a controlled-test APK, enrollment of the app’s actual sessions, and integrated run-scoped cleanup. See `README.md`.

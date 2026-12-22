@@ -35,8 +35,8 @@ function createNativeBackend({
   });
   const profiles = createAccountProfileStore(client);
   const eventHistory = createSharedEventHistoryStore(client);
-  const reviews = createSharedReviewStore(client);
-  const tickets = createSharedTicketStore(client);
+  const reviews = createSharedReviewStore(client, { testOnly: testOnlySession });
+  const tickets = createSharedTicketStore(client, { testOnly: testOnlySession });
 
   function requireOwnProfile(profileId: string): void {
     if (profileId !== userId) throw new Error("Dashboard profile does not match the signed-in user.");

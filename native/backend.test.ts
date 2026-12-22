@@ -176,6 +176,46 @@ describe("native authenticated backend", () => {
     expect(getToken).toHaveBeenCalledWith();
   });
 
+  it("routes controlled ticket and review writes through provenance wrappers and blocks untracked grants", async () => {
+    const getToken = vi.fn().mockResolvedValue("session-token");
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const request: { query: string } = JSON.parse(String(init?.body));
+      if (request.query.includes("test_create_ticket_type")) {
+        expect(request.query).toContain("create_ticket_type: test_create_ticket_type");
+        return response({ data: { create_ticket_type: [{ id: "type" }] } });
+      }
+      if (request.query.includes("test_reserve_tickets")) {
+        expect(request.query).toContain("reserve_tickets: test_reserve_tickets");
+        return response({ data: { reserve_tickets: [{ id: "reservation" }] } });
+      }
+      if (request.query.includes("test_submit_venue_review")) {
+        expect(request.query).toContain("submit_venue_review: test_submit_venue_review");
+        return response({ data: { submit_venue_review: [{ id: "review" }] } });
+      }
+      if (request.query.includes("test_submit_review")) {
+        expect(request.query).toContain("submit_review: test_submit_review");
+        return response({ data: { submit_review: [{ id: "review" }] } });
+      }
+      throw new Error("Unexpected controlled operation.");
+    });
+    const backend = createNativeBackend({
+      endpoint: "https://harmonise-test.hasura.app/v1/graphql",
+      userId: "user_3NCHELukSMVhUMljqjxzWVcOUck",
+      getToken, isSessionActive: () => true, fetcher, testOnlySession: true,
+    });
+    const ratings = { reliability: 5, communication: 5, professionalism: 5,
+      paymentReliability: 5, organisation: 5, fairness: 5 };
+    await backend.ticketing.createType("type", "event", "General", 1200, 10);
+    await backend.ticketing.reserve("reservation", "type", 1, "Alice", "alice@example.test");
+    await backend.reviews.submit("booking", "band", ratings, "Good");
+    await backend.reviews.submitVenueReview("event", "venue", ratings, "Good");
+    await expect(backend.ticketing.setAccess("event", "band", true))
+      .rejects.toThrow("not supported in controlled test mode");
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(getToken).toHaveBeenCalledTimes(4);
+    expect(getToken).toHaveBeenCalledWith();
+  });
+
   it.each([
     ["https://example.test/v1/graphql", "user_3NCHELukSMVhUMljqjxzWVcOUck"],
     ["https://harmonise-test.hasura.app/v1/graphql", "user_other"],
