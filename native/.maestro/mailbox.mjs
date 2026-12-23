@@ -12,6 +12,7 @@ const roles = ["band", "promoter", "venue"];
 export const googleScopes = ["https://www.googleapis.com/auth/gmail.readonly"];
 export const microsoftScopes = ["offline_access", "User.Read", "Mail.Read"];
 export class MailboxTimeoutError extends Error {}
+const googleClients = new WeakMap();
 
 function assertPrivate(path) {
   const stat = lstatSync(path);
@@ -109,14 +110,18 @@ export async function api(url, token, options = {}) {
 export async function accessToken(role, data) {
   try {
     if (data.provider === "google") {
-      const client = new OAuth2Client(data.clientId, data.clientSecret);
-      client.setCredentials({ refresh_token: data.refreshToken });
-      client.on("tokens", (tokens) => {
-        if (tokens.refresh_token && tokens.refresh_token !== data.refreshToken) {
-          data.refreshToken = tokens.refresh_token;
-          saveMailbox(role, data);
-        }
-      });
+      let client = googleClients.get(data);
+      if (!client) {
+        client = new OAuth2Client(data.clientId, data.clientSecret);
+        client.setCredentials({ refresh_token: data.refreshToken });
+        client.on("tokens", (tokens) => {
+          if (tokens.refresh_token && tokens.refresh_token !== data.refreshToken) {
+            data.refreshToken = tokens.refresh_token;
+            saveMailbox(role, data);
+          }
+        });
+        googleClients.set(data, client);
+      }
       const result = await client.getAccessToken();
       if (!result.token) throw new Error("Google mailbox authorization needs renewal.");
       return result.token;
@@ -144,16 +149,19 @@ export async function accessToken(role, data) {
   }
 }
 
-export async function verifyMailbox(role, email, data) {
-  const token = await accessToken(role, data);
+export async function verifyMailbox(role, email, data, dependencies = {}) {
+  const token = await (dependencies.getToken ?? accessToken)(role, data);
+  const request = dependencies.request ?? api;
   if (data.provider === "google") {
-    const profile = await api("https://gmail.googleapis.com/gmail/v1/users/me/profile", token);
+    const profile = await request("https://gmail.googleapis.com/gmail/v1/users/me/profile", token);
     if (profile.emailAddress?.toLowerCase() !== email) throw new Error(`The ${role} Gmail account does not match its fixture.`);
+    await request("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1", token);
   } else {
-    const profile = await api("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName", token);
+    const profile = await request("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName", token);
     if (![profile.mail, profile.userPrincipalName].some((value) => value?.toLowerCase() === email)) {
       throw new Error(`The ${role} Microsoft account does not match its fixture.`);
     }
+    await request("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=1&$select=id", token);
   }
 }
 
@@ -184,13 +192,17 @@ export function extractCode(subject, body) {
 
 export function gmailCandidate(message, email, sender, after) {
   const headers = message.payload?.headers;
+  const sent = Date.parse(header(headers, "date"));
   if (!Number.isFinite(Number(message.internalDate)) || Number(message.internalDate) < after ||
+      !Number.isFinite(sent) || sent < Math.floor(after / 1000) * 1000 ||
       !hasAddress(header(headers, "to"), email) || !hasAddress(header(headers, "from"), sender)) return undefined;
   return extractCode(header(headers, "subject"), gmailBody(message.payload));
 }
 
 export function microsoftCandidate(message, email, sender, after) {
   if (!Number.isFinite(Date.parse(message.receivedDateTime)) || Date.parse(message.receivedDateTime) < after ||
+      !Number.isFinite(Date.parse(message.sentDateTime)) ||
+      Date.parse(message.sentDateTime) < Math.floor(after / 1000) * 1000 ||
       message.from?.emailAddress?.address?.toLowerCase() !== sender ||
       !message.toRecipients?.some((item) => item.emailAddress?.address?.toLowerCase() === email)) return undefined;
   return extractCode(message.subject ?? "", message.body?.content ?? "");
@@ -202,30 +214,36 @@ export async function pollCode(role, email, data, sender, after, timeout = 12000
   const getToken = dependencies.getToken ?? accessToken;
   const request = dependencies.request ?? api;
   const wait = dependencies.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const excludedCodes = dependencies.excludedCodes ?? new Set();
   while (Date.now() < deadline) {
     try {
       const token = await getToken(role, data);
+      const candidates = new Set();
       if (data.provider === "google") {
-        const query = new URLSearchParams({ q: `to:${email} after:${Math.floor(after / 1000) - 1}`, maxResults: "50" });
+        const query = new URLSearchParams({ q: `from:${sender} to:${email} after:${Math.floor(after / 1000) - 1}`, maxResults: "50" });
         const list = await request(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${query}`, token);
+        if (list.nextPageToken) throw new Error("Too many recent mailbox messages to identify the verification email safely.");
         for (const item of list.messages ?? []) {
           const message = await request(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(item.id)}?format=full`, token);
           const code = gmailCandidate(message, email, sender, after);
-          if (code) return code;
+          if (code && !excludedCodes.has(code)) candidates.add(code);
         }
       } else {
         const query = new URLSearchParams({
-          "$select": "receivedDateTime,from,toRecipients,subject,body",
+          "$select": "receivedDateTime,sentDateTime,from,toRecipients,subject,body",
           "$filter": `receivedDateTime ge ${new Date(after).toISOString()}`,
           "$orderby": "receivedDateTime desc", "$top": "50",
         });
         const list = await request(`https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?${query}`, token,
           { headers: { Prefer: 'outlook.body-content-type="text"' } });
+        if (list["@odata.nextLink"]) throw new Error("Too many recent mailbox messages to identify the verification email safely.");
         for (const message of list.value ?? []) {
           const code = microsoftCandidate(message, email, sender, after);
-          if (code) return code;
+          if (code && !excludedCodes.has(code)) candidates.add(code);
         }
       }
+      if (candidates.size > 1) throw new Error("Ambiguous verification emails; stop competing sign-in attempts and retry.");
+      if (candidates.size === 1) return candidates.values().next().value;
     } catch (error) {
       if (!error?.retryable) throw error;
     }

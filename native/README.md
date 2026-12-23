@@ -220,18 +220,24 @@ isolated-environment checks.
 
 #### One-time mailbox authorization
 
-1. In Google Cloud, enable the Gmail API, configure the OAuth consent screen
-   with the `https://www.googleapis.com/auth/gmail.readonly` scope, add both
-   fixture Gmail addresses as test users if the app is in testing, and create
-   a **Desktop app** OAuth client. Put its ID and secret in the private file
-   above. Google may expire refresh tokens for apps in testing; reauthorize
-   the affected role when needed.
-2. In Microsoft Entra app registrations, create an app supporting personal
-   Microsoft accounts, add the mobile/desktop redirect URI
-   `http://localhost:53682/callback`, enable public client flows, and add
-   delegated Microsoft Graph `User.Read` and `Mail.Read` permissions. Put its
-   application (client) ID in the private file. The authorization also requests
-   `offline_access`; no Microsoft client secret is needed.
+1. In [Google Cloud Console](https://console.cloud.google.com/), select or create
+   a project and enable **Gmail API** under APIs & Services. Configure its OAuth
+   consent screen and data access with the
+   `https://www.googleapis.com/auth/gmail.readonly` scope. If publishing status
+   is Testing, add both fixture Gmail addresses as test users. Under OAuth
+   clients, create a **Desktop app** client; copy its client ID and client
+   secret from that client into the private file above. The Gmail scope is
+   restricted and publishing may require Google verification. Google normally
+   expires refresh tokens for Testing apps after seven days; reauthorize the
+   affected role when needed.
+2. In [Microsoft Entra app registrations](https://entra.microsoft.com/), create
+   an app supporting **personal Microsoft accounts**, add the mobile/desktop
+   redirect URI `http://localhost:53682/callback`, and enable public client
+   flows. Under API permissions add delegated Microsoft Graph `User.Read` and
+   `Mail.Read`; consent as the fixture account during authorization. Copy the
+   **Application (client) ID** from the app overview into the private file.
+   The authorization also requests `offline_access`; no Microsoft client secret
+   is needed.
 3. Set `HARMONISE_MAESTRO_CLERK_SENDER` to the exact sender address shown on
    a genuine Clerk device-verification email from this development instance.
    Install native dependencies, then run each command below. Open the displayed
@@ -243,6 +249,14 @@ isolated-environment checks.
    npm --prefix native run maestro:authorize-mailbox -- promoter
    npm --prefix native run maestro:authorize-mailbox -- venue
    ```
+
+Check each authorized inbox independently without modifying its contents:
+
+```sh
+npm --prefix native run maestro:check-mailbox -- band
+npm --prefix native run maestro:check-mailbox -- promoter
+npm --prefix native run maestro:check-mailbox -- venue
+```
 
 The callback listens only on localhost. Each authorization verifies the mailbox
 identity against its existing fixture email and saves an owner-only, ignored
@@ -293,9 +307,13 @@ Inspect it locally and remove it afterward; never share the artifacts.
 
 When Clerk requests device verification, the runner polls the authorized
 fixture inbox for a new message from the configured sender, addressed to that
-fixture and received after the sign-in attempt. It enters the code through the
-app and retries once with a newly requested code after a timeout or failed
-verification. Do not run competing sign-in attempts for a fixture account:
+fixture and sent and received after the sign-in attempt (allowing the mail
+timestamp's one-second precision). Duplicate messages with the same code are
+accepted; conflicting codes are rejected. A previously rejected code is not
+reused on retry. It enters the code through the app and retries once with a
+newly requested code after a timeout or failed verification. The runner reports
+whether mailbox verification actually occurred or Clerk did not challenge the
+device. Do not run competing sign-in attempts for a fixture account:
 email does not identify which simultaneous attempt requested a code. Do not
 disable Clerk security or use fabricated test codes for these accounts. This
 mailbox integration has not yet been verified against the live inboxes.

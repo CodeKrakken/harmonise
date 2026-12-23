@@ -228,12 +228,16 @@ try {
         requireFlow("sign-in-submit");
         if (execute("device-challenge")) {
           let verified = false;
+          const usedCodes = new Set();
           for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
               const code = manualCode ? await requestManualCode(role) :
-                await pollCode(role, accounts[role].email, accounts[role].mailbox, sender, after);
+                await pollCode(role, accounts[role].email, accounts[role].mailbox, sender, after, 120000,
+                  { excludedCodes: usedCodes });
+              usedCodes.add(code);
               if (execute("device-verify", { MAESTRO_TEST_DEVICE_CODE: code })) {
                 verified = true;
+                console.log(`${role}: device verification via ${manualCode ? "manual entry" : "mailbox"} passed`);
                 break;
               }
             } catch (error) {
@@ -247,6 +251,8 @@ try {
             }
           }
           if (!verified) throw new Error(`${flow} failed to complete device verification.`);
+        } else {
+          console.log(`${role}: no device challenge; code retrieval was not exercised`);
         }
         requireFlow("auth-ready");
       }

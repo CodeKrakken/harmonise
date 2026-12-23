@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test:maestro": "node .maestro/run.mjs",
-    "maestro:authorize-mailbox": "node .maestro/authorize-mailbox.mjs"
+    "maestro:authorize-mailbox": "node .maestro/authorize-mailbox.mjs",
+    "maestro:check-mailbox": "node .maestro/check-mailbox.mjs"
   },
   "dependencies": {
     "@clerk/expo": "^4.18.4",

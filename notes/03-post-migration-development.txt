@@ -1318,3 +1318,75 @@ RESPONSE
 **All 5 Maestro flows passed:** two smoke tests and the band, promoter and venue flows.
 
 I fixed the outdated account assertion and added a manual-code option.
+
+=========
+PROMPT
+========
+
+## Task: Complete automatic Clerk email verification for Maestro
+
+The Harmonise Maestro suite currently has five passing flows covering signed-out smoke tests and authenticated band, promoter and venue accounts.
+
+Authentication still requires manually entering Clerk device-verification codes.
+
+Implement fully automated verification-code retrieval.
+
+### Email accounts
+
+- Two Gmail fixture inboxes.
+- One Hotmail fixture inbox.
+
+### Implementation
+
+1. Inspect the existing Maestro authentication implementation and manual-code fallback.
+2. Implement a Gmail inbox adapter using the official Gmail API.
+3. Implement a Hotmail inbox adapter using Microsoft Graph API.
+4. Use OAuth2 with the minimum necessary read-only mail permissions.
+5. Support persistent local authorisation so interactive OAuth consent is required only during initial setup, not every test run.
+6. Associate each Clerk fixture account with its correct email provider and inbox.
+7. After Clerk requests device verification, poll the corresponding inbox for the new verification email.
+8. Match messages by recipient, sender, timestamp and current authentication attempt.
+9. Extract the verification code and pass it securely to the Maestro authentication flow.
+10. Enter the code through the actual Harmonise UI.
+11. Handle delayed messages, duplicate emails, expired codes, retries and timeouts.
+12. Never log verification codes, passwords, access tokens or refresh tokens.
+13. Preserve the manual-code fallback for troubleshooting.
+14. Do not delete messages or modify inbox contents.
+15. Keep all existing five passing flows working.
+
+### Security
+
+- Store OAuth credentials and tokens in ignored local configuration files outside version control where practical.
+- Enforce owner-only permissions.
+- Use Gmail read-only access and Microsoft delegated Mail.Read access.
+- Do not use email passwords or insecure IMAP authentication.
+- Do not bypass Clerk's verification process.
+
+### Setup
+
+Implement the complete integrations and provide precise instructions for the external setup I must perform:
+
+- Google Cloud project and Gmail API authorisation.
+- Microsoft app registration and Graph permissions for the Hotmail account.
+- One-time authorisation of all three fixture inboxes.
+
+Do not assume OAuth credentials already exist. Identify exactly what I need to create and where to obtain it.
+
+### Verification
+
+Test each provider independently, then run all three authenticated Maestro flows using automatic verification-code retrieval.
+
+Do not report automated authentication as complete until all three accounts have signed in without manual code entry.
+
+Carry the implementation through to working tests.
+
+==========
+RESPONSE
+========
+
+Implemented stricter email matching, duplicate handling and independent mailbox checks.
+
+- **Passed:** 16 local tests and 2 Maestro smoke flows.
+- **Not complete:** live provider checks and all three automatic sign-ins remain blocked by missing OAuth registrations and inbox authorization.
+
+Follow `mailbox setup`[file:///home/pea/harmonise/native/README.md#L221], then run the checks and suite documented there.
