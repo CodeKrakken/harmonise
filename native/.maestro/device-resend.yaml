@@ -1,0 +1,6 @@
+appId: com.codekrakken.harmonise
+---
+- tapOn: "RESEND CODE"
+- extendedWaitUntil:
+    visible: "A new verification code was sent."
+    timeout: 60000

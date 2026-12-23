@@ -1,0 +1,7 @@
+appId: com.codekrakken.harmonise
+---
+- tapOn: "SIGN OUT"
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- assertNotVisible: 'Signed in as .*'

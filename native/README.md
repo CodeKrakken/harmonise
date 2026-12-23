@@ -177,15 +177,82 @@ adb install -r native/builds/harmonise-test-release.apk
 adb shell am start -n com.codekrakken.harmonise/com.codekrakken.harmonise.MainActivity
 ```
 
-### Android Maestro smoke tests
+### Android Maestro tests
 
-The default Maestro suite covers signed-out launch/relaunch, sign-in validation,
-registration navigation and account-type selection. Run it with the app signed
-out on a disposable emulator. It preserves app data, but launches and stops
-the app. Existing sessions are not cleared.
+The suite includes signed-out smoke tests and separate band, promoter and
+venue authentication flows. Each role flow signs out any existing session,
+uses the real sign-in screen, checks the expected account, restarts the app,
+checks the account again, and signs out. The band flow also exercises
+read-only marketplace screens. The three role flows have passed on the emulator
+against the isolated backend using manually supplied device codes. The flows do
+not create or clean up marketplace records.
 
 Install Maestro CLI 2.14.0, a compatible Node.js version, and Android SDK
 platform-tools. Start an emulator and install the preserved test APK above.
+Create the ignored, owner-only file `native/.env.maestro.local` with the
+passwords of the existing isolated Clerk Development fixture accounts (do not
+put them in chat or commit them):
+
+```dotenv
+HARMONISE_TEST_BAND_PASSWORD=<band fixture password>
+HARMONISE_TEST_PROMOTER_PASSWORD=<promoter fixture password>
+HARMONISE_TEST_VENUE_PASSWORD=<venue fixture password>
+HARMONISE_MAIL_GOOGLE_CLIENT_ID=<Google desktop OAuth client ID>
+HARMONISE_MAIL_GOOGLE_CLIENT_SECRET=<Google desktop OAuth client secret>
+HARMONISE_MAIL_MICROSOFT_CLIENT_ID=<Microsoft public-client application ID>
+HARMONISE_MAESTRO_CLERK_SENDER=<exact sender email address of the Clerk device-verification messages>
+```
+
+Set its permissions with `chmod 600 native/.env.maestro.local`. Alternatively,
+set those variables in the local environment; environment values take
+precedence. The runner reads the fixture emails and isolated-service
+verification credentials from owner-only `frontend/.env.test.local`. It
+verifies the approved Clerk fixture identities and Neon test branch before
+running authenticated flows. It does not create, change or reset accounts.
+
+For an interactive run without mailbox authorization, set
+`HARMONISE_MAESTRO_MANUAL_CODE=YES` in the command environment. When Clerk
+requests a device code, open the printed one-time localhost URL and enter the
+code from the corresponding fixture inbox. The code is not printed or saved
+by the prompt; do not share the URL or put the code in chat. The page expires
+after fifteen minutes. This option still uses the real sign-in screen and all
+isolated-environment checks.
+
+#### One-time mailbox authorization
+
+1. In Google Cloud, enable the Gmail API, configure the OAuth consent screen
+   with the `https://www.googleapis.com/auth/gmail.readonly` scope, add both
+   fixture Gmail addresses as test users if the app is in testing, and create
+   a **Desktop app** OAuth client. Put its ID and secret in the private file
+   above. Google may expire refresh tokens for apps in testing; reauthorize
+   the affected role when needed.
+2. In Microsoft Entra app registrations, create an app supporting personal
+   Microsoft accounts, add the mobile/desktop redirect URI
+   `http://localhost:53682/callback`, enable public client flows, and add
+   delegated Microsoft Graph `User.Read` and `Mail.Read` permissions. Put its
+   application (client) ID in the private file. The authorization also requests
+   `offline_access`; no Microsoft client secret is needed.
+3. Set `HARMONISE_MAESTRO_CLERK_SENDER` to the exact sender address shown on
+   a genuine Clerk device-verification email from this development instance.
+   Install native dependencies, then run each command below. Open the displayed
+   authorization URL on this machine and choose the matching fixture inbox:
+
+   ```sh
+   npm --prefix native install
+   npm --prefix native run maestro:authorize-mailbox -- band
+   npm --prefix native run maestro:authorize-mailbox -- promoter
+   npm --prefix native run maestro:authorize-mailbox -- venue
+   ```
+
+The callback listens only on localhost. Each authorization verifies the mailbox
+identity against its existing fixture email and saves an owner-only, ignored
+`native/.env.maestro-oauth-<role>.local` token store. Keep these stores and
+the private configuration out of version control and do not share them.
+Re-run the corresponding authorization command if a grant is revoked or
+expires. Gmail and Graph are used read-only; emails are not deleted or marked
+read. OAuth registrations, provider consent and access to the three inboxes
+must be supplied externally.
+
 From the repository root:
 
 ```sh
@@ -195,13 +262,11 @@ adb -s emulator-5554 install -r native/builds/harmonise-test-release.apk
 HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro
 ```
 
-To run one flow, append `-- auth-validation` or `-- registration-navigation`.
-There is also an experimental read-only band flow, run separately with
-`-- band-readonly`. It requires an existing band session on the emulator;
-it checks session persistence, event browsing, profile viewing and cancelled
-editing, and review-history navigation without creating data. It has not yet
-been verified with a signed-in account. Do not enter credentials into Maestro
-flows: its local command logs may record input values.
+The default runs the two smoke tests followed by all three role flows. To run
+only the smoke tests, append `-- auth-validation registration-navigation`;
+to run a role, append `-- auth-band`, `-- auth-promoter` or `-- auth-venue`.
+Smoke tests expect the app to be signed out. The role flows do not require a
+manual emulator sign-in.
 Set `ANDROID_SERIAL` for a different emulator and `MAESTRO_CLI` if Maestro is
 not at `~/.maestro/bin/maestro`. The runner only accepts emulator serials,
 requires explicit confirmation and checks the SHA-256 of both the local and
@@ -213,9 +278,27 @@ be independently reviewed for its bundled endpoint and Clerk instance before
 updating the runner's pinned hash. Do not run these flows directly against an
 unverified build.
 
-Maestro analytics are disabled by the runner. Its local debug logs, screen
-hierarchies and screenshots may contain account information; protect or
-remove them appropriately. No credentials are needed for these smoke flows.
+Maestro analytics are disabled. Passwords are passed to Maestro in its process
+environment, not in command-line arguments. The runner captures its output and
+puts debug logs, hierarchies and screenshots in an owner-only temporary
+directory, which it deletes after each flow. These artifacts may contain
+passwords and account information; an interrupted or forcibly killed process
+may leave a `harmonise-maestro-private-*` directory in the system temporary
+directory. Inspect and securely remove any such remnants. Other processes
+running as the same OS user may be able to read process environments or files.
+Smoke-only runs need no credentials.
+For local failure diagnosis, set `HARMONISE_MAESTRO_KEEP_FAILED_ARTIFACTS=YES`;
+the runner reports the private directory rather than deleting it on failure.
+Inspect it locally and remove it afterward; never share the artifacts.
+
+When Clerk requests device verification, the runner polls the authorized
+fixture inbox for a new message from the configured sender, addressed to that
+fixture and received after the sign-in attempt. It enters the code through the
+app and retries once with a newly requested code after a timeout or failed
+verification. Do not run competing sign-in attempts for a fixture account:
+email does not identify which simultaneous attempt requested a code. Do not
+disable Clerk security or use fabricated test codes for these accounts. This
+mailbox integration has not yet been verified against the live inboxes.
 
 If both flows time out waiting for `CREATE AN ACCOUNT`, inspect Maestro's
 failure screenshots and the emulator before changing selectors. Android
@@ -225,8 +308,8 @@ and rerun the suite; investigate emulator resource pressure or restart the
 emulator if it recurs. The flows intentionally do not dismiss system errors
 or clear app data.
 
-The requested authenticated marketplace suite is not implemented. It needs
-secure test-account login, fresh independently verified and operator-enrolled
+The requested authenticated marketplace mutation suite is not implemented. It needs
+verified automated test-account login, fresh independently verified and operator-enrolled
 Clerk sessions, and run-scoped fixture setup and cleanup before mutations can
 be tested safely. The controlled-test mode currently disables profile writes.
 The runner does not yet create a controlled-test APK or enroll the actual

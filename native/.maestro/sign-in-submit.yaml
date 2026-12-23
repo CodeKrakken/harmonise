@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+---
+- tapOn:
+    text: "^SIGN IN$"
+    index: 2
+- extendedWaitUntil:
+    visible: ".*'s dashboard|Signed in as .*|Verify this device"
+    timeout: 90000

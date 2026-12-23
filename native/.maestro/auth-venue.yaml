@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Venue authentication and dashboard
+---
+- extendedWaitUntil:
+    visible: "Availability"
+    timeout: 60000
+- assertVisible: "Availability"
+- runFlow: sign-out.yaml

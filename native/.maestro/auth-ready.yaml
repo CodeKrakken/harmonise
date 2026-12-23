@@ -1,0 +1,10 @@
+appId: com.codekrakken.harmonise
+---
+- extendedWaitUntil:
+    visible: ${MAESTRO_EXPECTED_ACCOUNT}
+    timeout: 90000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: ${MAESTRO_EXPECTED_ACCOUNT}
+    timeout: 90000

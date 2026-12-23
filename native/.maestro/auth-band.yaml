@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Band authentication and dashboard
+---
+- extendedWaitUntil:
+    visible: "BROWSE GIGS"
+    timeout: 60000
+- runFlow: band-readonly.yaml
+- runFlow: sign-out.yaml

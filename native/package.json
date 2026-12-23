@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test:maestro": "node .maestro/run.mjs"
+    "test:maestro": "node .maestro/run.mjs",
+    "maestro:authorize-mailbox": "node .maestro/authorize-mailbox.mjs"
   },
   "dependencies": {
     "@clerk/expo": "^4.18.4",
@@ -26,8 +27,10 @@
     "react-native-screens": "~4.31.0"
   },
   "devDependencies": {
+    "@azure/msal-node": "^3.8.4",
     "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
+    "google-auth-library": "^10.5.0",
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
   }

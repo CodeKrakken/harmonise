@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Promoter authentication and dashboard
+---
+- extendedWaitUntil:
+    visible: "Your events"
+    timeout: 60000
+- assertVisible: "Your events"
+- runFlow: sign-out.yaml

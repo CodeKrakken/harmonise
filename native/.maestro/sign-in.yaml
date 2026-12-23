@@ -1,0 +1,31 @@
+appId: com.codekrakken.harmonise
+---
+- launchApp
+- extendedWaitUntil:
+    visible: 'CREATE AN ACCOUNT|SIGN OUT|START OVER'
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "SIGN OUT"
+    commands:
+      - tapOn: "SIGN OUT"
+- runFlow:
+    when:
+      visible: "START OVER"
+    commands:
+      - tapOn: "START OVER"
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- tapOn:
+    text: "^Email$"
+    index: 1
+- inputText:
+    text: ${MAESTRO_TEST_EMAIL}
+    label: "Enter fixture email"
+- tapOn:
+    text: "^Password$"
+    index: 1
+- inputText:
+    text: ${MAESTRO_TEST_PASSWORD}
+    label: "Enter fixture password"

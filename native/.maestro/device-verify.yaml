@@ -1,0 +1,11 @@
+appId: com.codekrakken.harmonise
+---
+- tapOn: "Verification code"
+- eraseText: 12
+- inputText:
+    text: ${MAESTRO_TEST_DEVICE_CODE}
+    label: "Enter device verification code"
+- tapOn: "^VERIFY$"
+- extendedWaitUntil:
+    visible: ${MAESTRO_EXPECTED_ACCOUNT}
+    timeout: 90000

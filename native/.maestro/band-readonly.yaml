@@ -1,15 +1,6 @@
 appId: com.codekrakken.harmonise
-name: Band session and read-only marketplace
+name: Band read-only marketplace
 ---
-- launchApp
-- extendedWaitUntil:
-    visible: 'Signed in as .* \(band\)'
-    timeout: 60000
-- stopApp
-- launchApp
-- extendedWaitUntil:
-    visible: 'Signed in as .* \(band\)'
-    timeout: 60000
 - extendedWaitUntil:
     visible: "BROWSE GIGS"
     timeout: 60000
