@@ -1,0 +1,9 @@
+appId: com.codekrakken.harmonise
+name: Venue profile viewing
+---
+- tapOn: "VIEW PROFILE"
+- extendedWaitUntil:
+    visible: "Account type: venue"
+    timeout: 60000
+- assertVisible: "Edit profile"
+- back

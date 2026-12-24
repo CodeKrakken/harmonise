@@ -1,0 +1,9 @@
+appId: com.codekrakken.harmonise
+name: Promoter profile viewing
+---
+- tapOn: "VIEW PROFILE"
+- extendedWaitUntil:
+    visible: "Account type: promoter"
+    timeout: 60000
+- assertVisible: "Edit profile"
+- back

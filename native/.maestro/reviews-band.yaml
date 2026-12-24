@@ -1,0 +1,11 @@
+appId: com.codekrakken.harmonise
+name: Band reputation and review history
+---
+- tapOn: "Reviews"
+- extendedWaitUntil:
+    visible: "Reviews"
+    timeout: 60000
+- assertVisible: "Reputation"
+- assertVisible: "Review history"
+- assertVisible: "Your submitted reviews"
+- assertVisible: "Reviews to submit"

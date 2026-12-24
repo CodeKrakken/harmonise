@@ -1,0 +1,9 @@
+appId: com.codekrakken.harmonise
+name: Promoter event required-field validation
+---
+- tapOn: "Manage events"
+- tapOn: "Create event"
+- assertVisible: "Create event"
+- tapOn: "Publish event"
+- assertVisible: "London date and time|valid London date|Add a performance slot"
+- tapOn: "Cancel editing"

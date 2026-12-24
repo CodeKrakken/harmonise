@@ -1,0 +1,19 @@
+appId: com.codekrakken.harmonise
+name: Band profile validation and cancellation
+---
+- scrollUntilVisible:
+    element: "VIEW PROFILE"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "VIEW PROFILE"
+- tapOn: "Edit profile"
+- assertVisible: "Edit profile"
+- tapOn:
+    text: "Contact email"
+- eraseText: 120
+- inputText:
+    text: "not-an-email"
+- tapOn: "Save profile"
+- assertVisible: 'Enter a valid email|Enter a valid.*'
+- tapOn: "Cancel"
+- assertVisible: "Account type: band"

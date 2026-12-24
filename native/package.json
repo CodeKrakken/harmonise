@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test:maestro": "node .maestro/run.mjs",
+    "test:maestro:offline": "node .maestro/validate-maestro.mjs",
     "maestro:authorize-mailbox": "node .maestro/authorize-mailbox.mjs",
     "maestro:check-mailbox": "node .maestro/check-mailbox.mjs"
   },

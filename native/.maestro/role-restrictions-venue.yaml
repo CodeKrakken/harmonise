@@ -1,0 +1,6 @@
+appId: com.codekrakken.harmonise
+name: Venue role restrictions
+---
+- assertNotVisible: "Manage events"
+- assertNotVisible: "Browse gigs"
+- assertVisible: "Manage availability and requests"

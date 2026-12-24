@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -12,7 +12,7 @@ import { requestManualCode } from "./manual-code.mjs";
 const directory = dirname(fileURLToPath(import.meta.url));
 const apk = resolve(directory, "../builds/harmonise-test-release.apk");
 // This exact APK was inspected for the isolated Hasura endpoint and Clerk development key.
-const approvedSha256 = "1819ef5a58710a8ed067fe22e05169c5717f7416c025a69e112e30891cfa62c3";
+const approvedSha256 = "79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f";
 const serial = process.env.ANDROID_SERIAL ?? "emulator-5554";
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), "Android/Sdk");
 const adb = join(sdk, "platform-tools/adb");
@@ -24,7 +24,33 @@ const roles = {
   venue: "user_3NCHYu2ESwFuPGbXeAV9OX45xGl",
 };
 const authFlows = Object.keys(roles).map((role) => `auth-${role}`);
-const flows = [...smokeFlows, ...authFlows];
+const roleFlows = [
+  "profile-band", "profile-edit-band", "profile-promoter", "profile-venue",
+  "promoter-events", "promoter-event-validation", "promoter-slots",
+  "band-applications", "promoter-applications", "venue-availability",
+  "promoter-venues", "confirmed-bookings-band", "confirmed-bookings-promoter",
+  "booking-history-band", "booking-history-promoter", "booking-history-venue",
+  "tickets-band", "tickets-promoter", "tickets-venue",
+  "reviews-band", "reviews-promoter", "reviews-venue",
+  "role-restrictions-band", "role-restrictions-promoter", "role-restrictions-venue",
+  "auth-invalid-code", "auth-session-recovery",
+  "promoter-event-create-cancel", "promoter-event-edit-cancel",
+  "band-application-actions", "promoter-invitations",
+  "venue-request-response", "venue-response-actions",
+  "ticket-reservation-validation", "review-submit-validation",
+];
+const flows = [...smokeFlows, ...authFlows, ...roleFlows];
+const roleFlowRoles = new Map([
+  ...Object.keys(roles).map((role) => [role, role]),
+  ...roleFlows.map((flow) => [flow, flow.includes("-promoter") || ["promoter-events", "promoter-event-validation", "promoter-slots",
+    "promoter-applications", "promoter-venues", "promoter-invitations",
+    "promoter-event-create-cancel", "promoter-event-edit-cancel", "venue-request-response"].includes(flow) ? "promoter" :
+    flow.includes("-venue") || ["venue-availability", "venue-response-actions"].includes(flow) ? "venue" :
+    flow.includes("-band") || ["band-applications", "tickets-band", "reviews-band",
+      "band-application-actions", "ticket-reservation-validation", "review-submit-validation"].includes(flow) ? "band" : ""]),
+]);
+roleFlowRoles.set("auth-invalid-code", "band");
+roleFlowRoles.set("auth-session-recovery", "band");
 const privateConfig = resolve(directory, "../.env.maestro.local");
 const fixtureConfig = resolve(directory, "../../frontend/.env.test.local");
 
@@ -171,7 +197,7 @@ try {
   const selectedRoles = chosen.filter((flow) => authFlows.includes(flow)).map((flow) => flow.slice(5));
   const accounts = selectedRoles.length ? await credentials(selectedRoles) : {};
   const mailSettings = selectedRoles.length ? { ...privateEnv(privateConfig, false), ...process.env } : {};
-  const manualCode = mailSettings.HARMONISE_MAESTRO_MANUAL_CODE === "YES";
+  const manualCode = mailSettings.HARMONISE_MAESTRO_MANUAL_CODE !== "NO";
   const sender = mailSettings.HARMONISE_MAESTRO_CLERK_SENDER?.toLowerCase();
   if (selectedRoles.length && !manualCode && (!sender || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender))) {
     throw new Error("Set HARMONISE_MAESTRO_CLERK_SENDER to the exact Clerk verification sender address.");
@@ -188,8 +214,9 @@ try {
       .map((key) => [key, process.env[key]]),
   );
   let failures = 0;
+  const runLabel = `Maestro ${randomUUID().slice(0, 8)}`;
   for (const flow of chosen) {
-    const role = authFlows.includes(flow) ? flow.slice(5) : undefined;
+    const role = authFlows.includes(flow) ? flow.slice(5) : roleFlowRoles.get(flow) || undefined;
     const temporary = mkdtempSync(join(tmpdir(), "harmonise-maestro-private-"));
     let keepArtifacts = false;
     try {
@@ -205,6 +232,7 @@ try {
             ANDROID_SDK_ROOT: sdk,
             PATH: `${join(sdk, "platform-tools")}${delimiter}${process.env.PATH ?? ""}`,
             MAESTRO_CLI_NO_ANALYTICS: "1",
+            MAESTRO_TEST_RUN_LABEL: runLabel,
             ...(role ? {
               MAESTRO_TEST_EMAIL: accounts[role].email,
               MAESTRO_TEST_PASSWORD: accounts[role].password,
@@ -226,6 +254,11 @@ try {
         requireFlow("sign-in");
         let after = Date.now();
         requireFlow("sign-in-submit");
+        if (flow === "auth-invalid-code") {
+          requireFlow("auth-invalid-code");
+          console.log(`${flow}: passed`);
+          continue;
+        }
         if (execute("device-challenge")) {
           let verified = false;
           const usedCodes = new Set();
@@ -257,6 +290,7 @@ try {
         requireFlow("auth-ready");
       }
       requireFlow(flow);
+      if (role && !authFlows.includes(flow)) requireFlow("sign-out");
       console.log(`${flow}: passed`);
     } catch (error) {
       failures += 1;

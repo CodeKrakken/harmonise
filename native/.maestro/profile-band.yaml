@@ -1,0 +1,13 @@
+appId: com.codekrakken.harmonise
+name: Band profile viewing and role presentation
+---
+- extendedWaitUntil:
+    visible: "VIEW PROFILE"
+    timeout: 60000
+- tapOn: "VIEW PROFILE"
+- extendedWaitUntil:
+    visible: "Account type: band"
+    timeout: 60000
+- assertVisible: "Edit profile"
+- assertVisible: 'Contact email: .+'
+- back

@@ -210,8 +210,9 @@ verification credentials from owner-only `frontend/.env.test.local`. It
 verifies the approved Clerk fixture identities and Neon test branch before
 running authenticated flows. It does not create, change or reset accounts.
 
-For an interactive run without mailbox authorization, set
-`HARMONISE_MAESTRO_MANUAL_CODE=YES` in the command environment. When Clerk
+Device-verification codes are entered manually by default. Set
+`HARMONISE_MAESTRO_MANUAL_CODE=YES` to make that explicit in the command.
+When Clerk
 requests a device code, open the printed one-time localhost URL and enter the
 code from the corresponding fixture inbox. The code is not printed or saved
 by the prompt; do not share the URL or put the code in chat. The page expires
@@ -267,14 +268,44 @@ expires. Gmail and Graph are used read-only; emails are not deleted or marked
 read. OAuth registrations, provider consent and access to the three inboxes
 must be supplied externally.
 
-From the repository root:
+#### Complete Maestro suite and execution order
+
+Run only static preparation checks with:
+
+```sh
+npm --prefix native run test:maestro:offline
+MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/bin/maestro check-syntax native/.maestro/*.yaml
+```
+
+The suite is discovered in this order: signed-out launch and registration
+smoke tests, Band authentication/profile/application/ticket/review flows,
+Promoter authentication/event/application/venue/ticket/review flows, Venue
+authentication/availability/history/ticket/review flows, and role-restriction
+and authentication-recovery flows. An authenticated run signs in once per
+role flow, restores session after app restart, executes that flow, and signs
+out before switching roles. Clerk device verification pauses at a local
+manual-code prompt and does not continue until the code is entered.
+
+Mutation flows use the runner-generated `MAESTRO_TEST_RUN_LABEL` and cancel
+events or actions created in the same flow where supported. Profile editing
+is cancelled after validation. Application, venue, ticket and review mutations
+remain guarded by run-owned fixture records and disposable-live lifecycle
+prerequisites; do not execute them until fresh Clerk sessions and operator
+enrollment are available for the run. No flow deletes records owned outside
+the current run, and no fallback injects a session or changes permissions.
+
+For the complete suite, from the repository root:
 
 ```sh
 export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb -s emulator-5554 install -r native/builds/harmonise-test-release.apk
-HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY HARMONISE_MAESTRO_MANUAL_CODE=YES npm --prefix native run test:maestro
 ```
+
+The current verified test APK is
+`native/builds/harmonise-test-release.apk` with SHA-256
+`79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f`.
 
 The default runs the two smoke tests followed by all three role flows. To run
 only the smoke tests, append `-- auth-validation registration-navigation`;

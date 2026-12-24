@@ -1,0 +1,14 @@
+appId: com.codekrakken.harmonise
+name: Band event discovery and applications
+---
+- tapOn: "Browse gigs"
+- extendedWaitUntil:
+    visible: 'No available events\.|Available slots|Location: .+'
+    timeout: 60000
+- assertVisible: "Refresh events"
+- back
+- tapOn: "Applications and invitations"
+- extendedWaitUntil:
+    visible: "Your applications and invitations"
+    timeout: 60000
+- assertVisible: 'No applications yet\.|Application status:|Decline invitation'

@@ -1,0 +1,9 @@
+appId: com.codekrakken.harmonise
+name: Promoter event edit cancellation guard
+---
+- tapOn: "Manage events"
+- assertVisible: "Create event"
+- assertNotVisible: 'Edit .+'
+- tapOn: "Create event"
+- assertVisible: "Edit event|Create event"
+- tapOn: "Cancel editing"

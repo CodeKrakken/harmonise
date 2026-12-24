@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Venue ticket visibility
+---
+- tapOn: "Ticketing"
+- extendedWaitUntil:
+    visible: "Tickets"
+    timeout: 60000
+- assertVisible: 'No events have tickets available\.|Reservations only\.|Choose an event'

@@ -1,0 +1,10 @@
+appId: com.codekrakken.harmonise
+name: Promoter event listing and management navigation
+---
+- tapOn: "Manage events"
+- extendedWaitUntil:
+    visible: "Manage events"
+    timeout: 60000
+- assertVisible: "Create event"
+- assertVisible: 'You have not published any events\.|Status: .+'
+- back

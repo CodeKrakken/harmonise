@@ -1,0 +1,6 @@
+appId: com.codekrakken.harmonise
+name: Band role restrictions
+---
+- assertNotVisible: "Manage events"
+- assertNotVisible: "Manage venue bookings"
+- assertNotVisible: "Use availability calendar"
