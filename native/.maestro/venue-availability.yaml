@@ -1,0 +1,10 @@
+appId: com.codekrakken.harmonise
+name: Venue availability and requests
+---
+- tapOn: "Manage availability and requests"
+- extendedWaitUntil:
+    visible: "Venue availability and requests"
+    timeout: 60000
+- assertVisible: "Use availability calendar"
+- assertVisible: "Availability"
+- back

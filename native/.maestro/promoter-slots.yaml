@@ -1,0 +1,11 @@
+appId: com.codekrakken.harmonise
+name: Promoter performance slot editor
+---
+- tapOn: "Manage events"
+- tapOn: "Create event"
+- assertVisible: "Add performance slot"
+- assertVisible: "Slot 1 title"
+- assertVisible: "Fixed fee"
+- tapOn: "Add performance slot"
+- assertVisible: "Slot 2 title"
+- tapOn: "Cancel editing"

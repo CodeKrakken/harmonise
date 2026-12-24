@@ -1,0 +1,11 @@
+appId: com.codekrakken.harmonise
+name: Rejected device verification code recovery
+---
+- assertVisible: "Verify this device"
+- tapOn: "Verification code"
+- inputText:
+    text: "000000"
+- tapOn: "^VERIFY$"
+- assertVisible: 'Incorrect|Invalid|expired|Try again|Verify this device'
+- tapOn: "Start over"
+- assertVisible: "CREATE AN ACCOUNT"

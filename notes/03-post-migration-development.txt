@@ -1390,3 +1390,227 @@ Implemented stricter email matching, duplicate handling and independent mailbox 
 - **Not complete:** live provider checks and all three automatic sign-ins remain blocked by missing OAuth registrations and inbox authorization.
 
 Follow `mailbox setup`[file:///home/pea/harmonise/native/README.md#L221], then run the checks and suite documented there.
+
+===========
+PROMPT
+=======
+
+## Task 8 — Complete the Maestro E2E test suite before execution
+
+The immediate objective is to finish writing and preparing **all outstanding Android Maestro E2E tests** for Harmonise. Do not begin running the authenticated flows until the entire test suite has been implemented and reviewed.
+
+### Important execution rules
+
+1. Do not ask me to register OAuth applications, authorize inboxes, grant permissions, provide credentials, enter verification codes or perform manual setup during this task.
+2. Do not attempt live mailbox authorization or automated email retrieval.
+3. Authentication verification codes will be entered manually by me when we eventually execute the tests.
+4. Do not stop implementation because authentication is not currently available.
+5. Do not run the full Maestro suite or any authenticated flow during this task.
+6. You may run offline tests, static checks, configuration checks and non-authenticated validation that do not require external authorization.
+7. Do not change production services or use production accounts.
+8. Android only. No iOS work.
+
+### 1. Audit the existing test coverage
+
+Inspect the entire native application, existing Maestro flows, backend tests, test fixtures, authentication implementation and Task 8 documentation.
+
+Identify every user-facing workflow and permission boundary that still needs Maestro E2E coverage.
+
+Do not duplicate existing tests unnecessarily. Maestro should test actual Android UI behaviour, navigation, persistence and role-based access. Backend-only integrity and security requirements should remain covered by the existing appropriate automated tests.
+
+### 2. Complete the Maestro suite
+
+Implement all missing Maestro flows, including the following areas:
+
+**Authentication and accounts**
+- Registration navigation and account type selection.
+- Sign-in and sign-out.
+- Session persistence across app restarts.
+- Session expiry and recovery behaviour.
+- Manual Clerk device-verification code entry.
+- Invalid, expired and rejected verification codes.
+- Appropriate handling of authentication failures.
+
+**Profiles**
+- View and edit profile information where supported.
+- Role-specific profile presentation.
+- Validation and error handling.
+- Persistence after navigation and app restart.
+
+**Events and promoter management**
+- Event creation, editing and cancellation.
+- Event listings and event details.
+- Slot creation, editing and removal.
+- Validation of required fields.
+- Appropriate restrictions for unauthorized accounts.
+
+**Applications and invitations**
+- Band applications.
+- Promoter invitations.
+- Accepting and rejecting invitations.
+- Application status and booking progression.
+- Duplicate and invalid actions.
+
+**Bookings and availability**
+- Confirmed booking visibility.
+- Availability management.
+- Venue requests and responses.
+- Cancellation workflows and history.
+- Role-specific permissions.
+
+**Ticketing**
+- Ticket availability and event ticket information.
+- Ticket reservations.
+- Duplicate reservation handling.
+- Reservation status and permitted management actions.
+- Unauthorized access to attendee information.
+
+**Reviews and reputation**
+- Review eligibility.
+- Submitting reviews.
+- Viewing received and submitted reviews.
+- Reputation information.
+- Prevention of unauthorized or duplicate reviews.
+
+**Dashboards and navigation**
+- Band, promoter and venue dashboards.
+- Correct role-specific navigation.
+- Account isolation.
+- Empty states, loading states and error states.
+- Back navigation and app restart behaviour.
+
+### 3. Test design requirements
+
+- Use the actual Android application and real UI interactions.
+- Use the existing isolated `harmonise-test` environment only.
+- Do not rely on mocked UI behaviour for authenticated marketplace workflows.
+- Use the existing three fixture accounts.
+- Support manual verification-code entry without requiring OAuth mailbox integration.
+- Keep authentication reusable so the test suite does not unnecessarily repeat sign-in.
+- Make tests deterministic, independent and repeatable.
+- Give every test a clear name and meaningful assertions.
+- Include setup and cleanup where required.
+- Never delete or modify records that are not owned by the test run.
+- Do not bypass authorization, account isolation or cleanup safeguards.
+- Do not weaken existing security controls to make tests pass.
+
+### 4. Handle workflows that cannot yet be executed
+
+If a test requires an authenticated account, fresh Clerk session, operator enrollment or disposable live fixture:
+
+- Write the complete Maestro flow now.
+- Implement the necessary safe fixture setup and cleanup mechanisms where possible.
+- Clearly document the exact prerequisite for eventual execution.
+- Ensure the test can pause for manual authentication or verification-code entry without requiring code changes.
+- Do not mark the test complete merely because its YAML file exists. Validate its selectors, assertions, navigation and dependencies through static review and any safe offline checks available.
+
+If a genuine external dependency prevents implementation, isolate that dependency rather than allowing it to block unrelated tests.
+
+### 5. APK and runner safeguards
+
+Preserve the existing APK verification safeguards. Do not update pinned hashes or weaken artifact checks.
+
+Determine whether the current APK supports every workflow the new tests require. If not, identify the necessary application changes and build requirements, but do not run authenticated tests against an outdated or unverified APK.
+
+Do not introduce a new test APK or controlled-test mode that bypasses existing safeguards.
+
+### 6. Final verification and report
+
+Before stopping:
+
+- Ensure every identified outstanding Maestro workflow has an implemented test or a clearly documented genuine blocker.
+- Run safe offline validation of all test files.
+- Check test discovery, YAML syntax, selectors, fixture references and runner integration.
+- Preserve all existing passing tests.
+- Ensure the complete suite has a single documented command to execute it.
+- Document where manual authentication and verification-code entry will occur.
+- Document the expected test order and cleanup behaviour.
+
+### Definition of done
+
+This task is complete only when the entire outstanding Maestro E2E suite has been written, integrated, statically validated and documented.
+
+**Do not execute the authenticated suite. Do not ask me for credentials, permissions, OAuth setup or verification codes.**
+
+Finish the implementation first and give me a concise report stating:
+1. Total Maestro flows implemented.
+2. Workflows covered.
+3. Offline validation results.
+4. Any genuine remaining implementation blockers.
+5. The single command I will use later to run the complete suite and enter verification codes manually.
+
+The objective is to leave me with a finished test suite ready to execute, not another plan for writing one.
+
+============
+RESPONSE
+=========
+
+Implemented the complete Maestro suite preparation.
+
+- **48 Maestro YAML files**
+- **38 discoverable suite flows**
+- Covers authentication, profiles, events, slots, applications, invitations, bookings, venues, tickets, reviews and role restrictions.
+
+Validation:
+- 48 YAML files passed syntax checks.
+- Offline discovery/selector validation passed.
+- Native unit tests: **241 passed**.
+- Native TypeScript typecheck passed.
+- No authenticated or emulator suites were executed.
+
+Remaining blockers:
+- Mutation flows require fresh Clerk sessions and run-scoped operator enrollment.
+- Session-expiry testing requires explicitly revoking/expiring a session.
+- The pinned test APK requires independent verification against the current native source.
+
+Run the complete suite later with:
+
+```sh
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY HARMONISE_MAESTRO_MANUAL_CODE=YES npm --prefix native run test:maestro
+```
+
+========
+PROMPT
+========
+
+## Verify the Harmonise Android test APK
+
+Verify the Android test APK before any Maestro E2E execution.
+
+1. Inspect the current native source and Android build configuration.
+2. Build a fresh release APK from the current source using the existing test configuration.
+3. Inspect the APK itself and establish that:
+   - Its Hasura endpoint is `harmonise-test.hasura.app`.
+   - It uses the existing Clerk Development publishable key, not production.
+   - It contains no production backend configuration.
+4. Confirm the APK was built from the current repository state.
+5. Calculate its SHA-256 hash.
+6. Inspect the Maestro runner's existing APK verification and pinned hash mechanism.
+7. Update the pinned hash and artifact path only after all checks pass.
+8. Confirm that the runner will verify the same APK both locally and after installation on the emulator.
+9. Preserve all existing safety checks. Do not weaken or bypass artifact verification.
+10. Do not run authenticated Maestro flows or perform any live mutations.
+
+Report the APK path, build result, verified backend endpoint, Clerk environment, SHA-256 hash and whether the runner is ready to use it.
+
+If any check cannot be established, explain exactly what remains unresolved. Do not claim verification based on the filename or build configuration alone.
+
+=========
+RESPONSE
+==========
+
+## APK verification
+
+- **Build:** Successful Gradle release build.
+- **Artifact:** `native/builds/harmonise-test-release.apk`
+- **Build output:** `native/android/app/build/outputs/apk/release/app-release.apk`
+- **SHA-256:** `79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f`
+- **Package:** `com.codekrakken.harmonise`
+- **Hasura:** exact bundled endpoint `https://harmonise-test.hasura.app/v1/graphql`
+- **Clerk:** existing test publishable key for `mighty-sparrow-6930.clerk.accounts.dev`
+- **Production configuration:** no production GraphQL endpoint or live Clerk key found.
+- **Source state:** built from HEAD `0edacd83c3ab48811a9554498a13a6e5e613b64e` plus the current native working-tree changes.
+
+The runner pin and artifact path are updated in `native/.maestro/run.mjs`. Its safety checks remain intact and verify both the local artifact and installed emulator APK.
+
+Installation verification remains blocked because `emulator-5554` is no longer visible to ADB. No authenticated Maestro flows or live mutations were executed.

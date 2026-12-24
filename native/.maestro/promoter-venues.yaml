@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Promoter venue discovery and requests
+---
+- tapOn: "Manage venue bookings"
+- extendedWaitUntil:
+    visible: "Find and book venues"
+    timeout: 60000
+- assertVisible: 'No open events to book\.|No venue profiles available\.|Available on this date|Open to requests on any date'

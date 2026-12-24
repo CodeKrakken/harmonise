@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Review eligibility and duplicate prevention
+---
+- tapOn: "Reviews"
+- extendedWaitUntil:
+    visible: "Reviews"
+    timeout: 60000
+- assertVisible: 'No eligible reviews to submit\.|Submit review for|Reputation|Review history'

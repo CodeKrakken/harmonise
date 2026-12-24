@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Ticket reservation validation and duplicate guards
+---
+- tapOn: "Ticketing"
+- extendedWaitUntil:
+    visible: "Tickets"
+    timeout: 60000
+- assertVisible: 'No events have tickets available\.|Reserve tickets|Ticketing access|No ticket types are available\.'

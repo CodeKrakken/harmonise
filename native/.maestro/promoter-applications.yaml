@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Promoter applications and invitations
+---
+- tapOn: "Applications and invitations"
+- extendedWaitUntil:
+    visible: "Applications to your events"
+    timeout: 60000
+- assertVisible: 'No applications yet\.|Invite .+|Application status:'

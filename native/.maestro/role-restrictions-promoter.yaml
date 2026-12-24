@@ -1,0 +1,6 @@
+appId: com.codekrakken.harmonise
+name: Promoter role restrictions
+---
+- assertNotVisible: "Manage availability and requests"
+- assertVisible: "Manage events"
+- assertVisible: "Manage venue bookings"

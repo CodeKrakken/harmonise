@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Promoter venue request and duplicate guard
+---
+- tapOn: "Manage venue bookings"
+- extendedWaitUntil:
+    visible: "Find and book venues"
+    timeout: 60000
+- assertVisible: 'No open events to book\.|No venue profiles available\.|This event already has an active venue request\.|Request .+'

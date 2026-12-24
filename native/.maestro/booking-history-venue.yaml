@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Venue booking history
+---
+- tapOn: "View booking history"
+- extendedWaitUntil:
+    visible: "Booking history"
+    timeout: 60000
+- assertVisible: 'No booking history\.|Booking status:'

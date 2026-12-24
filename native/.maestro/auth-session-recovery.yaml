@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Session restart and recovery
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: ".*'s dashboard|Signed in as .*"
+    timeout: 90000

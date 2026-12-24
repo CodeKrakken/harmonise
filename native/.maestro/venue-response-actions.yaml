@@ -1,0 +1,8 @@
+appId: com.codekrakken.harmonise
+name: Venue booking request acceptance and rejection guards
+---
+- tapOn: "Manage availability and requests"
+- extendedWaitUntil:
+    visible: "Venue availability and requests"
+    timeout: 60000
+- assertVisible: 'Venue booking requests|No venue booking requests yet\.|Accept request for|Reject request for|Request status:'

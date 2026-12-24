@@ -1,0 +1,57 @@
+appId: com.codekrakken.harmonise
+name: Promoter run-scoped event creation and cancellation
+---
+- tapOn: "Manage events"
+- tapOn: "Create event"
+- tapOn:
+    text: "Event title"
+- inputText:
+    text: ${MAESTRO_TEST_RUN_LABEL}
+- tapOn:
+    text: "London date and time (YYYY-MM-DD HH:MM)"
+- inputText:
+    text: "2099-01-01 19:00"
+- tapOn:
+    text: "Location"
+- inputText:
+    text: "Maestro isolated venue"
+- tapOn:
+    text: "Ticket price (GBP)"
+- inputText:
+    text: "10"
+- tapOn:
+    text: "Capacity"
+- inputText:
+    text: "50"
+- tapOn:
+    text: "Slot 1 title"
+- inputText:
+    text: "Maestro headline slot"
+- tapOn:
+    text: "Slot 1 genre"
+- inputText:
+    text: "Test"
+- tapOn:
+    text: "Slot 1 start time (HH:MM)"
+- inputText:
+    text: "19:30"
+- tapOn:
+    text: "Slot 1 duration (minutes)"
+- inputText:
+    text: "60"
+- tapOn:
+    text: "Slot 1 fixed fee (GBP)"
+- inputText:
+    text: "100"
+- tapOn: "Publish event"
+- extendedWaitUntil:
+    visible: "Event published."
+    timeout: 90000
+- assertVisible: ${MAESTRO_TEST_RUN_LABEL}
+- tapOn:
+    text: "Cancel event ${MAESTRO_TEST_RUN_LABEL}"
+- tapOn:
+    text: "Confirm cancellation of ${MAESTRO_TEST_RUN_LABEL}"
+- extendedWaitUntil:
+    visible: "Event cancelled."
+    timeout: 90000
