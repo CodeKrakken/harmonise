@@ -1,6 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Button, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Profile, VenueBookingRequest } from "../shared.types";
@@ -62,22 +63,22 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
     return () => { active = false; };
   }, [focused, accountId, role, backend, attempt, refreshVersion]);
 
-  if (!account || !accountId || !role) return <ActivityIndicator accessibilityLabel="Loading account" />;
+  if (!account || !accountId || !role) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   const current = state.accountId === accountId && state.role === role && state.backend === backend;
-  return <ScrollView contentContainerStyle={styles.content} refreshControl={
-    <RefreshControl enabled={focused} refreshing={refreshing} onRefresh={() => {
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} refreshControl={
+    <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground} enabled={focused} refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
       setAttempt((value) => value + 1);
     }} />
   }>
-    <Text style={styles.title}>Booking history</Text>
-    {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading booking history" />}
+    <Text style={[themeStyles.text, styles.title]}>Booking history</Text>
+    {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading booking history" />}
     {current && state.status === "error" && <>
-      <Text accessibilityLiveRegion="polite">{state.message}</Text>
-      <Button title="Retry booking history" onPress={() => setAttempt((value) => value + 1)} />
+      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+      <Button color={colors.card} title="Retry booking history" onPress={() => setAttempt((value) => value + 1)} />
     </>}
     {current && state.status === "loaded" && <>
-      {state.bookings.length === 0 && state.requests.length === 0 && <Text>No booking history.</Text>}
+      {state.bookings.length === 0 && state.requests.length === 0 && <Text style={themeStyles.secondaryText}>No booking history.</Text>}
       {state.bookings.map((booking) => {
         const event = state.events.find((item) => item.id === booking.eventId && item.promoterId === booking.promoterId);
         const slot = event?.slots.find((item) => item.id === booking.slotId);
@@ -86,40 +87,40 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
         const status = booking.status === "cancelled" ? "cancelled"
           : event?.status === "completed" ? "completed (event status)" : "confirmed";
         return <View style={styles.card} key={booking.id}>
-          <Text style={styles.heading}>{booking.eventTitle}</Text>
-          <Text>Booking status: {status}</Text>
-          <Text>Booked event date: {formatLondonEventTime(booking.startsAt)}</Text>
-          <Text>Booked slot: {booking.slotTitle}</Text>
-          <Text>Band: {booking.bandName}</Text>
-          {role !== "promoter" && <Text>Promoter: {promoter?.name ?? "Profile unavailable"}</Text>}
-          {role !== "band" && band && <Text>Current band profile: {band.name}</Text>}
-          <Text>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
+          <Text style={[themeStyles.text, styles.heading]}>{booking.eventTitle}</Text>
+          <Text style={themeStyles.text}>Booking status: {status}</Text>
+          <Text style={themeStyles.text}>Booked event date: {formatLondonEventTime(booking.startsAt)}</Text>
+          <Text style={themeStyles.text}>Booked slot: {booking.slotTitle}</Text>
+          <Text style={themeStyles.text}>Band: {booking.bandName}</Text>
+          {role !== "promoter" && <Text style={themeStyles.text}>Promoter: {promoter?.name ?? "Profile unavailable"}</Text>}
+          {role !== "band" && band && <Text style={themeStyles.text}>Current band profile: {band.name}</Text>}
+          <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
           {event ? <>
-            <Text>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
-            {slot && <Text>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>}
+            <Text style={themeStyles.text}>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+            {slot && <Text style={themeStyles.text}>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>}
             {booking.status === "cancelled" && event.cancelledAt &&
-              <Text>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
-          </> : <Text>Current event details unavailable; completion status cannot be determined.</Text>}
-          {booking.status === "cancelled" && <Text>Cancellation reason and booking cancellation time are not available.</Text>}
+              <Text style={themeStyles.text}>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
+          </> : <Text style={themeStyles.text}>Current event details unavailable; completion status cannot be determined.</Text>}
+          {booking.status === "cancelled" && <Text style={themeStyles.text}>Cancellation reason and booking cancellation time are not available.</Text>}
         </View>;
       })}
-      {role !== "band" && state.requests.length > 0 && <Text style={styles.heading}>Venue requests</Text>}
+      {role !== "band" && state.requests.length > 0 && <Text style={[themeStyles.text, styles.heading]}>Venue requests</Text>}
       {state.requests.map((request) => {
         const event = state.events.find((item) => item.id === request.eventId && item.promoterId === request.promoterId);
         const venue = state.profiles.find((item) => item.id === request.venueId && item.accountType === "venue");
         return <View style={styles.card} key={request.id}>
-          <Text style={styles.heading}>{request.eventTitle}</Text>
-          <Text>Promoter: {request.promoterName}</Text>
-          {role === "promoter" && <Text>Venue: {venue?.name ?? "Profile unavailable"}</Text>}
-          <Text>Venue request status: {request.status}</Text>
-          {request.statusBeforeCancellation && <Text>Status before cancellation: {request.statusBeforeCancellation}</Text>}
-          <Text>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
-          {request.respondedAt && <Text>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
-          {event ? <Text>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
-            : <Text>Current event details unavailable.</Text>}
+          <Text style={[themeStyles.text, styles.heading]}>{request.eventTitle}</Text>
+          <Text style={themeStyles.text}>Promoter: {request.promoterName}</Text>
+          {role === "promoter" && <Text style={themeStyles.text}>Venue: {venue?.name ?? "Profile unavailable"}</Text>}
+          <Text style={themeStyles.text}>Venue request status: {request.status}</Text>
+          {request.statusBeforeCancellation && <Text style={themeStyles.text}>Status before cancellation: {request.statusBeforeCancellation}</Text>}
+          <Text style={themeStyles.text}>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
+          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
+          {event ? <Text style={themeStyles.text}>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+            : <Text style={themeStyles.text}>Current event details unavailable.</Text>}
           {request.status === "cancelled" && event?.cancelledAt &&
-            <Text>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
-          {request.status === "cancelled" && <Text>Cancellation reason and request cancellation time are not available.</Text>}
+            <Text style={themeStyles.text}>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
+          {request.status === "cancelled" && <Text style={themeStyles.text}>Cancellation reason and request cancellation time are not available.</Text>}
         </View>;
       })}
     </>}
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
 export { BookingHistoryScreen };

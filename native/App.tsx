@@ -1,12 +1,12 @@
+import { Button, colors, themeStyles } from "./theme";
 import { ClerkProvider, useAuth, useSignIn, useSignUp, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { NavigationContainer } from "@react-navigation/native";
+import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,6 +44,27 @@ type AuthRoutes = {
 const AuthStack = createNativeStackNavigator<AuthRoutes>();
 const MainStack = createNativeStackNavigator<MainRoutes>();
 
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: colors.text,
+    background: colors.background,
+    card: colors.secondaryBackground,
+    text: colors.text,
+    border: colors.border,
+    notification: colors.primary,
+  },
+};
+
+const screenOptions = {
+  headerStyle: { backgroundColor: colors.secondaryBackground },
+  headerTintColor: colors.text,
+  contentStyle: { backgroundColor: colors.background },
+  statusBarStyle: "light" as const,
+  navigationBarColor: colors.background,
+};
+
 function errorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "longMessage" in error &&
       typeof error.longMessage === "string" && error.longMessage) {
@@ -64,6 +85,7 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
   const [type, setType] = useState<AccountType>();
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
 
@@ -72,9 +94,11 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
     working.current = true;
     setBusy(true);
     setMessage("");
+    setMessageIsError(false);
     try {
       await action();
     } catch (error) {
+      setMessageIsError(true);
       setMessage(errorMessage(error));
     } finally {
       working.current = false;
@@ -144,62 +168,63 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
 
   const verifying = mode === "email" || mode === "device";
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Text style={[themeStyles.text, styles.title]}>
         {mode === "register" ? "Join Harmonise" : mode === "email" ? "Verify your email" :
           mode === "device" ? "Verify this device" : "Sign in"}
       </Text>
       {verifying ? (
         <>
-          <Text>Enter the code sent to your email address.</Text>
-          <TextInput
+          <Text style={themeStyles.text}>Enter the code sent to your email address.</Text>
+          <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
             accessibilityLabel="Verification code"
             autoComplete="one-time-code"
             keyboardType="number-pad"
             onChangeText={setCode}
-            style={styles.input}
+            style={[themeStyles.input, styles.input]}
             value={code}
           />
-          <Button title="Verify" disabled={busy} onPress={() => void verify()} />
-          <Button title="Resend code" disabled={busy} onPress={() => void resend()} />
-          <Button title="Start over" disabled={busy} onPress={() => void startOver()} />
+          <Button color={colors.primary} title="Verify" disabled={busy} onPress={() => void verify()} />
+          <Button color={colors.card} title="Resend code" disabled={busy} onPress={() => void resend()} />
+          <Button color={colors.card} title="Start over" disabled={busy} onPress={() => void startOver()} />
         </>
       ) : (
         <>
           {mode === "register" && (
             <>
-              <Text>Username</Text>
-              <TextInput accessibilityLabel="Username" onChangeText={setUsername} style={styles.input} value={username} />
-              <Text>Account type{type ? `: ${type}` : ""}</Text>
+              <Text style={themeStyles.text}>Username</Text>
+              <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Username" onChangeText={setUsername} style={[themeStyles.input, styles.input]} value={username} />
+              <Text style={themeStyles.text}>Account type{type ? `: ${type}` : ""}</Text>
               <View style={styles.roles}>
                 {(["band", "promoter", "venue"] as const).map((role) => (
-                  <Button key={role} title={role} disabled={busy} onPress={() => setType(role)} />
+                  <Button color={colors.card} key={role} title={role} disabled={busy}
+                    accessibilityState={{ selected: role === type }} onPress={() => setType(role)} />
                 ))}
               </View>
             </>
           )}
-          <Text>Email</Text>
-          <TextInput
+          <Text style={themeStyles.text}>Email</Text>
+          <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
             accessibilityLabel="Email"
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
             onChangeText={setEmail}
-            style={styles.input}
+            style={[themeStyles.input, styles.input]}
             value={email}
           />
-          <Text>Password</Text>
-          <TextInput
+          <Text style={themeStyles.text}>Password</Text>
+          <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
             accessibilityLabel="Password"
             autoCapitalize="none"
             autoComplete={mode === "register" ? "new-password" : "current-password"}
             onChangeText={setPassword}
             secureTextEntry
-            style={styles.input}
+            style={[themeStyles.input, styles.input]}
             value={password}
           />
-          <Button title={mode === "register" ? "Join" : "Sign in"} disabled={busy} onPress={() => void submit()} />
-          <Button
+          <Button color={colors.primary} title={mode === "register" ? "Join" : "Sign in"} disabled={busy} onPress={() => void submit()} />
+          <Button color={colors.card}
             title={mode === "register" ? "Already registered? Sign in" : "Create an account"}
             disabled={busy}
             onPress={() => {
@@ -214,8 +239,9 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
           />
         </>
       )}
-      {busy && <ActivityIndicator accessibilityLabel="Loading" />}
-      {!!message && <Text accessibilityLiveRegion="polite">{message}</Text>}
+      {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading" />}
+      {!!message && <Text style={messageIsError ? themeStyles.error : themeStyles.success}
+        accessibilityLiveRegion="polite">{message}</Text>}
     </ScrollView>
   );
 }
@@ -297,18 +323,18 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     <LocalStoresContext.Provider value={localStores}>
       <ProfileContext.Provider value={{ backend, account }}>
         <View style={styles.app}>
-          <View>
-            {(!isLoaded || loading) && <ActivityIndicator accessibilityLabel="Loading account" />}
-            {account && <Text>Signed in as {account.username} ({account.accountType})</Text>}
-            {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-            {!!error && !account && <Button title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
+          <View style={styles.accountBar}>
+            {(!isLoaded || loading) && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />}
+            {account && <Text style={themeStyles.text}>Signed in as {account.username} ({account.accountType})</Text>}
+            {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
+            {!!error && !account && <Button color={colors.card} title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
             {!!eventError && <>
-              <Text accessibilityLiveRegion="polite">{eventError}</Text>
-              <Button title="Dismiss marketplace error" onPress={() => setEventError("")} />
+              <Text style={themeStyles.error} accessibilityLiveRegion="polite">{eventError}</Text>
+              <Button color={colors.primary} title="Dismiss marketplace error" onPress={() => setEventError("")} />
             </>}
-            <Button title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+            <Button color={colors.card} title="Sign out" disabled={signingOut} onPress={() => void logout()} />
           </View>
-          <MainStack.Navigator>
+          <MainStack.Navigator screenOptions={screenOptions}>
             <MainStack.Screen name="Dashboard">
               {(props) => <DashboardScreen
                 account={account}
@@ -372,21 +398,21 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
 function AuthenticatedApp({ endpoint }: { endpoint: string }) {
   const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
   if (!isLoaded) {
-    return <View style={styles.container}><ActivityIndicator accessibilityLabel="Loading authentication" /></View>;
+    return <View style={styles.container}><ActivityIndicator color={colors.primary} accessibilityLabel="Loading authentication" /></View>;
   }
   if (isSignedIn && userId) {
     return (
-      <NavigationContainer key={`${userId}:${sessionId}`}>
+      <NavigationContainer key={`${userId}:${sessionId}`} theme={navigationTheme}>
         <SignedInAccount endpoint={endpoint} userId={userId} />
       </NavigationContainer>
     );
   }
   if (isSignedIn) {
-    return <View style={styles.container}><Text>Could not identify your signed-in account.</Text></View>;
+    return <View style={styles.container}><Text style={themeStyles.error}>Could not identify your signed-in account.</Text></View>;
   }
   return (
-    <NavigationContainer key="signed-out">
-      <AuthStack.Navigator>
+    <NavigationContainer key="signed-out" theme={navigationTheme}>
+      <AuthStack.Navigator screenOptions={screenOptions}>
         <AuthStack.Screen name="SignIn" component={AuthScreen} options={{ title: "Sign in" }} />
         <AuthStack.Screen name="Register" component={AuthScreen} options={{ title: "Register" }} />
       </AuthStack.Navigator>
@@ -398,12 +424,12 @@ export default function App() {
   if (!publishableKey || !endpoint) {
     return (
       <View style={styles.container}>
-        <Text>Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY and EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT in native/.env.local.</Text>
+        <Text style={themeStyles.error}>Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY and EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT in native/.env.local.</Text>
       </View>
     );
   }
   if (testOnlySession && testOnlySession !== "true" && testOnlySession !== "false") {
-    return <View style={styles.container}><Text>Invalid EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE.</Text></View>;
+    return <View style={styles.container}><Text style={themeStyles.error}>Invalid EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE.</Text></View>;
   }
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
@@ -413,9 +439,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  app: { flex: 1 },
-  container: { flexGrow: 1, padding: 24, paddingTop: 64, gap: 12, justifyContent: "center" },
+  app: { flex: 1, backgroundColor: colors.background },
+  accountBar: { backgroundColor: colors.secondaryBackground },
+  container: { flexGrow: 1, backgroundColor: colors.background, padding: 24, paddingTop: 64, gap: 12, justifyContent: "center" },
   title: { fontSize: 24, fontWeight: "bold" },
-  input: { borderWidth: 1, borderColor: "#888", borderRadius: 4, padding: 10 },
+  input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
   roles: { flexDirection: "row", justifyContent: "space-between" },
 });

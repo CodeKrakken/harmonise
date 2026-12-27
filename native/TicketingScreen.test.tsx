@@ -18,6 +18,7 @@ const storage = vi.hoisted(() => ({
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: storage }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   ScrollView: "ScrollView",

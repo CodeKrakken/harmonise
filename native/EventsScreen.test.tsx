@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createBasicProfile } from "../backend/components/profileStore/profileStore";
 import type { LiveEvent, LocalAccount, Profile } from "../shared.types";
 import { EventsScreen } from "./EventsScreen";
+import { colors, themeStyles } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 
@@ -12,6 +13,7 @@ vi.mock("@react-navigation/native", () => ({
   useIsFocused: () => navigation.focused,
 }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   ScrollView: "ScrollView",
@@ -86,6 +88,7 @@ describe("native events discovery", () => {
     backend.marketplace.getEvents.mockReturnValue(new Promise(() => {}));
     await renderEvents();
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading events" })).toBeDefined();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading events" }).props.color).toBe(colors.primary);
   });
 
   it("renders available events, their promoter and available slot details", async () => {
@@ -123,6 +126,7 @@ describe("native events discovery", () => {
     backend.getAllProfiles.mockRejectedValueOnce(new Error("Profiles unavailable"));
     await renderEvents();
     expect(content()).toContain("Events unavailable");
+    expect(renderer?.root.findByProps({ accessibilityLiveRegion: "polite" }).props.style).toEqual(themeStyles.error);
     await act(async () => { renderer?.root.findByProps({ title: "Retry" }).props.onPress(); });
     expect(content()).toContain("Profiles unavailable");
     await act(async () => { renderer?.root.findByProps({ title: "Retry" }).props.onPress(); });

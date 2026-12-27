@@ -17,11 +17,12 @@ vi.mock("expo-crypto", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
-vi.mock("@react-navigation/native", () => ({ NavigationContainer: "NavigationContainer" }));
+vi.mock("@react-navigation/native", () => ({ DarkTheme: { colors: {} }, NavigationContainer: "NavigationContainer" }));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({ Screen: "Screen", Navigator: "Navigator" }),
 }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   Image: "Image",

@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LocalAccount } from "../shared.types";
 import type { DashboardDestination } from "./routes";
 import type { LocalStoreAccess } from "./storage";
+import { colors, themeStyles } from "./theme";
 
 const mocks = vi.hoisted(() => {
   const signUp = {
@@ -62,7 +63,9 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined) },
 }));
 vi.mock("@react-navigation/native", () => ({
-  NavigationContainer: ({ children }: { children: React.ReactNode }) => children,
+  DarkTheme: { colors: {} },
+  NavigationContainer: ({ children, theme }: { children: React.ReactNode; theme: unknown }) =>
+    React.createElement("MockNavigationContainer", { theme }, children),
 }));
 vi.mock("./ProfileScreen", () => ({
   ProfileContext: React.createContext(null),
@@ -186,6 +189,7 @@ vi.mock("@react-navigation/native-stack", () => ({
   }),
 }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   ScrollView: "ScrollView",
@@ -264,6 +268,11 @@ describe("native Clerk authentication", () => {
     await enter("Password", "short");
     await press("Sign in");
     expect(JSON.stringify(renderer.toJSON())).toContain("Enter a valid email address.");
+    expect(renderer.root.findByProps({ accessibilityLiveRegion: "polite" }).props.style).toEqual(themeStyles.error);
+    expect(renderer.root.findByProps({ accessibilityLabel: "Email" }).props.placeholderTextColor).toBe(colors.secondaryText);
+    expect(renderer.root.findByType("MockNavigationContainer").props.theme.colors).toMatchObject({
+      background: colors.background, card: colors.secondaryBackground, text: colors.text,
+    });
     expect(mocks.signIn.password).not.toHaveBeenCalled();
 
     await enter("Email", "artist@example.com");
@@ -283,6 +292,7 @@ describe("native Clerk authentication", () => {
     await press("Create an account");
     await enter("Username", "Artist");
     await press(role);
+    expect(renderer.root.findByProps({ title: role }).props.accessibilityState.selected).toBe(true);
     await credentials();
     await press("Join");
 
@@ -294,6 +304,7 @@ describe("native Clerk authentication", () => {
     });
 
     expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalledOnce();
+    expect(renderer.root.findByProps({ accessibilityLiveRegion: "polite" }).props.style).toEqual(themeStyles.success);
     expect(mocks.loadAccount).not.toHaveBeenCalled();
   });
 

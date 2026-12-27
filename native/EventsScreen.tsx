@@ -1,6 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { filterAvailableEvents, formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
 import type { LiveEvent, LocalAccount, Profile } from "../shared.types";
@@ -55,42 +56,42 @@ function EventsScreen({ account, backend, onManageEvents, onApplications, onAppl
 
   const current = account && state.accountId === account.id;
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Events</Text>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+      <Text style={[themeStyles.text, styles.title]}>Events</Text>
       {account?.accountType === "promoter" && onManageEvents &&
-        <Button title="Manage your events" onPress={onManageEvents} />}
+        <Button color={colors.card} title="Manage your events" onPress={onManageEvents} />}
       {(account?.accountType === "band" || account?.accountType === "promoter") && onApplications &&
-        <Button title="Applications and invitations" onPress={onApplications} />}
-      <Button title="Refresh events" disabled={!account} onPress={() => setAttempt((value) => value + 1)} />
-      {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading events" />}
+        <Button color={colors.card} title="Applications and invitations" onPress={onApplications} />}
+      <Button color={colors.card} title="Refresh events" disabled={!account} onPress={() => setAttempt((value) => value + 1)} />
+      {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading events" />}
       {current && state.status === "error" && (
         <View style={styles.section}>
-          <Text accessibilityLiveRegion="polite">{state.message}</Text>
-          <Button title="Retry" onPress={() => setAttempt((value) => value + 1)} />
+          <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+          <Button color={colors.card} title="Retry" onPress={() => setAttempt((value) => value + 1)} />
         </View>
       )}
       {current && state.status === "loaded" && (
         state.events.length === 0
-          ? <Text>No available events.</Text>
+          ? <Text style={themeStyles.secondaryText}>No available events.</Text>
           : state.events.map((event) => {
             const promoter = state.profiles.find((profile) =>
               profile.id === event.promoterId && profile.accountType === "promoter");
             return (
               <View key={event.id} style={styles.card}>
-                <Text style={styles.heading}>{event.title}</Text>
-                <Text>{formatLondonEventTime(event.startsAt)}</Text>
-                <Text>Location: {event.location}</Text>
-                <Text>Promoter: {promoter?.name || "Promoter profile unavailable"}</Text>
-                {onTicketing && <Button title={`View tickets for ${event.title}`}
+                <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
+                <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)}</Text>
+                <Text style={themeStyles.text}>Location: {event.location}</Text>
+                <Text style={themeStyles.text}>Promoter: {promoter?.name || "Promoter profile unavailable"}</Text>
+                {onTicketing && <Button color={colors.card} title={`View tickets for ${event.title}`}
                   onPress={() => onTicketing(event.id)} />}
-                <Text style={styles.heading}>Available slots</Text>
+                <Text style={[themeStyles.text, styles.heading]}>Available slots</Text>
                 {event.slots.filter((slot) => slot.status === "available").map((slot) => (
                   <View key={slot.id} style={styles.section}>
-                    <Text>{slot.title} - {slot.genre}</Text>
-                    <Text>{slot.startTime} - {slot.durationMinutes} minutes</Text>
-                    <Text>{formatFinancialTerms(slot.financialTerms)}</Text>
+                    <Text style={themeStyles.text}>{slot.title} - {slot.genre}</Text>
+                    <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>
+                    <Text style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
                     {account?.accountType === "band" && onApply &&
-                      <Button title={`Apply for ${slot.title}`} onPress={() => onApply(event.id, slot.id)} />}
+                      <Button color={colors.primary} title={`Apply for ${slot.title}`} onPress={() => onApply(event.id, slot.id)} />}
                   </View>
                 ))}
               </View>
@@ -102,10 +103,10 @@ function EventsScreen({ account, backend, onManageEvents, onApplications, onAppl
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 12 },
+  content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
   section: { gap: 4 },
 });
 

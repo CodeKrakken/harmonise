@@ -10,6 +10,7 @@ import { BookingsScreen } from "./BookingsScreen";
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", RefreshControl: "RefreshControl",
   ScrollView: ({ children, refreshControl }: { children: React.ReactNode; refreshControl?: React.ReactNode }) =>
     React.createElement("ScrollView", null, refreshControl, children),

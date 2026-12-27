@@ -3,6 +3,12 @@
     "name": "Harmonise",
     "slug": "harmonise-native",
     "version": "1.0.0",
+    "backgroundColor": "#000000",
+    "primaryColor": "#E02020",
+    "androidStatusBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#000000"
+    },
     "platforms": ["ios", "android"],
     "icon": "./assets/icon.png",
     "ios": {
@@ -15,7 +21,7 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#102336"
+        "backgroundColor": "#000000"
       },
       "blockedPermissions": [
         "android.permission.CAMERA",
@@ -34,7 +40,7 @@
           "image": "./assets/splash.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#102336"
+          "backgroundColor": "#000000"
         }
       ],
       ["@clerk/expo", { "appleSignIn": false }]

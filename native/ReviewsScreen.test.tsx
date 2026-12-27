@@ -9,6 +9,7 @@ import { ReviewsScreen } from "./ReviewsScreen";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   ScrollView: "ScrollView",

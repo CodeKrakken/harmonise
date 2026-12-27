@@ -1,7 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -51,35 +51,35 @@ function parseLinks(value: string): SocialLink[] | undefined {
 function ProfileView({ profile, onEdit }: { profile: Profile; onEdit: () => void }) {
   const [imageError, setImageError] = useState(false);
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{profile.name}</Text>
-      <Text>Account type: {profile.accountType}</Text>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+      <Text style={[themeStyles.text, styles.title]}>{profile.name}</Text>
+      <Text style={themeStyles.text}>Account type: {profile.accountType}</Text>
       {!!profile.profileImage && (safeUrl(profile.profileImage) && !imageError
         ? <Image accessibilityLabel="Profile image" source={{ uri: profile.profileImage }} style={styles.image}
             onError={() => setImageError(true)} />
-        : <Text>Profile image unavailable.</Text>)}
-      <Text>Location: {profile.location || "Not provided"}</Text>
-      <Text>Description: {profile.description || "Not provided"}</Text>
-      <Text>Genre: {profile.genre || "Not specified"}</Text>
-      <Text>Contact email: {profile.contactEmail}</Text>
-      {!!profile.contactPhone && <Text>Contact phone: {profile.contactPhone}</Text>}
-      {!!profile.additionalInfo && <Text>Additional information: {profile.additionalInfo}</Text>}
+        : <Text style={themeStyles.text}>Profile image unavailable.</Text>)}
+      <Text style={themeStyles.text}>Location: {profile.location || "Not provided"}</Text>
+      <Text style={themeStyles.text}>Description: {profile.description || "Not provided"}</Text>
+      <Text style={themeStyles.text}>Genre: {profile.genre || "Not specified"}</Text>
+      <Text style={themeStyles.text}>Contact email: {profile.contactEmail}</Text>
+      {!!profile.contactPhone && <Text style={themeStyles.text}>Contact phone: {profile.contactPhone}</Text>}
+      {!!profile.additionalInfo && <Text style={themeStyles.text}>Additional information: {profile.additionalInfo}</Text>}
       {profile.accountType === "band" && <>
-        {!!profile.website && <Text>Website: {profile.website}</Text>}
-        {profile.socialLinks.map((link, index) => <Text key={`social-${index}`}>Social: {link.label} - {link.url}</Text>)}
-        {profile.mediaLinks.map((link, index) => <Text key={`media-${index}`}>Media: {link.label} - {link.url}</Text>)}
-        {!!profile.technicalDetails && <Text>Technical details: {profile.technicalDetails}</Text>}
+        {!!profile.website && <Text style={themeStyles.text}>Website: {profile.website}</Text>}
+        {profile.socialLinks.map((link, index) => <Text style={themeStyles.text} key={`social-${index}`}>Social: {link.label} - {link.url}</Text>)}
+        {profile.mediaLinks.map((link, index) => <Text style={themeStyles.text} key={`media-${index}`}>Media: {link.label} - {link.url}</Text>)}
+        {!!profile.technicalDetails && <Text style={themeStyles.text}>Technical details: {profile.technicalDetails}</Text>}
       </>}
       {profile.accountType === "promoter" && <>
-        <Text>Typical event sizes: {profile.typicalEventSizes || "Not specified"}</Text>
-        <Text>Events: {profile.eventHistory.length}</Text>
+        <Text style={themeStyles.text}>Typical event sizes: {profile.typicalEventSizes || "Not specified"}</Text>
+        <Text style={themeStyles.text}>Events: {profile.eventHistory.length}</Text>
       </>}
       {profile.accountType === "venue" && <>
-        <Text>Capacity: {profile.capacity || "Not provided"}</Text>
-        <Text>Address: {profile.address || "Not provided"}</Text>
-        <Text>Facilities: {profile.facilities.join(", ") || "Not listed"}</Text>
+        <Text style={themeStyles.text}>Capacity: {profile.capacity || "Not provided"}</Text>
+        <Text style={themeStyles.text}>Address: {profile.address || "Not provided"}</Text>
+        <Text style={themeStyles.text}>Facilities: {profile.facilities.join(", ") || "Not listed"}</Text>
       </>}
-      <Button title="Edit profile" onPress={onEdit} />
+      <Button color={colors.primary} title="Edit profile" onPress={onEdit} />
     </ScrollView>
   );
 }
@@ -155,9 +155,9 @@ function ProfileEditor({
     options: { multiline?: boolean; keyboardType?: "default" | "email-address" | "phone-pad" | "numeric" | "url" } = {}) {
     return (
       <View>
-        <Text>{label}</Text>
-        <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
-          style={styles.input} multiline={options.multiline} keyboardType={options.keyboardType}
+        <Text style={themeStyles.text}>{label}</Text>
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel={label} value={value} onChangeText={onChangeText}
+          style={[themeStyles.input, styles.input]} multiline={options.multiline} keyboardType={options.keyboardType}
           autoCapitalize={options.keyboardType === "email-address" || options.keyboardType === "url" ? "none" : "sentences"}
           editable={!saving} />
       </View>
@@ -166,8 +166,8 @@ function ProfileEditor({
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Edit profile</Text>
+      <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={[themeStyles.text, styles.title]}>Edit profile</Text>
         {field("Profile name", draft.name, (value) => common("name", value))}
         {field("Location", draft.location, (value) => common("location", value))}
         {field("Description", draft.description, (value) => common("description", value), { multiline: true })}
@@ -178,7 +178,7 @@ function ProfileEditor({
         {field("Additional information", draft.additionalInfo, (value) => common("additionalInfo", value), { multiline: true })}
         {draft.accountType === "band" && <>
           {field("Website", draft.website, (value) => setDraft((current) => current.accountType === "band" ? { ...current, website: value } : current), { keyboardType: "url" })}
-          <Text>Enter links one per line as label | URL.</Text>
+          <Text style={themeStyles.text}>Enter links one per line as label | URL.</Text>
           {field("Social links", social, setSocial, { multiline: true })}
           {field("Music and video links", media, setMedia, { multiline: true })}
           {field("Technical details", draft.technicalDetails, (value) => setDraft((current) => current.accountType === "band" ? { ...current, technicalDetails: value } : current), { multiline: true })}
@@ -188,12 +188,12 @@ function ProfileEditor({
         {draft.accountType === "venue" && <>
           {field("Capacity", capacity, setCapacity, { keyboardType: "numeric" })}
           {field("Street address", draft.address, (value) => setDraft((current) => current.accountType === "venue" ? { ...current, address: value } : current))}
-          <Text>Enter one facility per line.</Text>
+          <Text style={themeStyles.text}>Enter one facility per line.</Text>
           {field("Facilities", facilities, setFacilities, { multiline: true })}
         </>}
-        {errors.map((error, index) => <Text key={`${index}-${error}`} accessibilityLiveRegion="polite">{error}</Text>)}
-        <Button title={saving ? "Saving..." : "Save profile"} disabled={saving} onPress={() => void save()} />
-        <Button title="Cancel" disabled={saving} onPress={onCancel} />
+        {errors.map((error, index) => <Text style={themeStyles.error} key={`${index}-${error}`} accessibilityLiveRegion="polite">{error}</Text>)}
+        <Button color={colors.primary} title={saving ? "Saving..." : "Save profile"} disabled={saving} onPress={() => void save()} />
+        <Button color={colors.card} title="Cancel" disabled={saving} onPress={onCancel} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -228,12 +228,12 @@ function ProfileScreen() {
     return () => { active = false; };
   }, [account?.id, account?.accountType, backend, attempt]);
 
-  if (!account) return <View style={styles.content}><Text>Waiting for your account to load.</Text></View>;
-  if (loading) return <View style={styles.content}><ActivityIndicator accessibilityLabel="Loading profile" /></View>;
+  if (!account) return <View style={styles.content}><Text style={themeStyles.secondaryText}>Waiting for your account to load.</Text></View>;
+  if (loading) return <View style={styles.content}><ActivityIndicator color={colors.primary} accessibilityLabel="Loading profile" /></View>;
   if (error || !profile) return (
     <View style={styles.content}>
-      <Text accessibilityLiveRegion="polite">{error || "Loading your profile."}</Text>
-      {!!error && <Button title="Retry profile loading" onPress={() => setAttempt((value) => value + 1)} />}
+      <Text style={error ? themeStyles.error : themeStyles.secondaryText} accessibilityLiveRegion="polite">{error || "Loading your profile."}</Text>
+      {!!error && <Button color={colors.card} title="Retry profile loading" onPress={() => setAttempt((value) => value + 1)} />}
     </View>
   );
   if (editing) return <ProfileEditor profile={profile} onCancel={() => setEditing(false)} onSave={async (updated) => {
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
-  input: { borderWidth: 1, borderColor: "#888", borderRadius: 4, padding: 10 },
+  input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
   image: { width: 120, height: 120, borderRadius: 8 },
 });
 

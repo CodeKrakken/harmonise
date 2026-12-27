@@ -1,8 +1,8 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
   ScrollView,
   StyleSheet,
   Text,
@@ -175,14 +175,14 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
 
   const current = account && state.identity.accountId === accountId &&
     state.identity.accountType === accountType && state.identity.backend === backend;
-  if (!account) return <Text>Sign in to view reviews.</Text>;
+  if (!account) return <Text style={themeStyles.text}>Sign in to view reviews.</Text>;
   if (!focused || !current || state.status === "loading") {
-    return <ActivityIndicator accessibilityLabel="Loading reviews" />;
+    return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading reviews" />;
   }
-  if (state.status === "error") return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Reviews</Text>
-    <Text accessibilityLiveRegion="polite">{state.message}</Text>
-    <Button title="Retry reviews" onPress={() => setAttempt((value) => value + 1)} />
+  if (state.status === "error") return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Reviews</Text>
+    <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+    <Button color={colors.card} title="Retry reviews" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
 
   const received = state.received.filter((review) => review.revieweeId === accountId);
@@ -234,61 +234,61 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
     }
   }
 
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Reviews</Text>
-    <Button title="Refresh reviews" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />
-    {notice && <Text accessibilityLiveRegion="polite">{notice.text}</Text>}
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Reviews</Text>
+    <Button color={colors.card} title="Refresh reviews" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />
+    {notice && <Text style={notice.error ? themeStyles.error : themeStyles.success} accessibilityLiveRegion="polite">{notice.text}</Text>}
     <View style={styles.section} accessibilityLabel="Reputation">
-      <Text style={styles.heading}>Reputation</Text>
-      <Text>{state.reputation.reviewCount > 0
+      <Text style={[themeStyles.text, styles.heading]}>Reputation</Text>
+      <Text style={themeStyles.text}>{state.reputation.reviewCount > 0
         ? `${state.reputation.average.toFixed(1)} from ${state.reputation.reviewCount} ` +
           `${state.reputation.reviewCount === 1 ? "review" : "reviews"}`
         : "Not yet reviewed"}</Text>
     </View>
     <View style={styles.section} accessibilityLabel="Review history">
-      <Text style={styles.heading}>Review history</Text>
-      {received.length === 0 ? <Text>No reviews yet.</Text> : received.map((review) => (
+      <Text style={[themeStyles.text, styles.heading]}>Review history</Text>
+      {received.length === 0 ? <Text style={themeStyles.secondaryText}>No reviews yet.</Text> : received.map((review) => (
         <View style={styles.card} key={review.id}>
-          <Text>{state.events.find((event) => event.id === review.eventId)?.title ?? "Completed event"}</Text>
-          <Text>Reviewed by {review.reviewerId}</Text>
-          <Text>{formatLondonEventTime(review.createdAt)}</Text>
+          <Text style={themeStyles.text}>{state.events.find((event) => event.id === review.eventId)?.title ?? "Completed event"}</Text>
+          <Text style={themeStyles.text}>Reviewed by {review.reviewerId}</Text>
+          <Text style={themeStyles.text}>{formatLondonEventTime(review.createdAt)}</Text>
           {ratingFields.map(({ key, label }) =>
-            <Text key={key}>{label}: {review.ratings[key]}/5</Text>)}
-          <Text>{review.feedback}</Text>
+            <Text style={themeStyles.text} key={key}>{label}: {review.ratings[key]}/5</Text>)}
+          <Text style={themeStyles.text}>{review.feedback}</Text>
         </View>
       ))}
     </View>
     <View style={styles.section} accessibilityLabel="Submitted reviews">
-      <Text style={styles.heading}>Your submitted reviews</Text>
-      {submitted.length === 0 ? <Text>No submitted reviews yet.</Text> : submitted.map((review) => (
+      <Text style={[themeStyles.text, styles.heading]}>Your submitted reviews</Text>
+      {submitted.length === 0 ? <Text style={themeStyles.secondaryText}>No submitted reviews yet.</Text> : submitted.map((review) => (
         <View style={styles.card} key={review.id}>
-          <Text>Review for {review.revieweeId}</Text>
-          <Text>{formatLondonEventTime(review.createdAt)}</Text>
-          <Text>{review.feedback}</Text>
+          <Text style={themeStyles.text}>Review for {review.revieweeId}</Text>
+          <Text style={themeStyles.text}>{formatLondonEventTime(review.createdAt)}</Text>
+          <Text style={themeStyles.text}>{review.feedback}</Text>
         </View>
       ))}
     </View>
     <View style={styles.section} accessibilityLabel="Reviews to submit">
-      <Text style={styles.heading}>Reviews to submit</Text>
+      <Text style={[themeStyles.text, styles.heading]}>Reviews to submit</Text>
       {missingEvents.size > 0 && [...missingEvents].map((title) =>
-        <Text key={title} accessibilityLiveRegion="polite">
+        <Text style={themeStyles.error} key={title} accessibilityLiveRegion="polite">
           {title}: Event details unavailable; review eligibility cannot be shown.
         </Text>)}
       {inconsistentEvents.size > 0 && [...inconsistentEvents].map((title) =>
-        <Text key={title} accessibilityLiveRegion="polite">
+        <Text style={themeStyles.error} key={title} accessibilityLiveRegion="polite">
           {title}: Event details inconsistent; refresh before reviewing.
         </Text>)}
       {targets.length === 0 && missingEvents.size === 0 && inconsistentEvents.size === 0 &&
-        <Text>No eligible reviews to submit.</Text>}
+        <Text style={themeStyles.secondaryText}>No eligible reviews to submit.</Text>}
       {targets.map((target) => <View style={styles.card} key={target.key}>
-        <Text style={styles.heading}>{`Review ${target.name} for ${target.event.title}`}</Text>
-        <Text>{formatLondonEventTime(target.event.startsAt)}</Text>
+        <Text style={[themeStyles.text, styles.heading]}>{`Review ${target.name} for ${target.event.title}`}</Text>
+        <Text style={themeStyles.text}>{formatLondonEventTime(target.event.startsAt)}</Text>
         {ratingFields.map(({ key, label }) => <View key={key} style={styles.rating}>
-          <Text>{label}</Text>
+          <Text style={themeStyles.text}>{label}</Text>
           <View style={styles.ratingOptions}>
             {[1, 2, 3, 4, 5].map((rating) => {
               const selected = forms[target.key]?.ratings[key] === rating;
-              return <Button key={rating}
+              return <Button color={colors.card} key={rating}
                 title={`${label} rating ${rating}${selected ? " selected" : ""} for ${target.name}`}
                 accessibilityLabel={`${label} ${rating} for ${target.name}`}
                 accessibilityState={{ selected }}
@@ -297,24 +297,24 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
             })}
           </View>
         </View>)}
-        <TextInput accessibilityLabel={`Written feedback for ${target.name}`} value={forms[target.key]?.feedback ?? ""}
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel={`Written feedback for ${target.name}`} value={forms[target.key]?.feedback ?? ""}
           onChangeText={(value) => setFeedback(target.key, value)} maxLength={1000}
           placeholder="Written feedback" editable={!busy} multiline />
-        <Button title={`Submit review for ${target.name}`} disabled={busy}
+        <Button color={colors.primary} title={`Submit review for ${target.name}`} disabled={busy}
           onPress={() => { void submit(target); }} />
       </View>)}
     </View>
-    {notice?.error && <Button title="Retry reviews" disabled={busy}
+    {notice?.error && <Button color={colors.card} title="Retry reviews" disabled={busy}
       onPress={() => setAttempt((value) => value + 1)} />}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 16 },
+  content: { flexGrow: 1, padding: 24, gap: 16 },
   section: { gap: 8 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
   rating: { gap: 4 },
   ratingOptions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
 });

@@ -1,6 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { formatFinancialTerms, formatLondonEventTime, londonWallTime, validateEvent } from "../shared.functions";
 import type { FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
@@ -87,9 +88,9 @@ function Field({ label, value, onChange, busy, numeric = false, multiline = fals
   numeric?: boolean; multiline?: boolean;
 }) {
   return <View style={styles.field}>
-    <Text>{label}</Text>
-    <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!busy}
-      keyboardType={numeric ? "decimal-pad" : "default"} multiline={multiline} style={styles.input} />
+    <Text style={themeStyles.text}>{label}</Text>
+    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel={label} value={value} onChangeText={onChange} editable={!busy}
+      keyboardType={numeric ? "decimal-pad" : "default"} multiline={multiline} style={[themeStyles.input, styles.input]} />
   </View>;
 }
 
@@ -193,23 +194,23 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
 
   const time = londonWallTime(startsAt.trim().replace(" ", "T"));
   return <View style={styles.section}>
-    <Text style={styles.heading}>{initialEvent ? "Edit event" : "Create event"}</Text>
-    <Text>Publishing as {account.username}</Text>
+    <Text style={[themeStyles.text, styles.heading]}>{initialEvent ? "Edit event" : "Create event"}</Text>
+    <Text style={themeStyles.text}>Publishing as {account.username}</Text>
     <Field label="Event title" value={title} onChange={setTitle} busy={busy} />
     <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline />
     <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
       onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />
     {time.status === "ambiguous" && time.instants.map((instant, index) =>
-      <Button key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatLondonEventTime(instant)})`}
-        disabled={busy} onPress={() => setOccurrence(instant)} />)}
-    {occurrence !== "" && <Text>Selected: {formatLondonEventTime(occurrence)}</Text>}
+      <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatLondonEventTime(instant)})`}
+        accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
+    {occurrence !== "" && <Text style={themeStyles.text}>Selected: {formatLondonEventTime(occurrence)}</Text>}
     <Field label="Location" value={location} onChange={setLocation} busy={busy} />
     <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric />
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
       return <View key={slot.id} style={styles.card}>
-        <Text style={styles.heading}>{prefix} ({slot.status})</Text>
+        <Text style={[themeStyles.text, styles.heading]}>{prefix} ({slot.status})</Text>
         <Field label={`${prefix} title`} value={slot.title} busy={busy}
           onChange={(value) => updateSlot(slot.id, { title: value })} />
         <Field label={`${prefix} genre`} value={slot.genre} busy={busy}
@@ -218,8 +219,9 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
           onChange={(value) => updateSlot(slot.id, { startTime: value })} />
         <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric
           onChange={(value) => updateSlot(slot.id, { duration: value })} />
-        <Text>Financial arrangement: {arrangements.find((item) => item.type === slot.arrangement)?.label}</Text>
-        {arrangements.map((item) => <Button key={item.type} title={`${prefix}: ${item.label}`} disabled={busy}
+        <Text style={themeStyles.text}>Financial arrangement: {arrangements.find((item) => item.type === slot.arrangement)?.label}</Text>
+        {arrangements.map((item) => <Button color={colors.card} key={item.type} title={`${prefix}: ${item.label}`} disabled={busy}
+          accessibilityState={{ selected: slot.arrangement === item.type }}
           onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
         {slot.arrangement === "fixed_fee" && <Field label={`${prefix} fixed fee (GBP)`} value={slot.fee}
           busy={busy} numeric onChange={(value) => updateSlot(slot.id, { fee: value })} />}
@@ -231,11 +233,11 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
             onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
       </View>;
     })}
-    <Button title="Add performance slot" disabled={busy} onPress={() => setSlots((current) => [...current, slotDraft()])} />
-    {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-    {busy && <ActivityIndicator accessibilityLabel="Saving event" />}
-    <Button title={initialEvent ? "Save event" : "Publish event"} disabled={busy} onPress={() => void save()} />
-    <Button title="Cancel editing" disabled={busy} onPress={onCancel} />
+    <Button color={colors.primary} title="Add performance slot" disabled={busy} onPress={() => setSlots((current) => [...current, slotDraft()])} />
+    {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
+    {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Saving event" />}
+    <Button color={colors.primary} title={initialEvent ? "Save event" : "Publish event"} disabled={busy} onPress={() => void save()} />
+    <Button color={colors.card} title="Cancel editing" disabled={busy} onPress={onCancel} />
   </View>;
 }
 
@@ -248,6 +250,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const [attempt, setAttempt] = useState(0);
   const [editor, setEditor] = useState<{ kind: "create" } | { kind: "edit"; event: LiveEvent }>();
   const [notice, setNotice] = useState("");
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const [cancelId, setCancelId] = useState<string>();
   const [cancelling, setCancelling] = useState(false);
   const promoterId = account?.accountType === "promoter" ? account.id : undefined;
@@ -299,6 +302,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     working.current = true;
     setCancelling(true);
     setNotice("");
+    setNoticeIsError(false);
     const isCurrent = () => mounted.current && identity.current.promoterId === promoterId &&
       identity.current.marketplace === marketplace;
     let failure = "";
@@ -308,7 +312,10 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "Could not cancel the event.";
       failure = `${reason} The cancellation may have succeeded; refresh events before retrying.`;
-      if (isCurrent()) setNotice(failure);
+      if (isCurrent()) {
+        setNoticeIsError(true);
+        setNotice(failure);
+      }
     } finally {
       if (isCurrent()) {
         reloadAfterCancellation.current = true;
@@ -321,12 +328,12 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     }
   }
 
-  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
-  if (!promoterId) return <View style={styles.content}><Text>Only promoters can manage events.</Text></View>;
+  if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
+  if (!promoterId) return <View style={styles.content}><Text style={themeStyles.text}>Only promoters can manage events.</Text></View>;
   const current = state.promoterId === promoterId && state.marketplace === marketplace;
 
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Manage events</Text>
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Manage events</Text>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
       onSaveFailed={onSaveFailed}
@@ -335,39 +342,41 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         onEventChanged();
         if (mounted.current) {
           setEditor(undefined);
+          setNoticeIsError(false);
           setNotice(message);
           setAttempt((value) => value + 1);
         }
       }} /> : <>
-      {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
-      <Button title="Create event" disabled={cancelling} onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
-      {cancelling && <ActivityIndicator accessibilityLabel="Cancelling event" />}
-      {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading your events" />}
+      {!!notice && <Text style={noticeIsError ? themeStyles.error : themeStyles.success}
+        accessibilityLiveRegion="polite">{notice}</Text>}
+      <Button color={colors.primary} title="Create event" disabled={cancelling} onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
+      {cancelling && <ActivityIndicator color={colors.primary} accessibilityLabel="Cancelling event" />}
+      {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading your events" />}
       {current && state.status === "error" && <View style={styles.section}>
-        <Text accessibilityLiveRegion="polite">{state.message}</Text>
-        <Button title="Retry loading events" onPress={() => setAttempt((value) => value + 1)} />
+        <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+        <Button color={colors.card} title="Retry loading events" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
       {current && state.status === "loaded" && (state.events.length === 0
-        ? <Text>You have not published any events.</Text>
+        ? <Text style={themeStyles.text}>You have not published any events.</Text>
         : state.events.map((event) => <View key={event.id} style={styles.card}>
-          <Text style={styles.heading}>{event.title}</Text>
-          <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
-          <Text>Status: {event.status}</Text>
+          <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
+          <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          <Text style={themeStyles.text}>Status: {event.status}</Text>
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
-            <Text>{slot.title} - {slot.genre} - {slot.status}</Text>
-            <Text>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
+            <Text style={themeStyles.text}>{slot.title} - {slot.genre} - {slot.status}</Text>
+            <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
-          {event.status === "open" && <Button title={`Edit ${event.title}`}
+          {event.status === "open" && <Button color={colors.primary} title={`Edit ${event.title}`}
             disabled={cancelling}
             onPress={() => { setNotice(""); setEditor({ kind: "edit", event }); }} />}
           {(event.status === "draft" || event.status === "open") && (cancelId === event.id
             ? <>
-              <Text>Cancel this event? Related confirmed bookings and active applications and venue requests will also be cancelled.</Text>
-              <Button title={`Confirm cancellation of ${event.title}`} disabled={cancelling}
+              <Text style={themeStyles.text}>Cancel this event? Related confirmed bookings and active applications and venue requests will also be cancelled.</Text>
+              <Button color={colors.primary} title={`Confirm cancellation of ${event.title}`} disabled={cancelling}
                 onPress={() => void cancelEvent(event.id)} />
-              <Button title="Keep event" disabled={cancelling} onPress={() => setCancelId(undefined)} />
+              <Button color={colors.card} title="Keep event" disabled={cancelling} onPress={() => setCancelId(undefined)} />
             </>
-            : <Button title={`Cancel event ${event.title}`} disabled={cancelling}
+            : <Button color={colors.card} title={`Cancel event ${event.title}`} disabled={cancelling}
               onPress={() => { setNotice(""); setCancelId(event.id); }} />)}
         </View>))}
     </>}
@@ -375,13 +384,13 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 12 },
+  content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
   section: { gap: 12 },
   field: { gap: 4 },
-  input: { borderWidth: 1, borderColor: "#888888", padding: 8, borderRadius: 4 },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
 export { ManageEventsScreen };

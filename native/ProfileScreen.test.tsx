@@ -7,6 +7,7 @@ import type { AccountType, LocalAccount, Profile } from "../shared.types";
 import { ProfileContext, ProfileScreen } from "./ProfileScreen";
 
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   Image: "Image",

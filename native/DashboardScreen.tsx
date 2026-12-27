@@ -1,8 +1,8 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -172,7 +172,7 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
   }, [focused, accountId, role, backend, attempt, refreshVersion]);
 
   if (!account || !accountId || !role) {
-    return <ActivityIndicator accessibilityLabel="Loading account" />;
+    return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   }
 
   const current = state.accountId === accountId && state.role === role && state.backend === backend;
@@ -208,10 +208,10 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
     : [];
 
   return (
-    <ScrollView
+    <ScrollView style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       refreshControl={
-        <RefreshControl
+        <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
           enabled={focused}
           refreshing={refreshing}
           onRefresh={() => {
@@ -221,79 +221,79 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
         />
       }
     >
-      <Text style={styles.title}>{account.username}'s dashboard</Text>
-      <Button title="Refresh dashboard" disabled={!focused} onPress={retry} />
+      <Text style={[themeStyles.text, styles.title]}>{account.username}'s dashboard</Text>
+      <Button color={colors.card} title="Refresh dashboard" disabled={!focused} onPress={retry} />
       {(!current || state.status === "loading") &&
-        <ActivityIndicator accessibilityLabel="Loading dashboard" />}
+        <ActivityIndicator color={colors.primary} accessibilityLabel="Loading dashboard" />}
       {current && state.status === "error" && (
         <View style={styles.section}>
-          <Text accessibilityLiveRegion="polite">{state.message}</Text>
-          <Button title="Retry dashboard" onPress={retry} />
+          <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+          <Button color={colors.card} title="Retry dashboard" onPress={retry} />
         </View>
       )}
 
       {data && role === "band" && (
         <>
           <View style={styles.section} accessibilityLabel="Available gigs">
-            <Text style={styles.heading}>Available gigs</Text>
-            {availableGigs.length === 0 ? <Text>No available gigs right now.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Available gigs</Text>
+            {availableGigs.length === 0 ? <Text style={themeStyles.secondaryText}>No available gigs right now.</Text> :
               availableGigs.map((event) => (
                 <View style={styles.card} key={event.id}>
-                  <Text style={styles.cardTitle}>{event.title}</Text>
-                  <Text>{event.location} · {formatLondonEventTime(event.startsAt)}</Text>
-                  <Text>{event.slots.filter((slot) => slot.status === "available")
+                  <Text style={[themeStyles.text, styles.cardTitle]}>{event.title}</Text>
+                  <Text style={themeStyles.text}>{event.location} · {formatLondonEventTime(event.startsAt)}</Text>
+                  <Text style={themeStyles.text}>{event.slots.filter((slot) => slot.status === "available")
                     .map((slot) => `${slot.title} · ${slot.genre}`).join(", ")}</Text>
                 </View>
               ))}
-            <Button title="Browse gigs" onPress={() => onNavigate("Events")} />
+            <Button color={colors.primary} title="Browse gigs" onPress={() => onNavigate("Events")} />
           </View>
           <View style={styles.section} accessibilityLabel="Your applications">
-            <Text style={styles.heading}>Your applications</Text>
-            {ownApplications.length === 0 ? <Text>No applications yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Your applications</Text>
+            {ownApplications.length === 0 ? <Text style={themeStyles.secondaryText}>No applications yet.</Text> :
               ownApplications.map((application) => (
                 <View style={styles.card} key={application.id}>
-                  <Text style={styles.cardTitle}>
+                  <Text style={[themeStyles.text, styles.cardTitle]}>
                     {data.events.find((event) => event.id === application.eventId)?.title ??
                       application.booking?.eventTitle ?? "Event details unavailable"}
                   </Text>
-                  <Text>Application {application.status}</Text>
+                  <Text style={themeStyles.text}>Application {application.status}</Text>
                 </View>
               ))}
-            <Button title="Applications and invitations" onPress={() => onNavigate("Applications")} />
+            <Button color={colors.card} title="Applications and invitations" onPress={() => onNavigate("Applications")} />
           </View>
           <View style={styles.section} accessibilityLabel="Invitations">
-            <Text style={styles.heading}>Invitations</Text>
-            {invitations.length === 0 ? <Text>No invitations yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Invitations</Text>
+            {invitations.length === 0 ? <Text style={themeStyles.secondaryText}>No invitations yet.</Text> :
               invitations.map((invitation) => (
                 <View style={styles.card} key={invitation.id}>
-                  <Text style={styles.cardTitle}>
+                  <Text style={[themeStyles.text, styles.cardTitle]}>
                     {data.events.find((event) => event.id === invitation.eventId)?.title ??
                       "Event details unavailable"}
                   </Text>
-                  <Text>{data.events.find((event) => event.id === invitation.eventId)?.slots
+                  <Text style={themeStyles.text}>{data.events.find((event) => event.id === invitation.eventId)?.slots
                     .find((slot) => slot.id === invitation.slotId)?.title ?? "Performance slot unavailable"}</Text>
-                  <Text>Invitation received</Text>
+                  <Text style={themeStyles.text}>Invitation received</Text>
                 </View>
               ))}
-            <Button title="View invitations" onPress={() => onNavigate("Applications")} />
+            <Button color={colors.card} title="View invitations" onPress={() => onNavigate("Applications")} />
           </View>
           <View style={styles.section} accessibilityLabel="Upcoming bookings">
-            <Text style={styles.heading}>Upcoming bookings</Text>
-            {upcomingBandBookings.length === 0 ? <Text>No upcoming bookings yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Upcoming bookings</Text>
+            {upcomingBandBookings.length === 0 ? <Text style={themeStyles.secondaryText}>No upcoming bookings yet.</Text> :
               upcomingBandBookings.map((booking) => (
-                <Text key={booking.id}>
+                <Text style={themeStyles.text} key={booking.id}>
                   {booking.eventTitle} · {booking.slotTitle} · {formatLondonEventTime(booking.startsAt)}
                 </Text>
               ))}
-            <Button title="View bookings" onPress={() => onNavigate("Bookings")} />
+            <Button color={colors.card} title="View bookings" onPress={() => onNavigate("Bookings")} />
           </View>
           <View style={styles.section} accessibilityLabel="Past performances">
-            <Text style={styles.heading}>Past performances</Text>
-            {pastBandBookings.length === 0 ? <Text>No completed performances yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Past performances</Text>
+            {pastBandBookings.length === 0 ? <Text style={themeStyles.secondaryText}>No completed performances yet.</Text> :
               pastBandBookings.map((booking) => (
-                <Text key={booking.id}>{booking.eventTitle} · {booking.slotTitle}</Text>
+                <Text style={themeStyles.text} key={booking.id}>{booking.eventTitle} · {booking.slotTitle}</Text>
               ))}
-            <Button title="View booking history" onPress={() => onNavigate("BookingHistory")} />
+            <Button color={colors.card} title="View booking history" onPress={() => onNavigate("BookingHistory")} />
           </View>
         </>
       )}
@@ -301,8 +301,8 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
       {data && role === "promoter" && (
         <>
           <View style={styles.section} accessibilityLabel="Your events">
-            <Text style={styles.heading}>Your events</Text>
-            {ownedEvents.length === 0 ? <Text>No shared events yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Your events</Text>
+            {ownedEvents.length === 0 ? <Text style={themeStyles.secondaryText}>No shared events yet.</Text> :
               ownedEvents.map((event) => {
                 const eventApplications = ownApplications.filter((application) => application.eventId === event.id);
                 const venueRequest = ownRequests.find((request) => request.eventId === event.id &&
@@ -310,32 +310,32 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
                 const tickets = data.tickets.find((item) => item.eventId === event.id);
                 return (
                   <View style={styles.card} key={event.id}>
-                    <Text style={styles.cardTitle}>{event.title}</Text>
-                    <Text>{event.status} · {formatLondonEventTime(event.startsAt)}</Text>
-                    <Text>{eventApplications.length} band {eventApplications.length === 1 ? "application" : "applications"}</Text>
-                    <Text>{venueRequest?.status === "pending" ? "Venue request pending" :
+                    <Text style={[themeStyles.text, styles.cardTitle]}>{event.title}</Text>
+                    <Text style={themeStyles.text}>{event.status} · {formatLondonEventTime(event.startsAt)}</Text>
+                    <Text style={themeStyles.text}>{eventApplications.length} band {eventApplications.length === 1 ? "application" : "applications"}</Text>
+                    <Text style={themeStyles.text}>{venueRequest?.status === "pending" ? "Venue request pending" :
                       venueRequest?.status === "accepted" ? "Venue confirmed" : "No active venue request"}</Text>
                     {event.slots.map((slot) => (
-                      <Text key={slot.id}>{slot.title} · {slot.genre} · {slot.status}</Text>
+                      <Text style={themeStyles.text} key={slot.id}>{slot.title} · {slot.genre} · {slot.status}</Text>
                     ))}
                     {eventApplications.map((application) => (
-                      <Text key={application.id}>
+                      <Text style={themeStyles.text} key={application.id}>
                         {application.bandName} · {event.slots.find((slot) => slot.id === application.slotId)?.title ??
                           "Performance slot unavailable"} · {applicationStatus(application)}
                       </Text>
                     ))}
                     {tickets?.status === "error" && <>
-                      <Text accessibilityLiveRegion="polite">{tickets.message}</Text>
-                      <Button title="Retry ticket totals" onPress={retry} />
+                      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{tickets.message}</Text>
+                      <Button color={colors.card} title="Retry ticket totals" onPress={retry} />
                     </>}
                     {tickets?.status === "loaded" && (
                       <>
-                        <Text>
+                        <Text style={themeStyles.text}>
                           {tickets.inventory.reduce((sum, ticket) => sum + ticket.reservedQuantity, 0)} tickets reserved · no payments collected
                         </Text>
-                        {tickets.inventory.length === 0 ? <Text>No ticket types yet.</Text> :
+                        {tickets.inventory.length === 0 ? <Text style={themeStyles.secondaryText}>No ticket types yet.</Text> :
                           tickets.inventory.map((ticket) => (
-                            <Text key={ticket.id}>
+                            <Text style={themeStyles.text} key={ticket.id}>
                               {ticket.name} · {ticket.reservedQuantity} reserved · {ticket.remaining} remaining of {ticket.quantity} · £{(ticket.pricePence / 100).toFixed(2)}
                             </Text>
                           ))}
@@ -344,30 +344,30 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
                   </View>
                 );
               })}
-            <Button title="Manage events" onPress={() => onNavigate("ManageEvents")} />
-            <Button title="Applications and invitations" onPress={() => onNavigate("Applications")} />
+            <Button color={colors.primary} title="Manage events" onPress={() => onNavigate("ManageEvents")} />
+            <Button color={colors.card} title="Applications and invitations" onPress={() => onNavigate("Applications")} />
           </View>
           <View style={styles.section} accessibilityLabel="Confirmed bookings">
-            <Text style={styles.heading}>Confirmed bookings</Text>
-            {ownBookings.length === 0 ? <Text>No confirmed bookings yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Confirmed bookings</Text>
+            {ownBookings.length === 0 ? <Text style={themeStyles.secondaryText}>No confirmed bookings yet.</Text> :
               ownBookings.map((booking) => (
-                <Text key={booking.id}>
+                <Text style={themeStyles.text} key={booking.id}>
                   {booking.eventTitle} · {booking.bandName} · {booking.slotTitle} · {formatLondonEventTime(booking.startsAt)}
                 </Text>
               ))}
-            <Button title="View bookings" onPress={() => onNavigate("Bookings")} />
-            <Button title="View booking history" onPress={() => onNavigate("BookingHistory")} />
+            <Button color={colors.card} title="View bookings" onPress={() => onNavigate("Bookings")} />
+            <Button color={colors.card} title="View booking history" onPress={() => onNavigate("BookingHistory")} />
           </View>
           <View style={styles.section} accessibilityLabel="Venue requests">
-            <Text style={styles.heading}>Venue requests</Text>
-            {ownRequests.length === 0 ? <Text>No venue requests yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Venue requests</Text>
+            {ownRequests.length === 0 ? <Text style={themeStyles.secondaryText}>No venue requests yet.</Text> :
               ownRequests.map((request) => (
                 <View style={styles.card} key={request.id}>
-                  <Text style={styles.cardTitle}>{request.eventTitle}</Text>
-                  <Text>{request.promoterName} · {request.status}</Text>
+                  <Text style={[themeStyles.text, styles.cardTitle]}>{request.eventTitle}</Text>
+                  <Text style={themeStyles.text}>{request.promoterName} · {request.status}</Text>
                 </View>
               ))}
-            <Button title="Manage venue bookings" onPress={() => onNavigate("VenueBookings")} />
+            <Button color={colors.card} title="Manage venue bookings" onPress={() => onNavigate("VenueBookings")} />
           </View>
         </>
       )}
@@ -375,70 +375,70 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onNavigate }: P
       {data && role === "venue" && (
         <>
           <View style={styles.section} accessibilityLabel="Venue availability">
-            <Text style={styles.heading}>Availability</Text>
-            <Text>{data.availability?.calendarEnabled
+            <Text style={[themeStyles.text, styles.heading]}>Availability</Text>
+            <Text style={themeStyles.text}>{data.availability?.calendarEnabled
               ? "Availability calendar enabled"
               : "Open to requests on any date"}</Text>
             {data.availability?.calendarEnabled && data.availability.availableDates.length === 0
-              ? <Text>No dates available.</Text>
-              : data.availability?.availableDates.map((date) => <Text key={date}>{date}</Text>)}
-            <Button title="Manage availability and requests" onPress={() => onNavigate("VenueBookings")} />
+              ? <Text style={themeStyles.secondaryText}>No dates available.</Text>
+              : data.availability?.availableDates.map((date) => <Text style={themeStyles.text} key={date}>{date}</Text>)}
+            <Button color={colors.primary} title="Manage availability and requests" onPress={() => onNavigate("VenueBookings")} />
           </View>
           <View style={styles.section} accessibilityLabel="Booking requests">
-            <Text style={styles.heading}>Booking requests</Text>
-            {ownRequests.length === 0 ? <Text>No venue booking requests yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Booking requests</Text>
+            {ownRequests.length === 0 ? <Text style={themeStyles.secondaryText}>No venue booking requests yet.</Text> :
               ownRequests.map((request) => (
                 <View style={styles.card} key={request.id}>
-                  <Text style={styles.cardTitle}>{request.eventTitle}</Text>
-                  <Text>From {request.promoterName}</Text>
-                  <Text>Request {request.status}</Text>
+                  <Text style={[themeStyles.text, styles.cardTitle]}>{request.eventTitle}</Text>
+                  <Text style={themeStyles.text}>From {request.promoterName}</Text>
+                  <Text style={themeStyles.text}>Request {request.status}</Text>
                 </View>
               ))}
           </View>
           <View style={styles.section} accessibilityLabel="Upcoming venue events">
-            <Text style={styles.heading}>Upcoming confirmed events</Text>
-            {upcomingVenueEvents.length === 0 ? <Text>No upcoming events yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Upcoming confirmed events</Text>
+            {upcomingVenueEvents.length === 0 ? <Text style={themeStyles.secondaryText}>No upcoming events yet.</Text> :
               upcomingVenueEvents.map((event) => (
-                <Text key={event.id}>{event.title} · {formatLondonEventTime(event.startsAt)}</Text>
+                <Text style={themeStyles.text} key={event.id}>{event.title} · {formatLondonEventTime(event.startsAt)}</Text>
               ))}
           </View>
           <View style={styles.section} accessibilityLabel="Venue event history">
-            <Text style={styles.heading}>Event history</Text>
-            {data.eventHistory.length === 0 ? <Text>No completed events yet.</Text> :
+            <Text style={[themeStyles.text, styles.heading]}>Event history</Text>
+            {data.eventHistory.length === 0 ? <Text style={themeStyles.secondaryText}>No completed events yet.</Text> :
               data.eventHistory.map((event) => (
-                <Text key={event.id}>{event.name} · {formatLondonEventTime(event.date)}</Text>
+                <Text style={themeStyles.text} key={event.id}>{event.name} · {formatLondonEventTime(event.date)}</Text>
               ))}
-            <Button title="View booking history" onPress={() => onNavigate("BookingHistory")} />
+            <Button color={colors.card} title="View booking history" onPress={() => onNavigate("BookingHistory")} />
           </View>
         </>
       )}
 
       {data && (
         <View style={styles.section} accessibilityLabel="Reputation">
-          <Text style={styles.heading}>Reputation</Text>
+          <Text style={[themeStyles.text, styles.heading]}>Reputation</Text>
           {data.reviews.status === "error" ? (
             <>
-              <Text accessibilityLiveRegion="polite">{data.reviews.message}</Text>
-              <Button title="Retry reputation" onPress={retry} />
+              <Text style={themeStyles.error} accessibilityLiveRegion="polite">{data.reviews.message}</Text>
+              <Button color={colors.card} title="Retry reputation" onPress={retry} />
             </>
           ) : (
             <>
-              <Text>{data.reviews.reputation.reviewCount > 0
+              <Text style={themeStyles.text}>{data.reviews.reputation.reviewCount > 0
                 ? `${data.reviews.reputation.average.toFixed(1)} from ${data.reviews.reputation.reviewCount} ${data.reviews.reputation.reviewCount === 1 ? "review" : "reviews"}`
                 : "Not yet reviewed"}</Text>
-              {data.reviews.reviews.length === 0 ? <Text>No reviews yet.</Text> :
+              {data.reviews.reviews.length === 0 ? <Text style={themeStyles.secondaryText}>No reviews yet.</Text> :
                 data.reviews.reviews.map((review) => (
                   <View style={styles.card} key={review.id}>
-                    <Text>Reviewed by {review.reviewerId}</Text>
-                    <Text>{ratingLabels.map(([key, label]) => `${label}: ${review.ratings[key]}/5`).join(" · ")}</Text>
-                    <Text>{review.feedback}</Text>
+                    <Text style={themeStyles.text}>Reviewed by {review.reviewerId}</Text>
+                    <Text style={themeStyles.text}>{ratingLabels.map(([key, label]) => `${label}: ${review.ratings[key]}/5`).join(" · ")}</Text>
+                    <Text style={themeStyles.text}>{review.feedback}</Text>
                   </View>
                 ))}
             </>
           )}
-          <Button title="View profile" onPress={() => onNavigate("Profiles")} />
-          <Button title="Ticketing" onPress={() => onNavigate("Ticketing")} />
-          <Button title="Reviews" onPress={() => onNavigate("Reviews")} />
+          <Button color={colors.card} title="View profile" onPress={() => onNavigate("Profiles")} />
+          <Button color={colors.card} title="Ticketing" onPress={() => onNavigate("Ticketing")} />
+          <Button color={colors.card} title="Reviews" onPress={() => onNavigate("Reviews")} />
         </View>
       )}
     </ScrollView>
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
   section: { gap: 8 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 20, fontWeight: "bold" },
-  card: { padding: 14, gap: 6, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 14, gap: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
   cardTitle: { fontSize: 17, fontWeight: "bold" },
 });
 

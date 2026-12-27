@@ -1,10 +1,10 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Button,
   ScrollView,
   StyleSheet,
   Text,
@@ -396,53 +396,53 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
   const recoveryReady = recovery?.identity === identity.current && recovery.eventId === recoveryEventId;
   const recoveryPanel = recoveryEventId && <View>
     {recoveryError ? <>
-      <Text accessibilityLiveRegion="polite">{`Could not read the reservation recovery reference: ${recoveryError}`}</Text>
-      <Button title="Retry recovery storage" onPress={() => setRecoveryAttempt((value) => value + 1)} />
-    </> : !recoveryReady ? <Text>Checking reservation recovery…</Text> : recovery.reference && <>
-      <Text>{`Reservation reference: ${recovery.reference}`}</Text>
+      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{`Could not read the reservation recovery reference: ${recoveryError}`}</Text>
+      <Button color={colors.card} title="Retry recovery storage" onPress={() => setRecoveryAttempt((value) => value + 1)} />
+    </> : !recoveryReady ? <Text style={themeStyles.text}>Checking reservation recovery…</Text> : recovery.reference && <>
+      <Text style={themeStyles.text}>{`Reservation reference: ${recovery.reference}`}</Text>
       {pendingReservation?.id === recovery.reference ?
         <>
-          <Button title="Retry reservation" disabled={busy} onPress={() => { void reserve(pendingReservation); }} />
-          <Text>Clearing the reference does not cancel the reservation and another request may duplicate it.</Text>
-          <Button title="Clear reference after checking with the organiser" disabled={busy}
+          <Button color={colors.card} title="Retry reservation" disabled={busy} onPress={() => { void reserve(pendingReservation); }} />
+          <Text style={themeStyles.text}>Clearing the reference does not cancel the reservation and another request may duplicate it.</Text>
+          <Button color={colors.card} title="Clear reference after checking with the organiser" disabled={busy}
             onPress={() => { void clearRecovery(); }} />
         </> :
         receipt?.id === recovery.reference ?
         <>
-          <Text>Save your reservation reference before continuing.</Text>
-          <Button title="I saved my reservation reference" disabled={busy}
+          <Text style={themeStyles.text}>Save your reservation reference before continuing.</Text>
+          <Button color={colors.card} title="I saved my reservation reference" disabled={busy}
             onPress={() => { void clearRecovery(); }} />
         </> :
         <>
-          <Text>The reservation may have succeeded. Please contact the organiser before making another reservation.</Text>
-          <Button title="Clear reference after checking with the organiser" disabled={busy}
+          <Text style={themeStyles.text}>The reservation may have succeeded. Please contact the organiser before making another reservation.</Text>
+          <Button color={colors.card} title="Clear reference after checking with the organiser" disabled={busy}
             onPress={() => { void clearRecovery(); }} />
         </>}
     </>}
   </View>;
-  if (!account) return <Text>Sign in to view tickets.</Text>;
+  if (!account) return <Text style={themeStyles.text}>Sign in to view tickets.</Text>;
   if (!focused || !current || state.status === "loading") {
-    return <ActivityIndicator accessibilityLabel="Loading ticketing" />;
+    return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading ticketing" />;
   }
-  if (state.status === "error") return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Tickets</Text>
+  if (state.status === "error") return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Tickets</Text>
     {recoveryPanel}
-    <Text accessibilityLiveRegion="polite">{state.message}</Text>
-    <Button title="Retry tickets" onPress={() => setAttempt((value) => value + 1)} />
+    <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+    <Button color={colors.card} title="Retry tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
-  if (state.events.length === 0) return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Tickets</Text>
+  if (state.events.length === 0) return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Tickets</Text>
     {recoveryPanel}
-    <Text>{accountType === "promoter" ? "No events to manage." : "No events have tickets available."}</Text>
-    <Button title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
+    <Text style={themeStyles.text}>{accountType === "promoter" ? "No events to manage." : "No events have tickets available."}</Text>
+    <Button color={colors.card} title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
 
   const selected = state.events.find((event) => event.id === state.eventId);
-  if (!selected) return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Tickets</Text>
+  if (!selected) return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Tickets</Text>
     {recoveryPanel}
-    <Text>No ticket information is available for this event.</Text>
-    <Button title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
+    <Text style={themeStyles.secondaryText}>No ticket information is available for this event.</Text>
+    <Button color={colors.card} title="Refresh tickets" onPress={() => setAttempt((value) => value + 1)} />
   </ScrollView>;
   const canReserve = selected.status === "open" && Date.parse(selected.startsAt) > Date.now();
   const owner = accountType === "promoter" && selected.promoterId === accountId;
@@ -451,29 +451,29 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
     (total, ticket) => total + ticket.reservedQuantity * ticket.pricePence, 0,
   );
 
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Tickets</Text>
-    <Button title="Refresh tickets" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>Tickets</Text>
+    <Button color={colors.card} title="Refresh tickets" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />
     {state.events.length > 1 && <View style={styles.section} accessibilityLabel="Choose event">
-      <Text style={styles.heading}>Choose an event</Text>
-      {state.events.map((item) => <Button key={item.id} title={item.title}
+      <Text style={[themeStyles.text, styles.heading]}>Choose an event</Text>
+      {state.events.map((item) => <Button color={colors.card} key={item.id} title={item.title}
         disabled={busy} onPress={() => setSelectedId(item.id)} />)}
     </View>}
     <View style={styles.card}>
-      <Text style={styles.heading}>{selected.title}</Text>
-      {owner && <Text>Promoter ticket management</Text>}
-      <Text>{formatLondonEventTime(selected.startsAt)} · {selected.location}</Text>
-      <Text>Reservations only. No payment is collected.</Text>
+      <Text style={[themeStyles.text, styles.heading]}>{selected.title}</Text>
+      {owner && <Text style={themeStyles.text}>Promoter ticket management</Text>}
+      <Text style={themeStyles.text}>{formatLondonEventTime(selected.startsAt)} · {selected.location}</Text>
+      <Text style={themeStyles.text}>Reservations only. No payment is collected.</Text>
     </View>
-    {notice && <Text accessibilityLiveRegion="polite">{notice.text}</Text>}
+    {notice && <Text style={notice.error ? themeStyles.error : themeStyles.success} accessibilityLiveRegion="polite">{notice.text}</Text>}
     {recoveryPanel}
     {state.canManage && <View style={styles.card} accessibilityLabel="Reservation summary">
-      <Text style={styles.heading}>Reservation summary</Text>
-      <Text>{reservedCount} tickets reserved</Text>
-      <Text>£{(reservedValue / 100).toFixed(2)} reserved value; no payments collected</Text>
-      {state.reservations.length === 0 ? <Text>No reservations yet.</Text> :
+      <Text style={[themeStyles.text, styles.heading]}>Reservation summary</Text>
+      <Text style={themeStyles.text}>{reservedCount} tickets reserved</Text>
+      <Text style={themeStyles.text}>£{(reservedValue / 100).toFixed(2)} reserved value; no payments collected</Text>
+      {state.reservations.length === 0 ? <Text style={themeStyles.secondaryText}>No reservations yet.</Text> :
         state.reservations.map((reservation) => (
-          <Text key={reservation.id}>
+          <Text style={themeStyles.text} key={reservation.id}>
             {reservation.attendeeName === null ? "Attendee details removed" :
               `${reservation.attendeeName} · ${reservation.attendeeEmail}`} · {reservation.quantity} tickets ·
             £{(reservation.totalPence / 100).toFixed(2)}
@@ -481,69 +481,69 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
         ))}
     </View>}
     {owner && state.participants.length > 0 && <View style={styles.section} accessibilityLabel="Ticketing access">
-      <Text style={styles.heading}>Ticketing access</Text>
+      <Text style={[themeStyles.text, styles.heading]}>Ticketing access</Text>
       {state.participants.map((participant) => {
         const granted = state.grants.some((grant) => grant.profileId === participant.id && grant.active);
-        return <Button key={participant.id} disabled={busy}
+        return <Button color={colors.primary} key={participant.id} disabled={busy}
           title={`${granted ? "Revoke" : "Grant"} ticketing access ${granted ? "from" : "to"} ${participant.label}`}
           onPress={() => { void changeAccess(participant.id, !granted); }} />;
       })}
     </View>}
-    {state.inventory.length === 0 ? <Text>No ticket types are available.</Text> :
+    {state.inventory.length === 0 ? <Text style={themeStyles.secondaryText}>No ticket types are available.</Text> :
       state.inventory.map((ticket) => <View style={styles.card} key={ticket.id}>
-        <Text style={styles.heading}>{ticket.name}</Text>
-        {!!ticket.description && <Text>{ticket.description}</Text>}
-        <Text>{`£${(ticket.pricePence / 100).toFixed(2)} · ${ticket.remaining} remaining of ${ticket.quantity}`}</Text>
-        {ticket.remaining === 0 && <Text>Sold out</Text>}
+        <Text style={[themeStyles.text, styles.heading]}>{ticket.name}</Text>
+        {!!ticket.description && <Text style={themeStyles.text}>{ticket.description}</Text>}
+        <Text style={themeStyles.text}>{`£${(ticket.pricePence / 100).toFixed(2)} · ${ticket.remaining} remaining of ${ticket.quantity}`}</Text>
+        {ticket.remaining === 0 && <Text style={themeStyles.text}>Sold out</Text>}
         {canReserve && ticket.remaining > 0 && !state.canManage &&
           recoveryReady && recovery.reference === null && (
           <>
-            <TextInput accessibilityLabel="Name" value={name} onChangeText={setName}
+            <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Name" value={name} onChangeText={setName}
               placeholder="Your name" editable={!busy} />
-            <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail}
+            <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Email" value={email} onChangeText={setEmail}
               placeholder="Email address" keyboardType="email-address" autoCapitalize="none" editable={!busy} />
-            <TextInput accessibilityLabel="Number of tickets" value={quantity} onChangeText={setQuantity}
+            <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Number of tickets" value={quantity} onChangeText={setQuantity}
               keyboardType="number-pad" editable={!busy} />
-            <Button title="Reserve tickets" disabled={busy} onPress={() => submitReservation(ticket)} />
+            <Button color={colors.primary} title="Reserve tickets" disabled={busy} onPress={() => submitReservation(ticket)} />
           </>
         )}
       </View>)}
     {!!receipt && <View style={styles.card} accessibilityLabel="Reservation confirmation">
-      <Text style={styles.heading}>Reservation confirmed</Text>
-      <Text>Reference: {receipt.id}</Text>
-      <Text>{`${receipt.typeName} · ${receipt.quantity} tickets · £${(receipt.totalPence / 100).toFixed(2)}`}</Text>
-      <Text>No payment was collected.</Text>
+      <Text style={[themeStyles.text, styles.heading]}>Reservation confirmed</Text>
+      <Text style={themeStyles.text}>Reference: {receipt.id}</Text>
+      <Text style={themeStyles.text}>{`${receipt.typeName} · ${receipt.quantity} tickets · £${(receipt.totalPence / 100).toFixed(2)}`}</Text>
+      <Text style={themeStyles.secondaryText}>No payment was collected.</Text>
     </View>}
     {state.canManage && <View style={styles.card} accessibilityLabel="Create ticket type">
-      <Text style={styles.heading}>Create ticket type</Text>
-      {!canReserve && <Text>Ticket types cannot be added to this event at this time.</Text>}
+      <Text style={[themeStyles.text, styles.heading]}>Create ticket type</Text>
+      {!canReserve && <Text style={themeStyles.text}>Ticket types cannot be added to this event at this time.</Text>}
       {pendingType ? <>
-        <Text>Request reference: {pendingType.id}</Text>
-        <Button title="Retry ticket type creation" disabled={busy}
+        <Text style={themeStyles.text}>Request reference: {pendingType.id}</Text>
+        <Button color={colors.card} title="Retry ticket type creation" disabled={busy}
           onPress={() => { void createTicketType(pendingType); }} />
       </> : canReserve && <>
-        <TextInput accessibilityLabel="Ticket name" value={typeName} onChangeText={setTypeName}
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Ticket name" value={typeName} onChangeText={setTypeName}
           placeholder="Ticket name" editable={!busy} />
-        <TextInput accessibilityLabel="Ticket description" value={typeDescription}
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Ticket description" value={typeDescription}
           onChangeText={setTypeDescription} placeholder="Description (optional)" editable={!busy} />
-        <TextInput accessibilityLabel="Ticket price (£)" value={typePrice} onChangeText={setTypePrice}
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Ticket price (£)" value={typePrice} onChangeText={setTypePrice}
           placeholder="Price in pounds" keyboardType="decimal-pad" editable={!busy} />
-        <TextInput accessibilityLabel="Quantity available" value={typeQuantity}
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} style={themeStyles.input} accessibilityLabel="Quantity available" value={typeQuantity}
           onChangeText={setTypeQuantity} placeholder="Available quantity" keyboardType="number-pad" editable={!busy} />
-        <Button title="Create ticket type" disabled={busy} onPress={submitType} />
+        <Button color={colors.primary} title="Create ticket type" disabled={busy} onPress={submitType} />
       </>}
-      <Text>Existing ticket types cannot be edited or deleted by the current backend.</Text>
+      <Text style={themeStyles.text}>Existing ticket types cannot be edited or deleted by the current backend.</Text>
     </View>}
-    {!!notice?.error && <Button title="Retry tickets" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />}
+    {!!notice?.error && <Button color={colors.card} title="Retry tickets" disabled={busy} onPress={() => setAttempt((value) => value + 1)} />}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 14 },
+  content: { flexGrow: 1, padding: 24, gap: 14 },
   section: { gap: 8 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
 export { TicketingScreen };

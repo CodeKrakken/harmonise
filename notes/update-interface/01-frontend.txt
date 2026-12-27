@@ -1,0 +1,76 @@
+You are working on the Harmonise project on the update-interface
+git branch.
+
+This is a parallel development workstream. Another Copilot session
+on a separate machine is working on APK verification.
+
+Rules:
+- Only work on this branch.
+- Do not switch branches, merge, rebase or cherry-pick.
+- Concentrate on interface improvements.
+- Preserve existing functionality and backend integrations.
+- Do not modify authentication, database schemas or backend
+  infrastructure unless explicitly requested.
+- Do not undertake iOS work. Harmonise is Android-only for this release.
+- Complete each requested change rather than leaving partial
+  implementations.
+- Run relevant tests and typechecks after changes.
+- Do not overwrite unrelated existing work.
+
+===========
+PROMPT
+========
+
+Update the entire Harmonise React Native application (`native/`) to use a consistent dark colour scheme.
+
+### Colour palette
+
+- **Primary background:** Black (`#000000`).
+- **Secondary backgrounds:** Very dark charcoal (`#151515`).
+- **Cards and panels:** Dark charcoal (`#202020`).
+- **Primary text:** White (`#FFFFFF`).
+- **Secondary text:** Light grey (`#B3B3B3`).
+- **Primary buttons:** Red (`#E02020`).
+- **Button text:** White (`#FFFFFF`).
+- **Borders and dividers:** Dark grey (`#383838`).
+- **Error states:** Red.
+- **Success states:** Green.
+
+### Implementation requirements
+
+1. Apply the colour scheme consistently across every screen and user role.
+2. Update navigation bars, headers, backgrounds, cards, forms, input fields, modals and menus.
+3. Make all primary action buttons red with white text.
+4. Ensure secondary buttons remain dark with clearly visible white text and appropriate borders.
+5. Ensure text fields, placeholders and input borders remain clearly distinguishable against dark backgrounds.
+6. Update loading indicators, alerts, empty states and error messages.
+7. Check that icons remain visible against their backgrounds.
+8. Preserve all existing functionality, navigation, authentication and backend integrations.
+9. Use shared theme constants wherever practical rather than introducing individual hardcoded colours throughout the application.
+10. Remove inconsistent remnants of the previous colour scheme.
+
+### Important constraints
+
+- Work exclusively in `native/`.
+- Do not modify the legacy Vite application.
+- Do not introduce new dependencies unless essential.
+- Do not change application functionality or data structures.
+- Do not undertake iOS work.
+
+### Verification
+
+Run the native TypeScript checks and relevant tests.
+
+Inspect all screens to ensure the new colour scheme is consistently applied, not just the home screen.
+
+Report the files changed and any remaining screens that have not been updated.
+
+=========
+RESPONSE
+=========
+
+Applied the dark theme across all native screens. No screens remain unupdated; the existing logo artwork was retained.
+
+**Verification:** 243 native tests passed, TypeScript passed, and 48 Maestro flows passed offline validation. Visual device testing was not performed.
+
+**Changed:** `App.tsx`, all 11 screen files in `native/`, shared `theme.tsx`, `app.json`, Android `colours` and `styles`, and related native tests.

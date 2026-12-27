@@ -5,9 +5,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { ManageEventsScreen } from "./ManageEventsScreen";
+import { Button } from "./theme";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", ScrollView: "ScrollView",
   Text: "Text", TextInput: "TextInput", View: "View",
   StyleSheet: { create: (styles: object) => styles },
@@ -235,7 +237,7 @@ describe("native promoter event management", () => {
     await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-10-27 01:30");
     await press("Publish event");
     expect(content()).toContain("Choose an occurrence");
-    const first = renderer?.root.findAllByType("Button").find((button) => button.props.title.startsWith("First occurrence"));
+    const first = renderer?.root.findAllByType(Button).find((button) => button.props.title.startsWith("First occurrence"));
     await act(async () => { first?.props.onPress(); });
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({ startsAt: "2030-10-27T00:30:00.000Z" }));

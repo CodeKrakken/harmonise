@@ -1,6 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Button, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { formatLondonEventTime, londonDate } from "../shared.functions";
 import type { LiveEvent, LocalAccount, VenueAvailability, VenueBookingRequest, VenueProfile } from "../shared.types";
@@ -42,6 +43,7 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
   const working = useRef(false);
   const reloadAfterMutation = useRef(false);
   const mounted = useRef(true);
@@ -108,6 +110,7 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
     working.current = true;
     setBusy(true);
     setMessage("");
+    setMessageIsError(false);
     const isCurrent = () => mounted.current && identity.current.accountId === accountId &&
       identity.current.role === role && identity.current.backend === backend;
     try {
@@ -117,6 +120,7 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
       const reason = cause instanceof Error ? cause.message : "Could not update venue bookings.";
       const explanation = `${reason} The change may have succeeded; refresh venue bookings before retrying.`;
       if (isCurrent()) {
+        setMessageIsError(true);
         setMessage(explanation);
         if (!identity.current.focused) onMutationError(explanation);
       }
@@ -130,51 +134,53 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
     }
   }
 
-  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
-  if (!role || !accountId) return <Text>Only venues and promoters can manage venue bookings.</Text>;
+  if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
+  if (!role || !accountId) return <Text style={themeStyles.text}>Only venues and promoters can manage venue bookings.</Text>;
   const current = state.accountId === accountId && state.role === role && state.backend === backend;
   const data = current && state.status === "loaded" ? state.data : undefined;
   const availability = data?.availability;
   const ownEvents = data?.events.filter((event) => event.promoterId === accountId && event.status === "open") ?? [];
 
-  return <ScrollView contentContainerStyle={styles.content} refreshControl={
-    <RefreshControl enabled={focused} refreshing={refreshing} onRefresh={() => {
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} refreshControl={
+    <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground} enabled={focused} refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
       setAttempt((value) => value + 1);
     }} />
   }>
-    <Text style={styles.title}>{role === "venue" ? "Venue availability and requests" : "Find and book venues"}</Text>
-    {!!message && <Text accessibilityLiveRegion="polite">{message}</Text>}
-    {busy && <ActivityIndicator accessibilityLabel="Updating venue bookings" />}
-    {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading venue bookings" />}
+    <Text style={[themeStyles.text, styles.title]}>{role === "venue" ? "Venue availability and requests" : "Find and book venues"}</Text>
+    {!!message && <Text style={messageIsError ? themeStyles.error : themeStyles.success}
+      accessibilityLiveRegion="polite">{message}</Text>}
+    {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Updating venue bookings" />}
+    {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading venue bookings" />}
     {current && state.status === "error" && <>
-      <Text accessibilityLiveRegion="polite">{state.message}</Text>
-      <Button title="Retry venue bookings" onPress={() => setAttempt((value) => value + 1)} />
+      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+      <Button color={colors.card} title="Retry venue bookings" onPress={() => setAttempt((value) => value + 1)} />
     </>}
     {data && role === "venue" && availability && <>
-      <Text style={styles.heading}>Availability</Text>
-      <Text>{availability.calendarEnabled ? "Calendar enabled" : "Open to requests on any date"}</Text>
-      <Button title={availability.calendarEnabled ? "Allow requests on any date" : "Use availability calendar"}
+      <Text style={[themeStyles.text, styles.heading]}>Availability</Text>
+      <Text style={themeStyles.text}>{availability.calendarEnabled ? "Calendar enabled" : "Open to requests on any date"}</Text>
+      <Button color={colors.primary} title={availability.calendarEnabled ? "Allow requests on any date" : "Use availability calendar"}
         disabled={busy} onPress={() => void change(
           () => backend.marketplace.saveVenueAvailability(accountId, !availability.calendarEnabled, availability.availableDates),
           "Availability updated.",
         )} />
       {availability.calendarEnabled && <>
-        <Text>Available dates (YYYY-MM-DD)</Text>
-        <TextInput accessibilityLabel="Available date" style={styles.input} value={date} onChangeText={setDate} />
-        <Button title="Add available date" disabled={busy} onPress={() => {
+        <Text style={themeStyles.text}>Available dates (YYYY-MM-DD)</Text>
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Available date" style={[themeStyles.input, styles.input]} value={date} onChangeText={setDate} />
+        <Button color={colors.primary} title="Add available date" disabled={busy} onPress={() => {
           const value = date.trim();
           if (availability.availableDates.includes(value)) {
+            setMessageIsError(true);
             setMessage("This date is already listed.");
             return;
           }
           void change(() => backend.marketplace.saveVenueAvailability(accountId, true,
             [...availability.availableDates, value]), "Availability updated.");
         }} />
-        {availability.availableDates.length === 0 && <Text>No dates available.</Text>}
+        {availability.availableDates.length === 0 && <Text style={themeStyles.secondaryText}>No dates available.</Text>}
         {availability.availableDates.map((item) => <View key={item} style={styles.section}>
-          <Text>{item}</Text>
-          <Button title={`Remove ${item}`} disabled={busy} onPress={() => void change(
+          <Text style={themeStyles.text}>{item}</Text>
+          <Button color={colors.card} title={`Remove ${item}`} disabled={busy} onPress={() => void change(
             () => backend.marketplace.saveVenueAvailability(accountId, true,
               availability.availableDates.filter((value) => value !== item)), "Availability updated.",
           )} />
@@ -182,8 +188,8 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
       </>}
     </>}
     {data && role === "promoter" && <>
-      {ownEvents.length === 0 && <Text>No open events to book.</Text>}
-      {data.venues.length === 0 && <Text>No venue profiles available.</Text>}
+      {ownEvents.length === 0 && <Text style={themeStyles.secondaryText}>No open events to book.</Text>}
+      {data.venues.length === 0 && <Text style={themeStyles.secondaryText}>No venue profiles available.</Text>}
       {ownEvents.map((event) => {
         const active = data.requests.some((request) => request.eventId === event.id &&
           (request.status === "pending" || request.status === "accepted"));
@@ -194,20 +200,20 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
             !data.events.some((booked) => booked.venueId === venue.id && londonDate(booked.startsAt) === eventDate);
         });
         return <View style={styles.card} key={event.id}>
-          <Text style={styles.heading}>{event.title}</Text>
-          <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
-          {active ? <Text>This event already has an active venue request.</Text> :
-            venues.length === 0 ? <Text>No venues available for this date.</Text> : venues.map((venue) => {
+          <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
+          <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          {active ? <Text style={themeStyles.text}>This event already has an active venue request.</Text> :
+            venues.length === 0 ? <Text style={themeStyles.secondaryText}>No venues available for this date.</Text> : venues.map((venue) => {
               const availability = data.venueAvailabilities.find((item) => item.venueId === venue.id);
               return <View key={venue.id} style={styles.section}>
-                <Text style={styles.heading}>{venue.name}</Text>
-                {!!venue.location && <Text>Location: {venue.location}</Text>}
-                {!!venue.address && <Text>Address: {venue.address}</Text>}
-                <Text>Capacity: {venue.capacity}</Text>
-                {!!venue.description && <Text>{venue.description}</Text>}
-                {venue.facilities.length > 0 && <Text>Facilities: {venue.facilities.join(", ")}</Text>}
-                <Text>{availability?.calendarEnabled ? "Available on this date" : "Open to requests on any date"}</Text>
-                <Button title={`Request ${venue.name} for ${event.title}`} disabled={busy}
+                <Text style={[themeStyles.text, styles.heading]}>{venue.name}</Text>
+                {!!venue.location && <Text style={themeStyles.text}>Location: {venue.location}</Text>}
+                {!!venue.address && <Text style={themeStyles.text}>Address: {venue.address}</Text>}
+                <Text style={themeStyles.text}>Capacity: {venue.capacity}</Text>
+                {!!venue.description && <Text style={themeStyles.text}>{venue.description}</Text>}
+                {venue.facilities.length > 0 && <Text style={themeStyles.text}>Facilities: {venue.facilities.join(", ")}</Text>}
+                <Text style={themeStyles.text}>{availability?.calendarEnabled ? "Available on this date" : "Open to requests on any date"}</Text>
+                <Button color={colors.primary} title={`Request ${venue.name} for ${event.title}`} disabled={busy}
                   onPress={() => void change(() => backend.marketplace.requestVenue(
                     crypto.randomUUID(), event.id, venue.id), "Venue request sent.")} />
               </View>;
@@ -216,23 +222,23 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
       })}
     </>}
     {data && <>
-      <Text style={styles.heading}>Venue booking requests</Text>
-      {data.requests.length === 0 ? <Text>No venue booking requests yet.</Text> : data.requests.map((request) => {
+      <Text style={[themeStyles.text, styles.heading]}>Venue booking requests</Text>
+      {data.requests.length === 0 ? <Text style={themeStyles.secondaryText}>No venue booking requests yet.</Text> : data.requests.map((request) => {
         const event = data.events.find((item) => item.id === request.eventId && item.promoterId === request.promoterId);
         const venue = data.venues.find((item) => item.id === request.venueId);
         return <View key={request.id} style={styles.card}>
-          <Text style={styles.heading}>{request.eventTitle}</Text>
-          <Text>Promoter: {request.promoterName}</Text>
-          {venue && <Text>Venue: {venue.name}</Text>}
-          {event && <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
-          {!event && role === "venue" && <Text>Event date and location unavailable. Check with the promoter before responding.</Text>}
-          <Text>Request status: {request.status}</Text>
-          <Text>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
-          {request.respondedAt && <Text>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
+          <Text style={[themeStyles.text, styles.heading]}>{request.eventTitle}</Text>
+          <Text style={themeStyles.text}>Promoter: {request.promoterName}</Text>
+          {venue && <Text style={themeStyles.text}>Venue: {venue.name}</Text>}
+          {event && <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
+          {!event && role === "venue" && <Text style={themeStyles.text}>Event date and location unavailable. Check with the promoter before responding.</Text>}
+          <Text style={themeStyles.text}>Request status: {request.status}</Text>
+          <Text style={themeStyles.text}>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
+          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
           {role === "venue" && request.venueId === accountId && request.status === "pending" && <>
-            <Button title={`Accept request for ${request.eventTitle}`} disabled={busy}
+            <Button color={colors.primary} title={`Accept request for ${request.eventTitle}`} disabled={busy}
               onPress={() => void change(() => backend.marketplace.respondToVenue(request.id, "accept"), "Venue request accepted.")} />
-            <Button title={`Reject request for ${request.eventTitle}`} disabled={busy}
+            <Button color={colors.card} title={`Reject request for ${request.eventTitle}`} disabled={busy}
               onPress={() => void change(() => backend.marketplace.respondToVenue(request.id, "reject"), "Venue request rejected.")} />
           </>}
         </View>;
@@ -245,9 +251,9 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
   section: { gap: 8 },
-  input: { borderWidth: 1, borderColor: "#888888", borderRadius: 4, padding: 10 },
+  input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
 });
 
 export { VenueBookingsScreen };

@@ -6,10 +6,12 @@ import { createBasicProfile } from "../backend/components/profileStore/profileSt
 import type { LiveEvent, LocalAccount, VenueAvailability, VenueBookingRequest, VenueProfile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { VenueBookingsScreen } from "./VenueBookingsScreen";
+import { themeStyles } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", RefreshControl: "RefreshControl",
   ScrollView: ({ children, refreshControl }: { children: React.ReactNode; refreshControl?: React.ReactNode }) =>
     React.createElement("ScrollView", null, refreshControl, children),
@@ -102,6 +104,7 @@ describe("native venue bookings", () => {
     await act(async () => { renderer?.root.findByProps({ accessibilityLabel: "Available date" }).props.onChangeText("2030-07-02"); });
     await press("Add available date");
     expect(backend.marketplace.saveVenueAvailability).toHaveBeenCalledWith(venue.id, true, ["2030-07-01", "2030-07-02"]);
+    expect(renderer?.root.findByProps({ accessibilityLiveRegion: "polite" }).props.style).toEqual(themeStyles.success);
     await press("Remove 2030-07-01");
     expect(backend.marketplace.saveVenueAvailability).toHaveBeenCalledWith(venue.id, true, []);
     await press("Allow requests on any date");
@@ -114,6 +117,7 @@ describe("native venue bookings", () => {
     await act(async () => { renderer?.root.findByProps({ accessibilityLabel: "Available date" }).props.onChangeText("2030-07-01"); });
     await press("Add available date");
     expect(content()).toContain("already listed");
+    expect(renderer?.root.findByProps({ accessibilityLiveRegion: "polite" }).props.style).toEqual(themeStyles.error);
     expect(backend.marketplace.saveVenueAvailability).not.toHaveBeenCalled();
   });
 

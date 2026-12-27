@@ -9,6 +9,7 @@ import { BookingHistoryScreen } from "./BookingHistoryScreen";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("react-native", () => ({
+  Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", RefreshControl: "RefreshControl",
   ScrollView: ({ children, refreshControl }: { children: React.ReactNode; refreshControl?: React.ReactNode }) =>
     React.createElement("ScrollView", null, refreshControl, children),

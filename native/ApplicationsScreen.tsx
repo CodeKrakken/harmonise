@@ -1,6 +1,7 @@
+import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
@@ -108,23 +109,23 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     }
   }
 
-  if (!account) return <ActivityIndicator accessibilityLabel="Loading account" />;
-  if (!accountId) return <Text>Only bands and promoters can view applications.</Text>;
+  if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
+  if (!accountId) return <Text style={themeStyles.text}>Only bands and promoters can view applications.</Text>;
   const current = state.accountId === accountId && state.role === role;
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>{role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
-    {!!notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
-    {!!error && <Text accessibilityLiveRegion="polite">{error}</Text>}
-    {busy && <ActivityIndicator accessibilityLabel="Updating invitation" />}
-    {(!current || state.status === "loading") && <ActivityIndicator accessibilityLabel="Loading applications" />}
+  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+    <Text style={[themeStyles.text, styles.title]}>{role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
+    {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
+    {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
+    {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Updating invitation" />}
+    {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading applications" />}
     {current && state.status === "error" && <>
-      <Text accessibilityLiveRegion="polite">{state.message}</Text>
-      <Button title="Retry applications" onPress={() => setAttempt((value) => value + 1)} />
+      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+      <Button color={colors.card} title="Retry applications" onPress={() => setAttempt((value) => value + 1)} />
     </>}
     {current && state.status === "loaded" && state.missingDetails &&
-      <Text>Some application details are unavailable. Refresh before taking action.</Text>}
+      <Text style={themeStyles.text}>Some application details are unavailable. Refresh before taking action.</Text>}
     {current && state.status === "loaded" && (state.applications.length === 0 && !state.missingDetails
-      ? <Text>No applications yet.</Text>
+      ? <Text style={themeStyles.secondaryText}>No applications yet.</Text>
       : state.applications.map((application) => {
         const event = state.events.find((item) => item.id === application.eventId);
         const slot = event?.slots.find((item) => item.id === application.slotId);
@@ -132,44 +133,44 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           item.slotId === application.slotId && item.id !== application.id &&
           (item.status === "invited" || item.status === "accepted"));
         return <View style={styles.card} key={application.id}>
-          <Text style={styles.heading}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
-          {event && <Text>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
-          <Text>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>
-          {slot && <Text>{slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>}
-          <Text>Band: {application.bandName}</Text>
-          <Text>Application status: {application.status}</Text>
-          {application.message !== "" && <Text>Message: {application.message}</Text>}
-          {application.invitedAt && <Text>Invited: {formatLondonEventTime(application.invitedAt)}</Text>}
-          {application.respondedAt && <Text>Responded: {formatLondonEventTime(application.respondedAt)}</Text>}
+          <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
+          {event && <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
+          <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>
+          {slot && <Text style={themeStyles.text}>{slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>}
+          <Text style={themeStyles.text}>Band: {application.bandName}</Text>
+          <Text style={themeStyles.text}>Application status: {application.status}</Text>
+          {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
+          {application.invitedAt && <Text style={themeStyles.text}>Invited: {formatLondonEventTime(application.invitedAt)}</Text>}
+          {application.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(application.respondedAt)}</Text>}
           {application.booking
-            ? <Text>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
-            : slot && <Text>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
+            ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
+            : slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
           {application.status === "accepted" && application.booking?.status === "confirmed" &&
-            <Button title={`View confirmed bookings for ${application.booking.slotTitle}`} onPress={onViewBookings} />}
+            <Button color={colors.card} title={`View confirmed bookings for ${application.booking.slotTitle}`} onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
             slot?.status === "available" && (anotherInvited
-              ? <Text>Another invitation is active for this slot.</Text>
-              : <Button title={`Invite ${application.bandName} for ${slot.title}`} disabled={busy}
+              ? <Text style={themeStyles.text}>Another invitation is active for this slot.</Text>
+              : <Button color={colors.primary} title={`Invite ${application.bandName} for ${slot.title}`} disabled={busy}
                 onPress={() => void update(application, "invite")} />)}
           {role === "band" && application.status === "invited" && <>
               {event?.status === "open" && slot?.status === "available" &&
-                <Button title={`Accept invitation for ${slot.title}`} disabled={busy}
+                <Button color={colors.primary} title={`Accept invitation for ${slot.title}`} disabled={busy}
                 onPress={() => void update(application, "accept")} />
               }
-              <Button title={`Decline invitation for ${slot?.title ?? "unavailable slot"}`} disabled={busy}
+              <Button color={colors.card} title={`Decline invitation for ${slot?.title ?? "unavailable slot"}`} disabled={busy}
                 onPress={() => void update(application, "decline")} />
             </>}
-          {(!event || !slot) && <Text>Some event or slot details are unavailable.</Text>}
+          {(!event || !slot) && <Text style={themeStyles.text}>Some event or slot details are unavailable.</Text>}
         </View>;
       }))}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 12 },
+  content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
-  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: "#cccccc", borderRadius: 8 },
+  card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
 export { ApplicationsScreen };
