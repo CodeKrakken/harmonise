@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import type { AccountType } from "../../shared.types";
-import { createClerkFixtureReader, createClerkInstanceReader, createClerkSessionReader } from "./clerkFixtureReader";
-import { EXISTING_TEST_IDENTITY } from "./disposableLedger";
+import { createClerkFixtureReader, createClerkInstanceReader, createClerkSessionReader } from "./clerkFixtureReader.ts";
+import { EXISTING_TEST_IDENTITY } from "./disposableLedger.ts";
 
 const ISSUER = `https://${EXISTING_TEST_IDENTITY.clerk.domain}`;
 const roles: AccountType[] = ["band", "promoter", "venue"];

@@ -1,0 +1,99 @@
+appId: com.codekrakken.harmonise
+name: Create a run-owned promoter event
+---
+- tapOn: "Manage events"
+- extendedWaitUntil:
+    visible: "Create event"
+    timeout: 60000
+- tapOn: "Create event"
+- tapOn:
+    text: "^Event title$"
+    index: 1
+- inputText: ${MAESTRO_TEST_RUN_LABEL}
+- hideKeyboard
+- tapOn:
+    text: "^Description$"
+    index: 1
+- inputText: "Isolated Maestro test event"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "London date and time"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: 'London date and time \(YYYY-MM-DD HH:MM\)'
+    index: 1
+- inputText: "2099-01-01 19:00"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Location$"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "^Location$"
+    index: 1
+- inputText: "Maestro isolated venue"
+- hideKeyboard
+- tapOn:
+    text: 'Ticket price \(GBP\)'
+    index: 1
+- inputText: "10"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Capacity$"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "^Capacity$"
+    index: 1
+- inputText: "50"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Slot 1 title$"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "^Slot 1 title$"
+    index: 1
+- inputText: "Maestro headline slot"
+- hideKeyboard
+- tapOn:
+    text: "^Slot 1 genre$"
+    index: 1
+- inputText: "Test"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Slot 1 start time"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: 'Slot 1 start time \(HH:MM\)'
+    index: 1
+- inputText: "19:30"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Slot 1 duration"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: 'Slot 1 duration \(minutes\)'
+    index: 1
+- inputText: "60"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Slot 1 fixed fee"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: 'Slot 1 fixed fee \(GBP\)'
+    index: 1
+- inputText: "100"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Publish event"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "Publish event"
+- extendedWaitUntil:
+    visible: "Event published."
+    timeout: 90000

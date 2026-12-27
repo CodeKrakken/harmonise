@@ -6,13 +6,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import pg from "pg";
+import { assertRunnable, auditFlows, rolesForFlows, stageFlows } from "./flow-safety.mjs";
 import { loadMailbox, MailboxTimeoutError, pollCode, verifyMailbox } from "./mailbox.mjs";
-import { requestManualCode } from "./manual-code.mjs";
+import { requestManualCode, requestManualPassword } from "./manual-code.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const apk = resolve(directory, "../builds/harmonise-test-release.apk");
 // This exact APK was inspected for the isolated Hasura endpoint and Clerk development key.
-const approvedSha256 = "79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f";
+const approvedSha256 = "1bc618860609e91672bac593d38a7a7761195e255ac3b2e4ffe0d1aea924a372";
 const serial = process.env.ANDROID_SERIAL ?? "emulator-5554";
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), "Android/Sdk");
 const adb = join(sdk, "platform-tools/adb");
@@ -40,17 +41,26 @@ const roleFlows = [
   "ticket-reservation-validation", "review-submit-validation",
 ];
 const flows = [...smokeFlows, ...authFlows, ...roleFlows];
-const roleFlowRoles = new Map([
-  ...Object.keys(roles).map((role) => [role, role]),
-  ...roleFlows.map((flow) => [flow, flow.includes("-promoter") || ["promoter-events", "promoter-event-validation", "promoter-slots",
-    "promoter-applications", "promoter-venues", "promoter-invitations",
-    "promoter-event-create-cancel", "promoter-event-edit-cancel", "venue-request-response"].includes(flow) ? "promoter" :
-    flow.includes("-venue") || ["venue-availability", "venue-response-actions"].includes(flow) ? "venue" :
-    flow.includes("-band") || ["band-applications", "tickets-band", "reviews-band",
-      "band-application-actions", "ticket-reservation-validation", "review-submit-validation"].includes(flow) ? "band" : ""]),
-]);
-roleFlowRoles.set("auth-invalid-code", "band");
-roleFlowRoles.set("auth-session-recovery", "band");
+const roleFlowRoles = new Map(Object.entries({
+  "auth-band": "band", "auth-promoter": "promoter", "auth-venue": "venue",
+  "profile-band": "band", "profile-edit-band": "band",
+  "band-applications": "band", "band-application-actions": "band",
+  "confirmed-bookings-band": "band", "booking-history-band": "band",
+  "tickets-band": "band", "reviews-band": "band", "role-restrictions-band": "band",
+  "auth-invalid-code": "band", "auth-session-recovery": "band",
+  "ticket-reservation-validation": "band", "review-submit-validation": "band",
+  "profile-promoter": "promoter", "promoter-events": "promoter",
+  "promoter-event-validation": "promoter", "promoter-slots": "promoter",
+  "promoter-applications": "promoter", "promoter-venues": "promoter",
+  "confirmed-bookings-promoter": "promoter", "booking-history-promoter": "promoter",
+  "tickets-promoter": "promoter", "reviews-promoter": "promoter",
+  "role-restrictions-promoter": "promoter", "promoter-event-create-cancel": "promoter",
+  "promoter-event-edit-cancel": "promoter", "promoter-invitations": "promoter",
+  "venue-request-response": "promoter",
+  "profile-venue": "venue", "venue-availability": "venue",
+  "booking-history-venue": "venue", "tickets-venue": "venue", "reviews-venue": "venue",
+  "role-restrictions-venue": "venue", "venue-response-actions": "venue",
+}));
 const privateConfig = resolve(directory, "../.env.maestro.local");
 const fixtureConfig = resolve(directory, "../../frontend/.env.test.local");
 
@@ -77,10 +87,6 @@ async function credentials(selectedRoles) {
   const fixture = privateEnv(fixtureConfig, true);
   const local = privateEnv(privateConfig, false);
   const supplied = { ...local, ...process.env };
-  const missing = selectedRoles.filter((role) => !supplied[`HARMONISE_TEST_${role.toUpperCase()}_PASSWORD`]);
-  if (missing.length) {
-    throw new Error(`Missing fixture passwords for: ${missing.join(", ")}. See native/README.md.`);
-  }
   const publicKey = fixture.VITE_CLERK_PUBLISHABLE_KEY ?? "";
   const domain = publicKey.startsWith("pk_test_")
     ? Buffer.from(publicKey.slice(8), "base64").toString("utf8") : "";
@@ -162,6 +168,9 @@ async function credentials(selectedRoles) {
   } finally {
     await client.end();
   }
+  for (const role of selectedRoles) {
+    if (!identities[role].password) identities[role].password = await requestManualPassword(role);
+  }
   return identities;
 }
 
@@ -182,6 +191,13 @@ try {
   if (selected.some((name) => !flows.includes(name))) {
     throw new Error(`Unknown flow. Choose from: ${flows.join(", ")}.`);
   }
+  const chosen = selected.length ? selected : flows;
+  const snapshots = auditFlows(directory);
+  for (const flow of chosen) assertRunnable(flow, snapshots);
+  const selectedRoles = rolesForFlows(chosen, smokeFlows, roleFlowRoles);
+  if (selectedRoles.length) {
+    throw new Error("Authenticated Maestro flows are blocked: sensitive input can be persisted in diagnostics.");
+  }
   if (!/^emulator-\d+$/.test(serial)) throw new Error("Only an Android emulator serial is allowed.");
   if (!existsSync(apk)) throw new Error("The approved test APK is missing.");
   if (createHash("sha256").update(readFileSync(apk)).digest("hex") !== approvedSha256) {
@@ -193,8 +209,6 @@ try {
   const installedHash = command(adb, ["-s", serial, "shell", "sha256sum", match[1]]).split(/\s+/)[0];
   if (installedHash !== approvedSha256) throw new Error("The installed APK is not the approved isolated-test artifact.");
 
-  const chosen = selected.length ? selected : flows;
-  const selectedRoles = chosen.filter((flow) => authFlows.includes(flow)).map((flow) => flow.slice(5));
   const accounts = selectedRoles.length ? await credentials(selectedRoles) : {};
   const mailSettings = selectedRoles.length ? { ...privateEnv(privateConfig, false), ...process.env } : {};
   const manualCode = mailSettings.HARMONISE_MAESTRO_MANUAL_CODE !== "NO";
@@ -216,14 +230,16 @@ try {
   let failures = 0;
   const runLabel = `Maestro ${randomUUID().slice(0, 8)}`;
   for (const flow of chosen) {
-    const role = authFlows.includes(flow) ? flow.slice(5) : roleFlowRoles.get(flow) || undefined;
+    const role = roleFlowRoles.get(flow);
     const temporary = mkdtempSync(join(tmpdir(), "harmonise-maestro-private-"));
     let keepArtifacts = false;
     try {
+      stageFlows(snapshots, temporary);
       function execute(name, extra = {}) {
+        assertRunnable(name, snapshots);
         const result = spawnSync(maestro, [
           "test", "--udid", serial, "--no-ansi", "--debug-output", temporary,
-          "--test-output-dir", temporary, join(directory, `${name}.yaml`),
+          "--test-output-dir", temporary, join(temporary, `${name}.yaml`),
         ], {
           encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
           env: {

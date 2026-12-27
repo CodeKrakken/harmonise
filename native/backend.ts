@@ -17,10 +17,11 @@ type NativeBackendOptions = {
   isSessionActive: () => boolean;
   fetcher?: typeof fetch;
   testOnlySession?: boolean;
+  getApprovedSession?: () => Promise<string | null>;
 };
 
 function createNativeBackend({
-  endpoint, userId, getToken, isSessionActive, fetcher, testOnlySession = false,
+  endpoint, userId, getToken, isSessionActive, fetcher, testOnlySession = false, getApprovedSession,
 }: NativeBackendOptions) {
   const client = createHasuraClient({
     endpoint,
@@ -28,8 +29,25 @@ function createNativeBackend({
     getAccessToken: async () => {
       if (!isSessionActive()) throw new Error("Your session changed. Sign in again.");
       assertControlledTestMode(testOnlySession, endpoint, userId);
+      const approved = testOnlySession ? await getApprovedSession?.() : undefined;
+      if (testOnlySession && !approved) throw new Error("The controlled app session is not enrolled.");
       const token = testOnlySession ? await getToken() : await getToken({ template: "hasura" });
       if (!isSessionActive()) throw new Error("Your session changed. Sign in again.");
+      if (testOnlySession) {
+        let sessionId: unknown;
+        try {
+          const parts = token?.split(".");
+          if (!parts || parts.length !== 3 || !/^[A-Za-z0-9_-]+$/.test(parts[1])) throw new Error();
+          const encoded = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+          const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+          sessionId = payload.sid;
+        } catch {
+          throw new Error("The controlled app session token is invalid.");
+        }
+        if (sessionId !== approved || await getApprovedSession?.() !== approved) {
+          throw new Error("The controlled app session changed.");
+        }
+      }
       return token;
     },
   });

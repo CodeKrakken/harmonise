@@ -3,6 +3,24 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+def controlledTest = (findProperty("harmoniseControlledTest") ?: "false").toString()
+if (!(controlledTest in ["true", "false"])) {
+    throw new GradleException("Invalid controlled test build setting.")
+}
+def controlledSession = System.getenv("EXPO_PUBLIC_HARMONISE_TEST_SESSION_MODE") == "true"
+if ((controlledTest == "true") != controlledSession) {
+    throw new GradleException("Controlled Android and JavaScript build settings must match.")
+}
+if (controlledTest == "true") {
+    def key = System.getenv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY") ?: ""
+    def approvedKey = "pk_test_" + java.util.Base64.encoder.encodeToString(
+        "mighty-sparrow-6930.clerk.accounts.dev\$".getBytes("UTF-8"))
+    if (System.getenv("EAS_BUILD_PROFILE") == "production" ||
+        System.getenv("EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT") != "https://harmonise-test.hasura.app/v1/graphql" ||
+        key != approvedKey) {
+        throw new GradleException("Controlled Android builds require the approved isolated services.")
+    }
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -96,6 +114,8 @@ android {
         versionName "1.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+        buildConfigField "boolean", "HARMONISE_CONTROLLED_TEST", controlledTest
+        manifestPlaceholders.harmoniseControlledProviderEnabled = controlledTest
     }
     signingConfigs {
         debug {

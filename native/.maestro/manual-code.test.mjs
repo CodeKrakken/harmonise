@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requestManualCode } from "./manual-code.mjs";
+import { requestManualCode, requestManualPassword } from "./manual-code.mjs";
 
 test("accepts a code only through the local form without echoing it", async () => {
   let ready;
@@ -25,4 +25,21 @@ test("accepts a code only through the local form without echoing it", async () =
 
 test("times out without accepting a code", async () => {
   await assert.rejects(requestManualCode("venue", { timeout: 10, onReady: () => {} }), /timed out/);
+});
+
+test("accepts a fixture password only through the local form without echoing it", async () => {
+  let ready;
+  const urlReady = new Promise((resolve) => { ready = resolve; });
+  const result = requestManualPassword("promoter", { timeout: 5000, onReady: ready });
+  const url = await urlReady;
+  const origin = new URL(url).origin;
+  const form = await fetch(url);
+  assert.match(await form.text(), /type="password"/);
+  const headers = { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" };
+  assert.equal((await fetch(url, { method: "POST", headers, body: "password=" })).status, 400);
+  assert.equal((await fetch(url, { method: "POST", headers, body: "password=first&password=second" })).status, 400);
+  const response = await fetch(url, { method: "POST", headers, body: "password=Example%26password%21" });
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(await response.text(), /Example|password!/);
+  assert.equal(await result, "Example&password!");
 });

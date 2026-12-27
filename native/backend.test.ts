@@ -25,6 +25,10 @@ function response(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status });
 }
 
+const controlledSession = "sess_test";
+const controlledToken = `header.${Buffer.from(JSON.stringify({ sid: controlledSession })).toString("base64url")}.signature`;
+const approvedSession = async () => controlledSession;
+
 describe("native authenticated backend", () => {
   it("scopes reservation recovery to the configured backend", async () => {
     const make = (endpoint: string) => createNativeBackend({
@@ -159,17 +163,17 @@ describe("native authenticated backend", () => {
   it("uses the signed session and protected mutation in controlled test mode", async () => {
     const userId = "user_3NCHELukSMVhUMljqjxzWVcOUck";
     const eventId = "11111111-1111-4111-8111-111111111111";
-    const getToken = vi.fn().mockResolvedValue("session-token");
+    const getToken = vi.fn().mockResolvedValue(controlledToken);
     const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
       const request: { query: string } = JSON.parse(String(init?.body));
       expect(request.query).toContain("$args: test_cancel_event_args!");
       expect(request.query).toContain("cancel_event: test_cancel_event(args: $args)");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer session-token");
+      expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${controlledToken}`);
       return response({ data: { cancel_event: [{ id: eventId }] } });
     });
     const backend = createNativeBackend({
       endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId, getToken,
-      isSessionActive: () => true, fetcher, testOnlySession: true,
+      isSessionActive: () => true, fetcher, testOnlySession: true, getApprovedSession: approvedSession,
     });
 
     await backend.marketplace.cancel(eventId);
@@ -177,7 +181,7 @@ describe("native authenticated backend", () => {
   });
 
   it("routes controlled ticket and review writes through provenance wrappers and blocks untracked grants", async () => {
-    const getToken = vi.fn().mockResolvedValue("session-token");
+    const getToken = vi.fn().mockResolvedValue(controlledToken);
     const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
       const request: { query: string } = JSON.parse(String(init?.body));
       if (request.query.includes("test_create_ticket_type")) {
@@ -201,7 +205,7 @@ describe("native authenticated backend", () => {
     const backend = createNativeBackend({
       endpoint: "https://harmonise-test.hasura.app/v1/graphql",
       userId: "user_3NCHELukSMVhUMljqjxzWVcOUck",
-      getToken, isSessionActive: () => true, fetcher, testOnlySession: true,
+      getToken, isSessionActive: () => true, fetcher, testOnlySession: true, getApprovedSession: approvedSession,
     });
     const ratings = { reliability: 5, communication: 5, professionalism: 5,
       paymentReliability: 5, organisation: 5, fairness: 5 };
@@ -235,7 +239,8 @@ describe("native authenticated backend", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ data: { user_accounts_by_pk: null } }));
     const backend = createNativeBackend({
       endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId,
-      getToken: async () => "session-token", isSessionActive: () => true, fetcher, testOnlySession: true,
+      getToken: async () => controlledToken, getApprovedSession: approvedSession,
+      isSessionActive: () => true, fetcher, testOnlySession: true,
     });
     await expect(backend.loadAccount({ ...identity, id: userId }))
       .rejects.toThrow("approved test account does not exist");
@@ -253,7 +258,7 @@ describe("native authenticated backend", () => {
     } }));
     const backend = createNativeBackend({
       endpoint: "https://harmonise-test.hasura.app/v1/graphql", userId,
-      getToken: async () => "session-token", isSessionActive: () => true,
+      getToken: async () => controlledToken, getApprovedSession: approvedSession, isSessionActive: () => true,
       fetcher, testOnlySession: true,
     });
 
@@ -261,6 +266,24 @@ describe("native authenticated backend", () => {
       .resolves.toEqual({
         id: userId, username: "Existing Band", email: "band@example.com", accountType: "band",
       });
+  });
+
+  it("blocks controlled requests when the app session is unlocked or changes", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const getApprovedSession = vi.fn().mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("sess_other")
+      .mockResolvedValueOnce(controlledSession)
+      .mockResolvedValueOnce(null);
+    const backend = createNativeBackend({
+      endpoint: "https://harmonise-test.hasura.app/v1/graphql",
+      userId: "user_3NCHELukSMVhUMljqjxzWVcOUck",
+      getToken: async () => controlledToken, getApprovedSession,
+      isSessionActive: () => true, fetcher, testOnlySession: true,
+    });
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("not enrolled");
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("session changed");
+    await expect(backend.marketplace.getEvents()).rejects.toThrow("session changed");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("rejects marketplace requests when the session is unavailable or Hasura fails", async () => {
