@@ -286,25 +286,33 @@ describe("native Clerk authentication", () => {
   });
 
   it("shows the logo on sign-in, registration, and both verification screens", async () => {
-    const expectLogo = (heading: string) => {
+    const expectLogo = (heading?: string) => {
       const logo = renderer.root.findByProps({ accessibilityLabel: "Harmonise logo" });
       expect(logo.props.resizeMode).toBe("contain");
       expect(logo.props.source).toBe(androidLogo);
       expect(logo.props.style).toMatchObject({ width: "100%", height: "100%" });
-      const children = renderer.root.findByType("ScrollView").children;
+      const scrollView = renderer.root.findByType("ScrollView");
+      expect(scrollView.props.style.backgroundColor).toBe(colors.background);
+      expect(renderer.root.findByType("MockNavigator").props.screenOptions.headerShown).toBe(false);
+      const signInText = renderer.root.findAllByType("Text")
+        .flatMap((text) => text.children.filter((child) => typeof child === "string" && child.includes("Sign in")));
+      expect(signInText).toEqual(heading ? [] : ["Sign in"]);
+      const children = scrollView.children;
       const container = children[0];
       if (typeof container === "string") throw new Error("Missing logo container.");
       expect(container.findByProps({ accessibilityLabel: "Harmonise logo" })).toBe(logo);
       expect(container.props.style).toMatchObject({ alignSelf: "center", aspectRatio: 1, maxWidth: "100%" });
       expect(container.props.style.width).toBeGreaterThanOrEqual(160);
-      const title = children[1];
-      if (typeof title === "string") throw new Error("Missing authentication heading.");
-      expect(title.children).toContain(heading);
+      if (heading) {
+        const title = children[1];
+        if (typeof title === "string") throw new Error("Missing authentication heading.");
+        expect(title.children).toContain(heading);
+      }
     };
 
     await renderApp();
-    expectLogo("Sign in");
-    await press("Create an account");
+    expectLogo();
+    await press("Create Account");
     expectLogo("Join Harmonise");
     await enter("Username", "Artist");
     await press("band");
@@ -312,7 +320,7 @@ describe("native Clerk authentication", () => {
     await press("Join");
     expectLogo("Verify your email");
     await press("Start over");
-    expectLogo("Sign in");
+    expectLogo();
     mocks.signIn.status = "needs_client_trust";
     await credentials();
     await press("Sign in");
@@ -337,7 +345,7 @@ describe("native Clerk authentication", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Password must be at least 8 characters.");
     expect(mocks.signIn.password).not.toHaveBeenCalled();
 
-    await press("Create an account");
+    await press("Create Account");
     await credentials();
     await press("Join");
     expect(JSON.stringify(renderer.toJSON())).toContain("Add a username and choose an account type.");
@@ -346,7 +354,7 @@ describe("native Clerk authentication", () => {
 
   it.each(["band", "promoter", "venue"])("registers a %s and sends an email code", async (role) => {
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press(role);
     expect(renderer.root.findByProps({ title: role }).props.accessibilityState.selected).toBe(true);
@@ -368,7 +376,7 @@ describe("native Clerk authentication", () => {
   it("completes registrations that do not require email verification", async () => {
     mocks.signUp.status = "complete";
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -387,7 +395,7 @@ describe("native Clerk authentication", () => {
       return { error: null };
     });
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -398,7 +406,7 @@ describe("native Clerk authentication", () => {
   it("reports unsupported Clerk registration and sign-in steps", async () => {
     mocks.signUp.unverifiedFields = [];
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -430,7 +438,7 @@ describe("native Clerk authentication", () => {
 
   it("reports incomplete email and device verification even when Clerk returns no error", async () => {
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -453,7 +461,7 @@ describe("native Clerk authentication", () => {
 
   it("resets email and device verification back to sign-in", async () => {
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -532,9 +540,9 @@ describe("native Clerk authentication", () => {
       await renderApp();
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
       expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
-      await press("Create an account");
+      await press("Create Account");
       expect(renderer.root.findByProps({ title: "Join" })).toBeDefined();
-      await press("Already registered? Sign in");
+      await press("Already registered? Log in");
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
     });
 
@@ -543,7 +551,7 @@ describe("native Clerk authentication", () => {
       mocks.auth.isSignedIn = true;
       await act(async () => { renderer.update(<App />); });
       expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
-      expect(renderer.root.findAllByProps({ title: "Create an account" })).toHaveLength(0);
+      expect(renderer.root.findAllByProps({ title: "Create Account" })).toHaveLength(0);
       expect(mocks.loadAccount).toHaveBeenCalledOnce();
     });
 
@@ -703,7 +711,7 @@ describe("native Clerk authentication", () => {
 
   it("reports an invalid email code, resends it, and finalizes a corrected code", async () => {
     await renderApp();
-    await press("Create an account");
+    await press("Create Account");
     await enter("Username", "Artist");
     await press("band");
     await credentials();

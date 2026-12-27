@@ -176,10 +176,11 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
       <View style={styles.logoContainer}>
         <Image source={androidLogo} accessibilityLabel="Harmonise logo" resizeMode="contain" style={styles.logo} />
       </View>
-      <Text style={[themeStyles.text, styles.title]}>
-        {mode === "register" ? "Join Harmonise" : mode === "email" ? "Verify your email" :
-          mode === "device" ? "Verify this device" : "Sign in"}
-      </Text>
+      {mode !== "signin" && (
+        <Text style={[themeStyles.text, styles.title]}>
+          {mode === "register" ? "Join Harmonise" : mode === "email" ? "Verify your email" : "Verify this device"}
+        </Text>
+      )}
       {verifying ? (
         <>
           <Text style={themeStyles.text}>Enter the code sent to your email address.</Text>
@@ -232,7 +233,7 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
           />
           <Button color={colors.primary} title={mode === "register" ? "Join" : "Sign in"} disabled={busy} onPress={() => void submit()} />
           <Button color={colors.card}
-            title={mode === "register" ? "Already registered? Sign in" : "Create an account"}
+            title={mode === "register" ? "Already registered? Log in" : "Create Account"}
             disabled={busy}
             onPress={() => {
               setMessage("");
@@ -419,9 +420,9 @@ function AuthenticatedApp({ endpoint }: { endpoint: string }) {
   }
   return (
     <NavigationContainer key="signed-out" theme={navigationTheme}>
-      <AuthStack.Navigator screenOptions={screenOptions}>
-        <AuthStack.Screen name="SignIn" component={AuthScreen} options={{ title: "Sign in" }} />
-        <AuthStack.Screen name="Register" component={AuthScreen} options={{ title: "Register" }} />
+      <AuthStack.Navigator screenOptions={{ ...screenOptions, headerShown: false }}>
+        <AuthStack.Screen name="SignIn" component={AuthScreen} />
+        <AuthStack.Screen name="Register" component={AuthScreen} />
       </AuthStack.Navigator>
     </NavigationContainer>
   );

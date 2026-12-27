@@ -206,3 +206,29 @@ Requirements:
 - Do not make any iOS changes.
 
 Run TypeScript checks and relevant tests. Confirm which files were changed and how immersive mode is implemented.
+
+=========
+RESPONSE
+=========
+
+Implemented Android immersive mode using an Expo config plugin and navigation-stack settings. Android can still show system bars temporarily after an edge swipe.
+
+Changed: `App.tsx`, `App.test.tsx`, `MainActivity.kt`, `app.json`, `withAndroidImmersiveMode.js`, `immersiveMode.test.ts`, and `README.md`.
+      
+TypeScript, 248 native tests, and an isolated Android prebuild passed. An Android build and device check remain unverified: the SDK and a device were unavailable.
+
+=======
+PROMPT
+=======
+
+Update the native Harmonise authentication screen:
+
+1. Remove the grey header/background section entirely.
+2. Remove all occurrences of the text "Sign in" except for the actual Sign in button label.
+3. Change "Create an account" to "Create Account" (capital A).
+4. Preserve the existing black background, white text, red buttons and logo.
+5. Do not alter authentication functionality, navigation or validation.
+6. Apply consistently to relevant authentication states.
+7. Update affected tests and run the native test suite and TypeScript checks.
+
+Do not make unrelated changes or modify the old Vite web preview.
