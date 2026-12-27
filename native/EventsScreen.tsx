@@ -17,7 +17,7 @@ type EventsState = { accountId: string | undefined } & (
   | { status: "loaded"; events: LiveEvent[]; profiles: Profile[] }
 );
 
-function EventsScreen({ account, backend, onManageEvents, onApplications, onApply, onTicketing, refreshVersion = 0 }: {
+function EventsScreen({ account, backend, onManageEvents, onApplications, onApply, onTicketing, refreshVersion = 0, active = true }: {
   account: LocalAccount | undefined;
   backend: EventsBackend;
   onManageEvents?: () => void;
@@ -25,8 +25,10 @@ function EventsScreen({ account, backend, onManageEvents, onApplications, onAppl
   onApply?: (eventId: string, slotId: string) => void;
   onTicketing?: (eventId: string) => void;
   refreshVersion?: number;
+  active?: boolean;
 }) {
-  const focused = useIsFocused();
+  const screenFocused = useIsFocused();
+  const focused = screenFocused && active;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<EventsState>({ status: "loading", accountId: undefined });
 

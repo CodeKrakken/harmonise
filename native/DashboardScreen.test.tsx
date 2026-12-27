@@ -3,8 +3,8 @@ import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LocalAccount, Reputation } from "../shared.types";
-import { DashboardScreen } from "./DashboardScreen";
-import type { ApplicationView, DashboardDestination } from "./routes";
+import { DashboardScreen, type DashboardSection } from "./DashboardScreen";
+import { dashboardButtonHeight, themeStyles } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
@@ -37,7 +37,9 @@ const backend = {
     getVenueAvailability: vi.fn(),
   },
 };
-const onNavigate = vi.fn<(destination: DashboardDestination, view?: ApplicationView) => void>();
+const onReviews = vi.fn();
+const renderContent = (section: DashboardSection, active: boolean) =>
+  React.createElement("Text", { testID: `content-${section}`, active }, section);
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -54,7 +56,7 @@ afterEach(async () => {
 async function renderDashboard(account: LocalAccount | undefined, refreshVersion = 0): Promise<void> {
   await act(async () => {
     renderer = create(<DashboardScreen account={account} backend={backend}
-      refreshVersion={refreshVersion} onNavigate={onNavigate} />);
+      refreshVersion={refreshVersion} onReviews={onReviews} renderContent={renderContent} />);
   });
 }
 
@@ -63,7 +65,7 @@ async function press(title: string): Promise<void> {
 }
 
 describe("native role dashboards", () => {
-  it.each([band, promoter, venue])("keeps the main area empty and navigation functional for $accountType", async (account) => {
+  it.each([band, promoter, venue])("switches content in place for $accountType", async (account) => {
     await renderDashboard(account);
     const main = renderer?.root.findByProps({ testID: "dashboard-content" });
     const navigationRow = renderer?.root.findByProps({ accessibilityLabel: "Dashboard navigation" });
@@ -81,34 +83,41 @@ describe("native role dashboards", () => {
     }
 
     await act(async () => { reputation?.props.onPress(); });
-    expect(onNavigate).toHaveBeenLastCalledWith("Reviews");
+    expect(onReviews).toHaveBeenCalledOnce();
     await press("Gigs");
-    expect(onNavigate).toHaveBeenLastCalledWith("Events");
+    expect(main?.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
     await press("Applications");
-    expect(onNavigate).toHaveBeenLastCalledWith(
-      ...(account.accountType === "venue" ? ["VenueBookings"] : ["Applications", "applications"]),
-    );
+    expect(main?.findByProps({ testID: "content-gigs" }).props.active).toBe(false);
+    expect(main?.findByProps({ testID: "content-applications" }).props.active).toBe(true);
+    expect(main?.findByProps({ testID: "content-gigs" }).parent?.props.style).toContainEqual({ display: "none" });
     if (account.accountType === "venue") {
       expect(renderer?.root.findAllByProps({ title: "Invitations" })).toHaveLength(0);
     } else {
       await press("Invitations");
-      expect(onNavigate).toHaveBeenLastCalledWith("Applications", "invitations");
+      expect(main?.findByProps({ testID: "content-invitations" }).props.active).toBe(true);
     }
+    await press("Gigs");
+    expect(main?.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
+    expect(onReviews).toHaveBeenCalledOnce();
+    for (const title of account.accountType === "venue" ? ["Gigs", "Applications"] : ["Gigs", "Applications", "Invitations"]) {
+      expect(renderer?.root.findByProps({ title }).props.style).toEqual(themeStyles.dashboardButton);
+    }
+    expect(reputation?.props.style.height).toBe(dashboardButtonHeight);
   });
 
-  it("shows loading and empty reputation without inventing a rating", async () => {
+  it("shows no reputation indicator while loading or for an unreviewed account", async () => {
     let resolve: ((reputation: Reputation) => void) | undefined;
     backend.dashboard.getReputation.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     await renderDashboard(band);
-    expect(renderer?.root.findByProps({ accessibilityLabel: "Reputation: Loading reputation. Open reviews" })).toBeDefined();
+    expect(JSON.stringify(renderer?.toJSON())).not.toContain("Reputation:");
     await act(async () => { resolve?.({ average: 0, reviewCount: 0 }); });
-    expect(renderer?.root.findByProps({ accessibilityLabel: "Reputation: Not yet reviewed. Open reviews" })).toBeDefined();
+    expect(JSON.stringify(renderer?.toJSON())).not.toContain("Reputation:");
+    expect(JSON.stringify(renderer?.toJSON())).not.toContain("Not yet reviewed");
   });
 
   it("reports reputation failures and retries", async () => {
     backend.dashboard.getReputation.mockRejectedValueOnce(new Error("Reputation offline"));
     await renderDashboard(band);
-    expect(renderer?.root.findByProps({ accessibilityLabel: "Reputation: Reputation unavailable. Open reviews" })).toBeDefined();
     expect(JSON.stringify(renderer?.toJSON())).toContain("Reputation offline");
     await press("Retry reputation");
     expect(backend.dashboard.getReputation).toHaveBeenCalledTimes(2);
@@ -126,16 +135,16 @@ describe("native role dashboards", () => {
     await renderDashboard(undefined);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading account" })).toBeDefined();
     await act(async () => {
-      renderer?.update(<DashboardScreen account={band} backend={backend} onNavigate={onNavigate} />);
+      renderer?.update(<DashboardScreen account={band} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(backend.dashboard.getReputation).not.toHaveBeenCalled();
     navigation.focused = true;
     await act(async () => {
-      renderer?.update(<DashboardScreen account={band} backend={backend} onNavigate={onNavigate} />);
+      renderer?.update(<DashboardScreen account={band} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(backend.dashboard.getReputation).toHaveBeenCalledTimes(1);
     await act(async () => {
-      renderer?.update(<DashboardScreen account={band} backend={backend} refreshVersion={1} onNavigate={onNavigate} />);
+      renderer?.update(<DashboardScreen account={band} backend={backend} refreshVersion={1} onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(backend.dashboard.getReputation).toHaveBeenCalledTimes(2);
   });
@@ -148,7 +157,7 @@ describe("native role dashboards", () => {
       .mockResolvedValueOnce({ average: 3.2, reviewCount: 2 });
     await renderDashboard(band);
     await act(async () => {
-      renderer?.update(<DashboardScreen account={promoter} backend={backend} onNavigate={onNavigate} />);
+      renderer?.update(<DashboardScreen account={promoter} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
     });
     await act(async () => {
       if (outcome === "resolve") resolveOld?.({ average: 5, reviewCount: 1 });
@@ -156,5 +165,20 @@ describe("native role dashboards", () => {
     });
     expect(renderer?.root.findByProps({ accessibilityLabel: "Reputation: 3.2 out of 5. Open reviews" })).toBeDefined();
     expect(JSON.stringify(renderer?.toJSON())).not.toContain("Old account failure");
+  });
+
+  it("clears the selected content when the account or role changes", async () => {
+    await renderDashboard(band);
+    await press("Invitations");
+    await act(async () => {
+      renderer?.update(<DashboardScreen account={promoter} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
+    });
+    expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);
+    await press("Applications");
+    await act(async () => {
+      renderer?.update(<DashboardScreen account={{ ...promoter, accountType: "venue" }} backend={backend}
+        onReviews={onReviews} renderContent={renderContent} />);
+    });
+    expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);
   });
 });

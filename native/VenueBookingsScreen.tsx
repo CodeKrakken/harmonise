@@ -26,14 +26,16 @@ type State = { accountId?: string; role?: VenueRole; backend?: Backend } & (
   | { status: "loaded"; data: Data }
 );
 
-function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketplaceChanged, onMutationError }: {
+function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketplaceChanged, onMutationError, active = true }: {
   account: LocalAccount | undefined;
   backend: Backend;
   refreshVersion?: number;
   onMarketplaceChanged: () => void;
   onMutationError: (message: string) => void;
+  active?: boolean;
 }) {
-  const focused = useIsFocused();
+  const screenFocused = useIsFocused();
+  const focused = screenFocused && active;
   const role = account?.accountType === "venue" || account?.accountType === "promoter"
     ? account.accountType : undefined;
   const accountId = role ? account?.id : undefined;

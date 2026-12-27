@@ -1,4 +1,4 @@
-import { Button, colors, themeStyles } from "./theme";
+import { Button, colors, dashboardButtonHeight, themeStyles } from "./theme";
 import { ClerkProvider, useAuth, useSignIn, useSignUp, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { DarkTheme, NavigationContainer, useNavigation } from "@react-navigation/native";
@@ -270,6 +270,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const [eventError, setEventError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const getTokenRef = useRef(getToken);
+  const accountRef = useRef(account);
   const sessionActive = useRef(false);
   const localStores = useMemo(
     () => createLocalStoreAccess(userId, () => sessionActive.current),
@@ -283,6 +284,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     testOnlySession: testOnlySession === "true",
   }), [endpoint, userId]);
   getTokenRef.current = getToken;
+  accountRef.current = account;
   const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
   const firstName = user?.firstName ?? null;
   const metadataType = user?.unsafeMetadata?.accountType;
@@ -339,21 +341,31 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
         <View style={styles.app}>
           <View style={[styles.accountHeader, { paddingTop: topBuffer }]} accessibilityLabel="Account header">
             <View style={styles.accountRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Account menu"
-                accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen((open) => !open)}
-                style={styles.accountIconButton}>
-                <Image source={androidLogo} style={styles.accountIcon} resizeMode="contain" />
-              </Pressable>
-              {(!isLoaded || loading) && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />}
-              {account && <Text style={[themeStyles.text, styles.accountName]} numberOfLines={1}>
-                {account.username}
-              </Text>}
+              <View style={styles.accountSide}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Account menu"
+                  accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen((open) => !open)}
+                  style={styles.accountIconButton}>
+                  <Image source={androidLogo} style={styles.accountIcon} resizeMode="contain" />
+                </Pressable>
+              </View>
+              <View style={styles.accountCentre}>
+                {(!isLoaded || loading) && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />}
+                {account && <Text style={[themeStyles.text, styles.accountName]} numberOfLines={1}>
+                  {account.username}
+                </Text>}
+              </View>
+              <View style={styles.accountSide}>
+                <Button color={colors.card} title="Profile" disabled={!account} style={themeStyles.dashboardButton} fitText
+                  onPress={() => { setMenuOpen(false); navigation.navigate("Profiles"); }} />
+              </View>
             </View>
             {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
-            {!!error && !account && <Button color={colors.card} title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
+            {!!error && !account && <Button color={colors.card} title="Retry account loading" style={themeStyles.dashboardButton}
+              fitText onPress={() => setAttempt((value) => value + 1)} />}
             {!!eventError && <>
               <Text style={themeStyles.error} accessibilityLiveRegion="polite">{eventError}</Text>
-              <Button color={colors.primary} title="Dismiss marketplace error" onPress={() => setEventError("")} />
+              <Button color={colors.primary} title="Dismiss marketplace error" style={themeStyles.dashboardButton}
+                fitText onPress={() => setEventError("")} />
             </>}
           </View>
           <MainStack.Navigator screenOptions={screenOptions}>
@@ -362,9 +374,32 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 account={account}
                 backend={backend}
                 refreshVersion={eventsVersion}
-                onNavigate={(destination, view) => {
-                  if (destination === "Applications") props.navigation.navigate("Applications", { view: view ?? "all" });
-                  else props.navigation.navigate(destination);
+                onReviews={() => props.navigation.navigate("Reviews")}
+                renderContent={(section, active) => {
+                  if (section === "gigs") return <EventsScreen account={account} backend={backend}
+                    refreshVersion={eventsVersion} active={active}
+                    onManageEvents={() => props.navigation.navigate("ManageEvents")}
+                    onApplications={() => props.navigation.navigate("Applications", { view: "all" })}
+                    onTicketing={(eventId) => props.navigation.navigate("Ticketing", { eventId })}
+                    onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
+                  const accountId = account?.id;
+                  const accountType = account?.accountType;
+                  const isCurrentAccount = () => sessionActive.current && !!accountId &&
+                    accountRef.current?.id === accountId && accountRef.current.accountType === accountType;
+                  const onMarketplaceChanged = () => {
+                    if (isCurrentAccount()) setEventsVersion((value) => value + 1);
+                  };
+                  const onMutationError = (message: string) => {
+                    if (isCurrentAccount()) setEventError(message);
+                  };
+                  if (account?.accountType === "venue") return <VenueBookingsScreen
+                    key={`${account.id}:${account.accountType}`} account={account} backend={backend}
+                    active={active} refreshVersion={eventsVersion}
+                    onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />;
+                  return <ApplicationsScreen key={`${account?.id}:${account?.accountType}`} account={account}
+                    marketplace={backend.marketplace} active={active} view={section}
+                    onMutationError={onMutationError} onMarketplaceChanged={onMarketplaceChanged}
+                    onViewBookings={() => props.navigation.navigate("Bookings")} />;
                 }}
               />}
             </MainStack.Screen>
@@ -418,13 +453,10 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
           {menuOpen && <View style={styles.menuOverlay} pointerEvents="box-none">
             <Pressable style={styles.menuBackdrop} accessibilityRole="button" accessibilityLabel="Close account menu"
               onPress={() => setMenuOpen(false)} />
-            <View style={[styles.accountMenu, { top: topBuffer + 52 }]}>
+            <View style={[styles.accountMenu, { top: topBuffer + dashboardButtonHeight + 4 }]}>
               {account && <Text style={themeStyles.text} numberOfLines={2}>{account.username}</Text>}
-              <Button color={colors.card} title="View profile" disabled={!account} onPress={() => {
-                setMenuOpen(false);
-                navigation.navigate("Profiles");
-              }} />
-              <Button color={colors.card} title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+              <Button color={colors.card} title="Sign out" disabled={signingOut} style={themeStyles.dashboardButton}
+                fitText onPress={() => void logout()} />
             </View>
           </View>}
         </View>
@@ -479,10 +511,12 @@ export default function App() {
 const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
   accountHeader: { backgroundColor: colors.background, paddingHorizontal: 16 },
-  accountRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
-  accountIconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  accountRow: { flexDirection: "row", alignItems: "center", minHeight: dashboardButtonHeight },
+  accountSide: { width: 84 },
+  accountCentre: { flex: 1, minWidth: 0, alignItems: "center" },
+  accountIconButton: { width: dashboardButtonHeight, height: dashboardButtonHeight, alignItems: "center", justifyContent: "center" },
   accountIcon: { width: 40, height: 40 },
-  accountName: { flex: 1 },
+  accountName: { textAlign: "center" },
   menuOverlay: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 1 },
   menuBackdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
   accountMenu: { position: "absolute", left: 16, width: 220, maxWidth: "90%", padding: 12, gap: 8,

@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Text } from "react-native";
-import type { ButtonProps } from "react-native";
+import type { ButtonProps, StyleProp, ViewStyle } from "react-native";
+
+export const dashboardButtonHeight = 48;
 
 export const colors = {
   background: "#000000",
@@ -35,15 +37,16 @@ export const themeStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  dashboardButton: { height: dashboardButtonHeight, minHeight: dashboardButtonHeight, paddingHorizontal: 4, paddingVertical: 0 },
   buttonText: { color: colors.text, fontWeight: "500", textAlign: "center", textTransform: "uppercase" },
   disabledText: { color: colors.secondaryText },
 });
 
 type ThemedButtonProps = Pick<ButtonProps,
   "title" | "onPress" | "disabled" | "accessibilityLabel" | "accessibilityState"
-> & { color: typeof colors.primary | typeof colors.card };
+> & { color: typeof colors.primary | typeof colors.card; style?: StyleProp<ViewStyle>; fitText?: boolean };
 
-export function Button({ title, onPress, disabled, accessibilityLabel, accessibilityState, color }: ThemedButtonProps) {
+export function Button({ title, onPress, disabled, accessibilityLabel, accessibilityState, color, style, fitText }: ThemedButtonProps) {
   const secondary = color === colors.card;
   return (
     <Pressable
@@ -60,9 +63,11 @@ export function Button({ title, onPress, disabled, accessibilityLabel, accessibi
           borderColor: accessibilityState?.selected ? colors.text :
             secondary || disabled ? colors.border : colors.primary,
         },
+        style,
       ]}
     >
-      <Text style={[themeStyles.buttonText, disabled && themeStyles.disabledText]}>{title}</Text>
+      <Text style={[themeStyles.buttonText, disabled && themeStyles.disabledText]}
+        numberOfLines={fitText ? 1 : undefined} adjustsFontSizeToFit={fitText} minimumFontScale={fitText ? 0.6 : undefined}>{title}</Text>
     </Pressable>
   );
 }

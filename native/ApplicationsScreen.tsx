@@ -17,13 +17,15 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all" }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings: () => void;
   view?: ApplicationView;
+  active?: boolean;
 }) {
-  const focused = useIsFocused();
+  const screenFocused = useIsFocused();
+  const focused = screenFocused && active;
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
   const [state, setState] = useState<LoadState>({ status: "loading" });

@@ -238,4 +238,20 @@ describe("native venue bookings", () => {
     expect(mutationError).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
   });
+
+  it("reports a failed mutation while its dashboard section is hidden and reloads on return", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    backend.marketplace.respondToVenue.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await render();
+    await press("Accept request for Concert");
+    await act(async () => { renderer?.update(<VenueBookingsScreen account={venue} backend={backend} active={false}
+      onMarketplaceChanged={changed} onMutationError={mutationError} />); });
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(mutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+    expect(changed).toHaveBeenCalledOnce();
+    expect(backend.marketplace.getVenueRequests).toHaveBeenCalledOnce();
+    await act(async () => { renderer?.update(<VenueBookingsScreen account={venue} backend={backend}
+      onMarketplaceChanged={changed} onMutationError={mutationError} />); });
+    expect(backend.marketplace.getVenueRequests).toHaveBeenCalledTimes(2);
+  });
 });

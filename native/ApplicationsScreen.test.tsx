@@ -377,4 +377,21 @@ describe("applications and invitations", () => {
     await act(async () => { reject?.(new Error("Connection lost")); });
     expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
   });
+
+  it("reports a failed mutation while its dashboard section is hidden and reloads on return", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.getApplications.mockResolvedValue([application]);
+    marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await renderApplications(promoter);
+    await press("Invite The Band for Opening act");
+    await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace} active={false}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(marketplace.getApplications).toHaveBeenCalledOnce();
+    await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace}
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
+    expect(marketplace.getApplications).toHaveBeenCalledTimes(2);
+  });
 });

@@ -61,12 +61,13 @@ remote profile. Profile images are supplied as URLs; image uploads are not
 implemented. Website, social and media links are available for bands only,
 as those fields do not exist on promoter or venue profiles.
 
-The dashboard account menu provides profile access and sign-out. Its reputation
-button opens Reviews. Gigs opens Events; for bands and promoters, Applications
-and Invitations open filtered views of the existing combined workflow, including
+The dashboard header provides profile access and an account menu with sign-out.
+Its reputation button opens Reviews when the account has reviews. Gigs displays
+Events in the dashboard; for bands and promoters, Applications and Invitations
+display filtered views of the existing combined workflow, including
 invitation history. For venues, Applications opens promoter booking requests;
 venue-to-promoter invitations are not supported and are not shown. The dashboard
-main content area is empty.
+content area starts empty until a section is selected.
 
 `useLocalStores` in `storageContext.ts` provides the existing account-scoped
 local stores to signed-in screens. Legacy event, application and venue-booking
