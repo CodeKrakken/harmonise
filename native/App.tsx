@@ -1,7 +1,8 @@
 import { Button, colors, themeStyles } from "./theme";
 import { ClerkProvider, useAuth, useSignIn, useSignUp, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { DarkTheme, NavigationContainer } from "@react-navigation/native";
+import { DarkTheme, NavigationContainer, useNavigation } from "@react-navigation/native";
+import type { NavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,12 +10,14 @@ import {
   ActivityIndicator,
   Image,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { AccountType, LocalAccount } from "../shared.types";
 import { createNativeBackend } from "./backend";
@@ -172,12 +175,12 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
 
   const verifying = mode === "email" || mode === "device";
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.container, styles.authContainer]} keyboardShouldPersistTaps="handled">
       <View style={styles.logoContainer}>
         <Image source={androidLogo} accessibilityLabel="Harmonise logo" resizeMode="contain" style={styles.logo} />
       </View>
       {mode !== "signin" && (
-        <Text style={[themeStyles.text, styles.title]}>
+        <Text style={[themeStyles.text, styles.title, mode === "register" && styles.joinTitle]}>
           {mode === "register" ? "Join Harmonise" : mode === "email" ? "Verify your email" : "Verify this device"}
         </Text>
       )}
@@ -202,7 +205,6 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
             <>
               <Text style={themeStyles.text}>Username</Text>
               <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Username" onChangeText={setUsername} style={[themeStyles.input, styles.input]} value={username} />
-              <Text style={themeStyles.text}>Account type{type ? `: ${type}` : ""}</Text>
               <View style={styles.roles}>
                 {(["band", "promoter", "venue"] as const).map((role) => (
                   <Button color={colors.card} key={role} title={role} disabled={busy}
@@ -233,7 +235,7 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
           />
           <Button color={colors.primary} title={mode === "register" ? "Join" : "Sign in"} disabled={busy} onPress={() => void submit()} />
           <Button color={colors.card}
-            title={mode === "register" ? "Already registered? Log in" : "Create Account"}
+            title={mode === "register" ? "Already registered? Log in" : "Join"}
             disabled={busy}
             onPress={() => {
               setMessage("");
@@ -257,6 +259,8 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
 function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: string }) {
   const { getToken, signOut } = useAuth();
   const { isLoaded, user } = useUser();
+  const navigation = useNavigation<NavigationContainerRef<MainRoutes>>();
+  const insets = useSafeAreaInsets();
   const [account, setAccount] = useState<LocalAccount>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -264,6 +268,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const [attempt, setAttempt] = useState(0);
   const [eventsVersion, setEventsVersion] = useState(0);
   const [eventError, setEventError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
   const getTokenRef = useRef(getToken);
   const sessionActive = useRef(false);
   const localStores = useMemo(
@@ -283,6 +288,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const metadataType = user?.unsafeMetadata?.accountType;
   const metadataUsername = user?.unsafeMetadata?.username;
   const metadataName = user?.unsafeMetadata?.name;
+  const topBuffer = Math.max(insets.top, 32);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -331,31 +337,42 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     <LocalStoresContext.Provider value={localStores}>
       <ProfileContext.Provider value={{ backend, account }}>
         <View style={styles.app}>
-          <View style={styles.accountBar}>
-            {(!isLoaded || loading) && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />}
-            {account && <Text style={themeStyles.text}>Signed in as {account.username} ({account.accountType})</Text>}
+          <View style={[styles.accountHeader, { paddingTop: topBuffer }]} accessibilityLabel="Account header">
+            <View style={styles.accountRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Account menu"
+                accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen((open) => !open)}
+                style={styles.accountIconButton}>
+                <Image source={androidLogo} style={styles.accountIcon} resizeMode="contain" />
+              </Pressable>
+              {(!isLoaded || loading) && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />}
+              {account && <Text style={[themeStyles.text, styles.accountName]} numberOfLines={1}>
+                {account.username}
+              </Text>}
+            </View>
             {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
             {!!error && !account && <Button color={colors.card} title="Retry account loading" onPress={() => setAttempt((value) => value + 1)} />}
             {!!eventError && <>
               <Text style={themeStyles.error} accessibilityLiveRegion="polite">{eventError}</Text>
               <Button color={colors.primary} title="Dismiss marketplace error" onPress={() => setEventError("")} />
             </>}
-            <Button color={colors.card} title="Sign out" disabled={signingOut} onPress={() => void logout()} />
           </View>
           <MainStack.Navigator screenOptions={screenOptions}>
-            <MainStack.Screen name="Dashboard">
+            <MainStack.Screen name="Dashboard" options={{ headerShown: false }}>
               {(props) => <DashboardScreen
                 account={account}
                 backend={backend}
                 refreshVersion={eventsVersion}
-                onNavigate={(destination) => props.navigation.navigate(destination)}
+                onNavigate={(destination, view) => {
+                  if (destination === "Applications") props.navigation.navigate("Applications", { view: view ?? "all" });
+                  else props.navigation.navigate(destination);
+                }}
               />}
             </MainStack.Screen>
             <MainStack.Screen name="Profiles" component={ProfileScreen} />
             <MainStack.Screen name="Events">
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
                 onManageEvents={() => navigation.navigate("ManageEvents")}
-                onApplications={() => navigation.navigate("Applications")}
+                onApplications={() => navigation.navigate("Applications", { view: "all" })}
                 onTicketing={(eventId) => navigation.navigate("Ticketing", { eventId })}
                 onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
             </MainStack.Screen>
@@ -365,7 +382,8 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 onEventChanged={() => { setEventError(""); setEventsVersion((value) => value + 1); }} />}
             </MainStack.Screen>
             <MainStack.Screen name="Applications">
-              {({ navigation }) => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
+              {({ navigation, route }) => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
+                view={route.params?.view}
                 onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
                 onViewBookings={() => navigation.navigate("Bookings")} />}
             </MainStack.Screen>
@@ -397,6 +415,18 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 account={account} backend={backend} refreshVersion={eventsVersion} />}
             </MainStack.Screen>
           </MainStack.Navigator>
+          {menuOpen && <View style={styles.menuOverlay} pointerEvents="box-none">
+            <Pressable style={styles.menuBackdrop} accessibilityRole="button" accessibilityLabel="Close account menu"
+              onPress={() => setMenuOpen(false)} />
+            <View style={[styles.accountMenu, { top: topBuffer + 52 }]}>
+              {account && <Text style={themeStyles.text} numberOfLines={2}>{account.username}</Text>}
+              <Button color={colors.card} title="View profile" disabled={!account} onPress={() => {
+                setMenuOpen(false);
+                navigation.navigate("Profiles");
+              }} />
+              <Button color={colors.card} title="Sign out" disabled={signingOut} onPress={() => void logout()} />
+            </View>
+          </View>}
         </View>
       </ProfileContext.Provider>
     </LocalStoresContext.Provider>
@@ -411,7 +441,7 @@ function AuthenticatedApp({ endpoint }: { endpoint: string }) {
   if (isSignedIn && userId) {
     return (
       <NavigationContainer key={`${userId}:${sessionId}`} theme={navigationTheme}>
-        <SignedInAccount endpoint={endpoint} userId={userId} />
+        <SafeAreaProvider><SignedInAccount endpoint={endpoint} userId={userId} /></SafeAreaProvider>
       </NavigationContainer>
     );
   }
@@ -448,11 +478,21 @@ export default function App() {
 
 const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
-  accountBar: { backgroundColor: colors.secondaryBackground },
+  accountHeader: { backgroundColor: colors.background, paddingHorizontal: 16 },
+  accountRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
+  accountIconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  accountIcon: { width: 40, height: 40 },
+  accountName: { flex: 1 },
+  menuOverlay: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 1 },
+  menuBackdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
+  accountMenu: { position: "absolute", left: 16, width: 220, maxWidth: "90%", padding: 12, gap: 8,
+    backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 8, elevation: 8 },
   container: { flexGrow: 1, backgroundColor: colors.background, padding: 24, paddingTop: 64, gap: 12, justifyContent: "center" },
+  authContainer: { justifyContent: "flex-start" },
   logoContainer: { width: 220, maxWidth: "100%", aspectRatio: 1, alignSelf: "center", marginBottom: 8 },
   logo: { width: "100%", height: "100%" },
   title: { fontSize: 24, fontWeight: "bold" },
+  joinTitle: { textAlign: "center" },
   input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
   roles: { flexDirection: "row", justifyContent: "space-between" },
 });

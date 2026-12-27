@@ -240,3 +240,128 @@ RESPONSE
 Updated the authentication screens and tests in `App.tsx` and `App.test.tsx`.
 
 All 248 native tests and TypeScript checks passed. The pinned Maestro APK still targets the older UI.
+
+=========
+PROMPT
+=======
+
+Make the following changes to the native Harmonise authentication screens.
+
+**Log in screen**
+- Change the "CREATE ACCOUNT" button label to "JOIN".
+
+**Join screen**
+- Horizontally centre the "Join Harmonise" heading.
+- Remove the "Account type" indicator entirely.
+
+Preserve the existing colour scheme, logo, spacing and all authentication functionality.
+
+Update affected tests and run the native test suite and TypeScript checks. Do not modify unrelated screens or the old Vite web preview.
+
+=========
+RESPONSE
+========
+
+Updated the authentication screens and tests in `App.tsx` and `App.test.tsx`.
+
+All 248 native tests and TypeScript checks passed.
+
+=========
+PROMPT
+========
+
+On the native Harmonise authentication screens, position the H logo icon in exactly the same place on both the Sign in and Join screens.
+
+Requirements:
+- Use the same horizontal alignment and vertical position on both screens.
+- Keep the icon centred horizontally.
+- Preserve its existing size, aspect ratio and appearance.
+- Ensure the heading and form content do not cause the logo to shift between screens.
+- Use a shared layout or consistent positioning values where appropriate.
+- Do not change authentication functionality or other styling.
+
+Update relevant tests and run the native test suite and TypeScript checks.
+
+=========
+RESPONSE
+========
+
+Aligned the logo using a shared top-anchored authentication layout. Its size and appearance are unchanged.
+
+All 248 native tests and TypeScript checks passed.
+
+=========
+PROMPT
+========
+
+Redesign the native Harmonise dashboards to use the following consistent four-row layout.
+
+**Top buffer**
+- Leave sufficient empty space at the top to prevent content clashing with Android system icons or the screen edge.
+- Respect the existing immersive full-screen configuration.
+
+**Row 1 – Account header**
+- H icon button on the left.
+- Tapping the H button opens a dropdown menu containing:
+  - Sign out button.
+  - Account name.
+  - Profile view button.
+- Keep the account name visible in the header.
+
+**Row 2 – Reputation**
+- Display the user's reputation stars as a button.
+- Tapping it navigates to the Reviews screen.
+
+**Row 3 – Main content**
+- This is the primary content area.
+- Allow it to occupy as much available vertical space as possible.
+- Preserve the existing role-specific dashboard content and functionality.
+
+**Row 4 – Navigation**
+- Three clearly accessible buttons:
+  - Gigs
+  - Applications
+  - Invitations
+- Each button must navigate to its existing corresponding screen.
+- Keep the buttons consistently positioned along the bottom.
+
+**Bottom buffer**
+- Leave sufficient empty space below the navigation row so it doesn't sit against the bottom edge.
+
+**Implementation requirements**
+- Apply consistently to band, promoter and venue dashboards.
+- Preserve all existing backend operations, permissions, account isolation and navigation behaviour.
+- Retain the black background, white text and red buttons.
+- Use shared components where appropriate.
+- Ensure the layout adapts to different Android screen sizes.
+- Do not modify authentication or the old Vite web preview.
+- Update relevant tests and run the native test suite and TypeScript checks.
+- Do not leave placeholder navigation or unfinished functionality.
+
+=========
+RESPONSE
+===========
+
+Implemented the dashboard layout and filtered navigation. Venue Applications opens booking requests; Invitations is hidden as agreed.
+
+All 257 native tests and TypeScript checks passed. Android visual verification remains pending; no device was available.
+
+=========
+PROMPT
+=========
+
+Please remove all content from the dashboards that predates my previous prompt.
+
+=========
+RESPONSE
+=======
+
+Removed the older dashboard content and links, leaving the new layout intact. As agreed, booking history and promoter venue bookings no longer have navigation links.
+
+All 240 native tests and TypeScript checks passed.
+
+=========
+PROMPT
+=======
+
+The Profile button should be on the right hand side of the top row. The profile name should be centred horizontally. If a profile is not yet reviewed, there should be no indicator at all. When you click on the gigs, applications and invitations buttons, the user should not be redirected, instead the content should appear in the content area. All buttons should be the same height. 

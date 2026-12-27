@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalAccount } from "../shared.types";
-import type { DashboardDestination } from "./routes";
+import type { ApplicationView, DashboardDestination } from "./routes";
 import type { LocalStoreAccess } from "./storage";
 import androidLogo from "./assets/android-adaptive-icon.png";
 import { colors, themeStyles } from "./theme";
@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => {
     },
     loadAccount: vi.fn(),
     storageProbe: null as React.ComponentType | null,
+    navigate: undefined as ((name: string, params?: { eventId?: string; slotId?: string; view?: string }) => void) | undefined,
   };
 });
 
@@ -65,8 +66,18 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 vi.mock("@react-navigation/native", () => ({
   DarkTheme: { colors: {} },
+  useNavigation: () => ({
+    navigate: (name: string) => {
+      if (!mocks.navigate) throw new Error("Navigation is unavailable.");
+      mocks.navigate(name);
+    },
+  }),
   NavigationContainer: ({ children, theme }: { children: React.ReactNode; theme: unknown }) =>
     React.createElement("MockNavigationContainer", { theme }, children),
+}));
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSafeAreaInsets: () => ({ top: 24, bottom: 20, left: 0, right: 0 }),
 }));
 vi.mock("./ProfileScreen", () => ({
   ProfileContext: React.createContext(null),
@@ -75,23 +86,19 @@ vi.mock("./ProfileScreen", () => ({
 vi.mock("./DashboardScreen", () => ({
   DashboardScreen: ({ account, backend, onNavigate, refreshVersion }: {
     account: LocalAccount | undefined;
-    onNavigate: (destination: DashboardDestination) => void;
-    backend: { marketplace: { getEvents: () => Promise<unknown> } };
+    onNavigate: (destination: DashboardDestination, view?: ApplicationView) => void;
+    backend: { dashboard: { getReputation: (id: string) => Promise<unknown> } };
     refreshVersion: number;
   }) => React.createElement(React.Fragment, null,
     React.createElement("Text", null, "Native dashboard"),
     React.createElement("Text", null, `Dashboard version ${refreshVersion}`),
-    React.createElement("Button", { title: "Profiles", onPress: () => onNavigate("Profiles") }),
-    React.createElement("Button", { title: "Events", onPress: () => onNavigate("Events") }),
-    React.createElement("Button", { title: "Ticketing", onPress: () => onNavigate("Ticketing") }),
-    React.createElement("Button", { title: "Reviews", onPress: () => onNavigate("Reviews") }),
-    React.createElement("Button", { title: "Bookings", onPress: () => onNavigate("Bookings") }),
-    React.createElement("Button", { title: "Load dashboard data", onPress: () => backend.marketplace.getEvents() }),
-    account && React.createElement("Button", {
-      title: "Booking history", onPress: () => onNavigate("BookingHistory"),
-    }),
-    (account?.accountType === "venue" || account?.accountType === "promoter") &&
-      React.createElement("Button", { title: "Venue bookings", onPress: () => onNavigate("VenueBookings") })),
+    React.createElement("Button", { title: "Gigs", onPress: () => onNavigate("Events") }),
+    React.createElement("Button", { title: "Reputation", onPress: () => onNavigate("Reviews") }),
+    React.createElement("Button", { title: "Applications", onPress: () =>
+      account?.accountType === "venue" ? onNavigate("VenueBookings") : onNavigate("Applications", "applications") }),
+    account?.accountType !== "venue" &&
+      React.createElement("Button", { title: "Invitations", onPress: () => onNavigate("Applications", "invitations") }),
+    account && React.createElement("Button", { title: "Load reputation", onPress: () => backend.dashboard.getReputation(account.id) })),
 }));
 vi.mock("./EventsScreen", () => ({
   EventsScreen: ({ onManageEvents, onApplications, onApply, onTicketing, refreshVersion }: {
@@ -117,11 +124,12 @@ vi.mock("./ManageEventsScreen", () => ({
       React.createElement("Button", { title: "Simulate event failure", onPress: () => onSaveFailed("Event save failed.") })),
 }));
 vi.mock("./ApplicationsScreen", () => ({
-  ApplicationsScreen: ({ onMarketplaceChanged, onViewBookings }: {
-    onMarketplaceChanged: () => void; onViewBookings: () => void;
+  ApplicationsScreen: ({ onMarketplaceChanged, onViewBookings, view }: {
+    onMarketplaceChanged: () => void; onViewBookings: () => void; view?: ApplicationView;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Applications screen"),
+      React.createElement("Text", null, `Applications view ${view ?? "all"}`),
       React.createElement("Button", { title: "Simulate invitation", onPress: onMarketplaceChanged }),
       React.createElement("Button", { title: "View confirmed bookings", onPress: onViewBookings })),
 }));
@@ -160,11 +168,11 @@ vi.mock("@react-navigation/native-stack", () => ({
         name: string;
         component?: React.ElementType;
         children?: (props: {
-          navigation: { navigate: (next: string, params?: { eventId?: string; slotId?: string }) => void };
-          route: { name: string; params?: { eventId?: string; slotId?: string } };
+          navigation: { navigate: (next: string, params?: { eventId?: string; slotId?: string; view?: string }) => void };
+          route: { name: string; params?: { eventId?: string; slotId?: string; view?: string } };
         }) => React.ReactNode;
       }>[];
-      const [history, setHistory] = React.useState<{ name: string; params?: { eventId?: string; slotId?: string } }[]>([
+      const [history, setHistory] = React.useState<{ name: string; params?: { eventId?: string; slotId?: string; view?: string } }[]>([
         { name: screens[0].props.name },
       ]);
       const current = history[history.length - 1];
@@ -172,11 +180,12 @@ vi.mock("@react-navigation/native-stack", () => ({
       const screen = screens.find((item) => item.props.name === name);
       if (!screen) throw new Error(`Unknown screen: ${name}`);
       const navigation = {
-        navigate: (next: string, params?: { eventId?: string; slotId?: string }) =>
+        navigate: (next: string, params?: { eventId?: string; slotId?: string; view?: string }) =>
           setHistory((previous) => [...previous, { name: next, params }]),
         replace: (next: string) => setHistory((previous) => [...previous.slice(0, -1), { name: next }]),
         goBack: () => setHistory((previous) => previous.length > 1 ? previous.slice(0, -1) : previous),
       };
+      mocks.navigate = navigation.navigate;
       return React.createElement(
         "MockNavigator",
         { screenOptions },
@@ -253,6 +262,10 @@ async function press(title: string): Promise<void> {
   await act(async () => { await renderer.root.findByProps({ title }).props.onPress(); });
 }
 
+async function openAccountMenu(): Promise<void> {
+  await act(async () => { renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.onPress(); });
+}
+
 async function enter(label: string, value: string): Promise<void> {
   await act(async () => {
     renderer.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value);
@@ -278,7 +291,7 @@ describe("native Clerk authentication", () => {
       statusBarHidden: true,
       navigationBarHidden: true,
     });
-    await press("Events");
+    await press("Gigs");
     expect(renderer.root.findByType("MockNavigator").props.screenOptions).toMatchObject({
       statusBarHidden: true,
       navigationBarHidden: true,
@@ -286,6 +299,8 @@ describe("native Clerk authentication", () => {
   });
 
   it("shows the logo on sign-in, registration, and both verification screens", async () => {
+    let initialLayout: object | undefined;
+    let initialLogoStyle: object | undefined;
     const expectLogo = (heading?: string) => {
       const logo = renderer.root.findByProps({ accessibilityLabel: "Harmonise logo" });
       expect(logo.props.resizeMode).toBe("contain");
@@ -293,6 +308,8 @@ describe("native Clerk authentication", () => {
       expect(logo.props.style).toMatchObject({ width: "100%", height: "100%" });
       const scrollView = renderer.root.findByType("ScrollView");
       expect(scrollView.props.style.backgroundColor).toBe(colors.background);
+      const layout = Object.assign({}, ...scrollView.props.contentContainerStyle);
+      expect(layout).toMatchObject({ paddingTop: 64, justifyContent: "flex-start" });
       expect(renderer.root.findByType("MockNavigator").props.screenOptions.headerShown).toBe(false);
       const signInText = renderer.root.findAllByType("Text")
         .flatMap((text) => text.children.filter((child) => typeof child === "string" && child.includes("Sign in")));
@@ -303,16 +320,24 @@ describe("native Clerk authentication", () => {
       expect(container.findByProps({ accessibilityLabel: "Harmonise logo" })).toBe(logo);
       expect(container.props.style).toMatchObject({ alignSelf: "center", aspectRatio: 1, maxWidth: "100%" });
       expect(container.props.style.width).toBeGreaterThanOrEqual(160);
+      if (initialLayout) {
+        expect(layout).toEqual(initialLayout);
+        expect(container.props.style).toEqual(initialLogoStyle);
+      } else {
+        initialLayout = layout;
+        initialLogoStyle = container.props.style;
+      }
       if (heading) {
         const title = children[1];
         if (typeof title === "string") throw new Error("Missing authentication heading.");
         expect(title.children).toContain(heading);
+        if (heading === "Join Harmonise") expect(title.props.style).toContainEqual({ textAlign: "center" });
       }
     };
 
     await renderApp();
     expectLogo();
-    await press("Create Account");
+    await press("Join");
     expectLogo("Join Harmonise");
     await enter("Username", "Artist");
     await press("band");
@@ -345,7 +370,7 @@ describe("native Clerk authentication", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Password must be at least 8 characters.");
     expect(mocks.signIn.password).not.toHaveBeenCalled();
 
-    await press("Create Account");
+    await press("Join");
     await credentials();
     await press("Join");
     expect(JSON.stringify(renderer.toJSON())).toContain("Add a username and choose an account type.");
@@ -354,10 +379,12 @@ describe("native Clerk authentication", () => {
 
   it.each(["band", "promoter", "venue"])("registers a %s and sends an email code", async (role) => {
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Account type");
     await press(role);
     expect(renderer.root.findByProps({ title: role }).props.accessibilityState.selected).toBe(true);
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Account type");
     await credentials();
     await press("Join");
 
@@ -376,7 +403,7 @@ describe("native Clerk authentication", () => {
   it("completes registrations that do not require email verification", async () => {
     mocks.signUp.status = "complete";
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -395,7 +422,7 @@ describe("native Clerk authentication", () => {
       return { error: null };
     });
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -406,7 +433,7 @@ describe("native Clerk authentication", () => {
   it("reports unsupported Clerk registration and sign-in steps", async () => {
     mocks.signUp.unverifiedFields = [];
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -438,7 +465,7 @@ describe("native Clerk authentication", () => {
 
   it("reports incomplete email and device verification even when Clerk returns no error", async () => {
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -461,7 +488,7 @@ describe("native Clerk authentication", () => {
 
   it("resets email and device verification back to sign-in", async () => {
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -488,7 +515,6 @@ describe("native Clerk authentication", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Clerk account details unavailable.");
     await press("Retry account loading");
     expect(mocks.loadAccount).toHaveBeenCalledTimes(2);
-    expect(JSON.stringify(renderer.toJSON())).toContain('"Signed in as "');
     expect(JSON.stringify(renderer.toJSON())).toContain('"Artist"');
 
     await act(async () => { renderer.unmount(); });
@@ -516,10 +542,10 @@ describe("native Clerk authentication", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Could not identify your signed-in account.");
   });
 
-  it("loads dashboard data with the active Clerk token", async () => {
+  it("loads dashboard reputation with the active Clerk token", async () => {
     const originalFetch = globalThis.fetch;
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(JSON.stringify({ data: { events: [] } }), { status: 200 }),
+      new Response(JSON.stringify({ data: { review_reputation: [] } }), { status: 200 }),
     );
     globalThis.fetch = fetcher;
     mocks.auth.getToken.mockResolvedValue("native-token");
@@ -527,7 +553,7 @@ describe("native Clerk authentication", () => {
 
     try {
       await renderApp();
-      await press("Load dashboard data");
+      await press("Load reputation");
       expect(mocks.auth.getToken).toHaveBeenCalledWith({ template: "hasura" });
       expect(fetcher).toHaveBeenCalledOnce();
     } finally {
@@ -539,8 +565,8 @@ describe("native Clerk authentication", () => {
     it("shows sign-in and registration when signed out", async () => {
       await renderApp();
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
-      expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
-      await press("Create Account");
+      expect(renderer.root.findAllByProps({ title: "Gigs" })).toHaveLength(0);
+      await press("Join");
       expect(renderer.root.findByProps({ title: "Join" })).toBeDefined();
       await press("Already registered? Log in");
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
@@ -550,48 +576,67 @@ describe("native Clerk authentication", () => {
       await renderApp();
       mocks.auth.isSignedIn = true;
       await act(async () => { renderer.update(<App />); });
-      expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
-      expect(renderer.root.findAllByProps({ title: "Create Account" })).toHaveLength(0);
+      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ title: "Join" })).toHaveLength(0);
       expect(mocks.loadAccount).toHaveBeenCalledOnce();
     });
 
     it("navigates to the profile screen and back", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Profiles");
+      await openAccountMenu();
+      await press("View profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
       await act(async () => {
         renderer.root.findByType("MockNavigationBack").props.onPress();
       });
-      expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
+      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
     });
 
-    it.each([
-      ["Events", "Events discovery screen"],
-      ["Bookings", "Confirmed bookings screen"],
-    ])(
-      "navigates to %s and back to the dashboard",
-      async (destination, expected) => {
-        mocks.auth.isSignedIn = true;
-        await renderApp();
-        await press(destination);
-        expect(JSON.stringify(renderer.toJSON())).toContain(expected);
-        await act(async () => {
-          renderer.root.findByType("MockNavigationBack").props.onPress();
-        });
-        expect(renderer.root.findByProps({ title: "Profiles" })).toBeDefined();
-      },
-    );
+    it("opens the account menu and navigates to the profile", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      expect(renderer.root.findAllByProps({ title: "Sign out" })).toHaveLength(0);
+      expect(JSON.stringify(renderer.toJSON())).toContain("Artist");
+      expect(JSON.stringify(renderer.toJSON())).not.toContain("Signed in as");
+      expect(renderer.root.findByProps({ accessibilityLabel: "Account header" }).props.style)
+        .toContainEqual({ paddingTop: 32 });
+      await openAccountMenu();
+      expect(renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.accessibilityState.expanded).toBe(true);
+      expect(renderer.root.findByProps({ title: "Sign out" })).toBeDefined();
+      await act(async () => { renderer.root.findByProps({ accessibilityLabel: "Close account menu" }).props.onPress(); });
+      expect(renderer.root.findAllByProps({ title: "Sign out" })).toHaveLength(0);
+      await openAccountMenu();
+      await press("View profile");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
+      expect(renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.accessibilityState.expanded).toBe(false);
+    });
+
+    it("navigates to gigs and back to the dashboard", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press("Gigs");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+    });
 
     it("opens ticketing and review workflows from the dashboard and events", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Reviews");
+      await press("Reputation");
       expect(JSON.stringify(renderer.toJSON())).toContain("Reviews screen");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Events");
+      await press("Gigs");
       await press("View event tickets");
       expect(JSON.stringify(renderer.toJSON())).toContain("Ticketing screen event-1");
+    });
+
+    it.each(["applications", "invitations"])("opens the dashboard %s filter", async (view) => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await press(view === "applications" ? "Applications" : "Invitations");
+      expect(JSON.stringify(renderer.toJSON())).toContain(`Applications view ${view}`);
     });
 
     it("navigates from event discovery to promoter management and back", async () => {
@@ -600,7 +645,7 @@ describe("native Clerk authentication", () => {
         id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
       });
       await renderApp();
-      await press("Events");
+      await press("Gigs");
       await press("Manage your events");
       expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
       await press("Simulate event save");
@@ -612,7 +657,7 @@ describe("native Clerk authentication", () => {
     it("surfaces and dismisses a save failure after leaving event management", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Events");
+      await press("Gigs");
       await press("Manage your events");
       await press("Simulate event failure");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
@@ -624,7 +669,7 @@ describe("native Clerk authentication", () => {
     it("navigates to application submission and application management", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Events");
+      await press("Gigs");
       await press("Apply for slot");
       expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
       await press("Complete application");
@@ -639,54 +684,39 @@ describe("native Clerk authentication", () => {
     it("navigates from an accepted invitation to confirmed bookings", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Events");
+      await press("Gigs");
       await press("Applications and invitations");
       await press("View confirmed bookings");
       expect(JSON.stringify(renderer.toJSON())).toContain("Confirmed bookings screen");
     });
 
-    it.each(["venue", "promoter"])("opens venue bookings for %s accounts", async (role) => {
+    it("opens venue bookings from venue applications", async () => {
       mocks.auth.isSignedIn = true;
       mocks.loadAccount.mockResolvedValue({
-        id: "user-1", username: "User", email: "user@example.com", accountType: role,
+        id: "user-1", username: "User", email: "user@example.com", accountType: "venue",
       });
       await renderApp();
-      await press("Venue bookings");
+      await press("Applications");
       expect(JSON.stringify(renderer.toJSON())).toContain("Venue bookings screen");
       await press("Simulate venue booking change");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Events");
+      await press("Gigs");
       expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
-    });
-
-    it.each(["band", "promoter", "venue"])("opens booking history for %s accounts", async (role) => {
-      mocks.auth.isSignedIn = true;
-      mocks.loadAccount.mockResolvedValue({
-        id: "user-1", username: "User", email: "user@example.com", accountType: role,
-      });
-      await renderApp();
-      await press("Booking history");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Booking history screen");
-    });
-
-    it("does not offer venue bookings to bands", async () => {
-      mocks.auth.isSignedIn = true;
-      await renderApp();
-      expect(renderer.root.findAllByProps({ title: "Venue bookings" })).toHaveLength(0);
     });
 
     it("discards authenticated navigation history after sign-out", async () => {
       mocks.auth.isSignedIn = true;
       mocks.auth.signOut.mockImplementationOnce(async () => { mocks.auth.isSignedIn = false; });
       await renderApp();
-      await press("Events");
+      await press("Gigs");
+      await openAccountMenu();
       await press("Sign out");
       await act(async () => { renderer.update(<App />); });
       await act(async () => {
         renderer.root.findByType("MockNavigationBack").props.onPress();
       });
       expect(renderer.root.findByProps({ title: "Sign in" })).toBeDefined();
-      expect(renderer.root.findAllByProps({ title: "Profiles" })).toHaveLength(0);
+      expect(renderer.root.findAllByProps({ title: "Gigs" })).toHaveLength(0);
       expect(JSON.stringify(renderer.toJSON())).not.toContain("This screen is not available yet.");
     });
 
@@ -703,6 +733,7 @@ describe("native Clerk authentication", () => {
       if (!access) throw new Error("Local storage context was not provided.");
       await expect(access(({ events }) => events.getAll())).resolves.toEqual([]);
 
+      await openAccountMenu();
       await press("Sign out");
       await act(async () => { renderer.update(<App />); });
       await expect(access(({ events }) => events.getAll())).rejects.toThrow("Your session changed.");
@@ -711,7 +742,7 @@ describe("native Clerk authentication", () => {
 
   it("reports an invalid email code, resends it, and finalizes a corrected code", async () => {
     await renderApp();
-    await press("Create Account");
+    await press("Join");
     await enter("Username", "Artist");
     await press("band");
     await credentials();
@@ -773,6 +804,7 @@ describe("native Clerk authentication", () => {
     mocks.auth.signOut.mockRejectedValueOnce(new Error("Sign-out failed."))
       .mockImplementationOnce(async () => { mocks.auth.isSignedIn = false; });
     await renderApp();
+    await openAccountMenu();
     await press("Sign out");
     expect(JSON.stringify(renderer.toJSON())).toContain("Sign-out failed.");
     await press("Sign out");

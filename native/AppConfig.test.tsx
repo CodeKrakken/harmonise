@@ -18,6 +18,10 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
 vi.mock("@react-navigation/native", () => ({ DarkTheme: { colors: {} }, NavigationContainer: "NavigationContainer" }));
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: "SafeAreaProvider",
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({ Screen: "Screen", Navigator: "Navigator" }),
 }));

@@ -31,20 +31,21 @@ promoters can review applications to their events and invite applicants.
 An invitation can only be sent for an existing pending application, and the
 backend permits only one application per band and slot, even if it is declined.
 Only one invitation can be active per slot.
-Bands and promoters can view their confirmed bookings, including the agreed
-booking snapshot and current event and counterpart profile details. Pull down
-to refresh. Cancelled bookings remain in booking history and are not shown on
+Bands and promoters can view confirmed bookings from accepted invitations,
+including the agreed booking snapshot and current event and counterpart profile
+details. Pull down to refresh. Cancelled bookings remain in booking history and are not shown on
 the confirmed bookings screen. Slot start times and event locations are current
 event details, not part of the confirmed-booking snapshot.
 Venues can manage available dates and respond to booking requests from Venue
-bookings. Promoters can browse venue profiles for their open events, request a
-venue, and see request statuses. Availability is advisory: the backend checks
+bookings. The promoter venue-booking screen remains implemented but currently
+has no navigation entry. Availability is advisory: the backend checks
 for conflicts when requests are made or accepted. Profile details are edited
 through Profiles. Event date and location are shown when the event is visible;
 otherwise venues should confirm these details with the promoter before responding.
 Booking history shows booking snapshots and separately labels current event and
 slot details. A completed label reflects the current event status, not a stored
-booking status. Promoters can cancel their own draft or open events in Manage
+booking status. The booking-history screen currently has no navigation entry.
+Promoters can cancel their own draft or open events in Manage
 events after confirmation; this also cancels related confirmed bookings and
 active applications and venue requests. The backend does not support individual
 band or venue cancellations, cancellation reasons, or separate cancellation
@@ -59,6 +60,13 @@ The Dashboard's Profiles destination loads and edits the signed-in user's
 remote profile. Profile images are supplied as URLs; image uploads are not
 implemented. Website, social and media links are available for bands only,
 as those fields do not exist on promoter or venue profiles.
+
+The dashboard account menu provides profile access and sign-out. Its reputation
+button opens Reviews. Gigs opens Events; for bands and promoters, Applications
+and Invitations open filtered views of the existing combined workflow, including
+invitation history. For venues, Applications opens promoter booking requests;
+venue-to-promoter invitations are not supported and are not shown. The dashboard
+main content area is empty.
 
 `useLocalStores` in `storageContext.ts` provides the existing account-scoped
 local stores to signed-in screens. Legacy event, application and venue-booking
@@ -87,7 +95,7 @@ The native entry point initializes `crypto.randomUUID` with Expo Crypto when
 the runtime does not already provide it. Existing shared store logic continues
 to use the same UUID API without changes.
 
-Ticketing is available from the dashboard or an event's ticket link. Event
+Ticketing is available from an event's ticket link. Event
 promoters and participants with an active ticketing grant can manage ticket
 types, reservation summaries, and attendee details; Hasura remains the
 authority for these permissions. Attendees can view remaining quantities and

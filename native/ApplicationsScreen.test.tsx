@@ -173,6 +173,40 @@ describe("band application submission", () => {
 });
 
 describe("applications and invitations", () => {
+  it.each([band, promoter])("filters $accountType applications and invitation history", async (account) => {
+    marketplace.getApplications.mockResolvedValue([
+      application,
+      { ...application, id: "invited", slotId: "slot-2", status: "invited", invitedAt: "2030-02-01T12:00:00Z", message: "Current invitation" },
+      { ...application, id: "accepted", slotId: "slot-3", status: "accepted", invitedAt: "2030-02-02T12:00:00Z", message: "Past invitation" },
+      { ...application, id: "other", bandId: "other-band", eventId: "other-event", message: "Private application" },
+    ]);
+    const render = (view: "applications" | "invitations") =>
+      <ApplicationsScreen account={account} marketplace={marketplace} view={view}
+        onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />;
+    await act(async () => { renderer = create(render("applications")); });
+    expect(content()).toContain("We play jazz");
+    expect(content()).not.toContain("Current invitation");
+    expect(content()).not.toContain("Past invitation");
+    expect(content()).not.toContain("Private application");
+
+    await act(async () => { renderer?.update(render("invitations")); });
+    expect(content()).not.toContain("We play jazz");
+    expect(content()).toContain("Current invitation");
+    expect(content()).toContain("Past invitation");
+    expect(content()).not.toContain("Private application");
+    expect(marketplace.getApplications).toHaveBeenCalledOnce();
+  });
+
+  it("shows an invitations empty state when only applications exist", async () => {
+    marketplace.getApplications.mockResolvedValue([application]);
+    await act(async () => {
+      renderer = create(<ApplicationsScreen account={band} marketplace={marketplace} view="invitations"
+        onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />);
+    });
+    expect(content()).toContain("No invitations yet.");
+    expect(content()).not.toContain("We play jazz");
+  });
+
   it("shows loading, empty and retryable error states", async () => {
     let resolve: ((events: LiveEvent[]) => void) | undefined;
     marketplace.getEvents.mockReturnValueOnce(new Promise((done) => { resolve = done; }));

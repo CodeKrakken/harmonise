@@ -1,9 +1,11 @@
+export type ApplicationView = "all" | "applications" | "invitations";
+
 export type MainRoutes = {
   Dashboard: undefined;
   Profiles: undefined;
   Events: undefined;
   ManageEvents: undefined;
-  Applications: undefined;
+  Applications: { view: ApplicationView } | undefined;
   Apply: { eventId: string; slotId: string };
   Bookings: undefined;
   BookingHistory: undefined;

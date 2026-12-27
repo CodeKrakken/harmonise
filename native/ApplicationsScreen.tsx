@@ -6,6 +6,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
+import type { ApplicationView } from "./routes";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
   "getEvents" | "getApplications" | "invite" | "respondToInvitation">;
@@ -16,10 +17,11 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all" }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings: () => void;
+  view?: ApplicationView;
 }) {
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
@@ -112,8 +114,15 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   if (!accountId) return <Text style={themeStyles.text}>Only bands and promoters can view applications.</Text>;
   const current = state.accountId === accountId && state.role === role;
+  const visibleApplications = current && state.status === "loaded"
+    ? state.applications.filter((application) => {
+      const invited = !!application.invitedAt || application.status === "invited";
+      return view === "all" || (view === "invitations" ? invited : !invited);
+    }) : [];
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-    <Text style={[themeStyles.text, styles.title]}>{role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
+    <Text style={[themeStyles.text, styles.title]}>{view === "invitations" ? "Invitations" :
+      view === "applications" ? "Applications" :
+        role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
     {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
     {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
     {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Updating invitation" />}
@@ -124,9 +133,9 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     </>}
     {current && state.status === "loaded" && state.missingDetails &&
       <Text style={themeStyles.text}>Some application details are unavailable. Refresh before taking action.</Text>}
-    {current && state.status === "loaded" && (state.applications.length === 0 && !state.missingDetails
-      ? <Text style={themeStyles.secondaryText}>No applications yet.</Text>
-      : state.applications.map((application) => {
+    {current && state.status === "loaded" && (visibleApplications.length === 0 && !state.missingDetails
+      ? <Text style={themeStyles.secondaryText}>{view === "invitations" ? "No invitations yet." : "No applications yet."}</Text>
+      : visibleApplications.map((application) => {
         const event = state.events.find((item) => item.id === application.eventId);
         const slot = event?.slots.find((item) => item.id === application.slotId);
         const anotherInvited = state.applications.some((item) =>
