@@ -155,7 +155,7 @@ vi.mock("./ApplyScreen", () => ({
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
     Screen: () => null,
-    Navigator: ({ children }: { children: React.ReactNode }) => {
+    Navigator: ({ children, screenOptions }: { children: React.ReactNode; screenOptions: unknown }) => {
       const screens = React.Children.toArray(children) as React.ReactElement<{
         name: string;
         component?: React.ElementType;
@@ -178,8 +178,8 @@ vi.mock("@react-navigation/native-stack", () => ({
         goBack: () => setHistory((previous) => previous.length > 1 ? previous.slice(0, -1) : previous),
       };
       return React.createElement(
-        React.Fragment,
-        null,
+        "MockNavigator",
+        { screenOptions },
         React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
         screen.props.component
           ? React.createElement(screen.props.component, { key: name, route: { name }, navigation })
@@ -194,6 +194,7 @@ vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
   Image: "Image",
+  Platform: { OS: "android" },
   ScrollView: "ScrollView",
   Text: "Text",
   TextInput: "TextInput",
@@ -264,6 +265,26 @@ async function credentials(): Promise<void> {
 }
 
 describe("native Clerk authentication", () => {
+  it("keeps Android system bars hidden across authentication and main navigation", async () => {
+    await renderApp();
+    expect(renderer.root.findByType("MockNavigator").props.screenOptions).toMatchObject({
+      statusBarHidden: true,
+      navigationBarHidden: true,
+    });
+
+    mocks.auth.isSignedIn = true;
+    await act(async () => { renderer.update(<App />); });
+    expect(renderer.root.findByType("MockNavigator").props.screenOptions).toMatchObject({
+      statusBarHidden: true,
+      navigationBarHidden: true,
+    });
+    await press("Events");
+    expect(renderer.root.findByType("MockNavigator").props.screenOptions).toMatchObject({
+      statusBarHidden: true,
+      navigationBarHidden: true,
+    });
+  });
+
   it("shows the logo on sign-in, registration, and both verification screens", async () => {
     const expectLogo = (heading: string) => {
       const logo = renderer.root.findByProps({ accessibilityLabel: "Harmonise logo" });

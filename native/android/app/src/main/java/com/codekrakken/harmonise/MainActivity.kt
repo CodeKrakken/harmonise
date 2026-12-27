@@ -12,6 +12,18 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
+// @generated begin harmonise-immersive-methods - expo prebuild (DO NOT MODIFY) sync-ad952e7bbfb0186f41ad54a56a03fb475474ccad
+  private fun hideSystemBars() {
+    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) hideSystemBars()
+  }
+// @generated end harmonise-immersive-methods
   override fun onCreate(savedInstanceState: Bundle?) {
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
@@ -21,6 +33,9 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
+// @generated begin harmonise-immersive-on-create - expo prebuild (DO NOT MODIFY) sync-c0a7dfd70796bc280a96fbdd625503f0f6d21b9b
+    hideSystemBars()
+// @generated end harmonise-immersive-on-create
   }
 
   /**

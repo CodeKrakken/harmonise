@@ -163,6 +163,12 @@ APK is written to
 `native/android/app/build/outputs/apk/release/app-release.apk`. Prebuild
 generates native configuration from `app.json`, plugins and `eas.json`.
 
+The Android immersive-mode config plugin hides the status and navigation bars
+at activity creation and when the app regains window focus. Both navigation
+stacks also keep the bars hidden when screens change. Android still allows system
+bars to appear temporarily with an edge swipe or for system UI such as the
+keyboard; they are controlled by the operating system.
+
 Set `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` and
 `EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT` in the EAS build environment. These
 public values are bundled into the application; never provide Clerk secret

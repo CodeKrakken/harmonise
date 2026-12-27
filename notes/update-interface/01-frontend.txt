@@ -187,3 +187,22 @@ RESPONSE
 Updated `App.tsx` to constrain the logo and `App.test.tsx` to cover all authentication states. All 244 tests, TypeScript checks and Android export passed.
 
 No Android device or emulator was available. A fresh build must be checked on Android before confirming the logo actually renders.
+
+========
+PROMPT
+========
+
+Configure Harmonise to launch in Android immersive full-screen mode.
+
+Requirements:
+- Hide the Android status bar completely, including the clock, notification icons, battery and signal indicators.
+- Hide the Android navigation bar (bottom system navigation controls).
+- Keep both bars hidden throughout app navigation and when switching between screens.
+- Prevent accidental system-bar appearances where possible.
+- Apply this globally to the native Expo app, not the old Vite web preview.
+- Use a solution compatible with the existing Expo SDK and React Native versions.
+- Do not introduce unnecessary dependencies.
+- Do not change application functionality or styling.
+- Do not make any iOS changes.
+
+Run TypeScript checks and relevant tests. Confirm which files were changed and how immersive mode is implemented.

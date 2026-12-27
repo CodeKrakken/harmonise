@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -65,6 +66,7 @@ const screenOptions = {
   contentStyle: { backgroundColor: colors.background },
   statusBarStyle: "light" as const,
   navigationBarColor: colors.background,
+  ...(Platform.OS === "android" ? { statusBarHidden: true, navigationBarHidden: true } : {}),
 };
 
 function errorMessage(error: unknown): string {
