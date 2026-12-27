@@ -365,3 +365,11 @@ PROMPT
 =======
 
 The Profile button should be on the right hand side of the top row. The profile name should be centred horizontally. If a profile is not yet reviewed, there should be no indicator at all. When you click on the gigs, applications and invitations buttons, the user should not be redirected, instead the content should appear in the content area. All buttons should be the same height. 
+
+=======
+RESPONSE
+========
+
+Updated the dashboard header, reputation display, in-place content and control heights. Venue Invitations remain hidden, as previously agreed.
+
+**Verification:** TypeScript passed; all 244 native tests passed. Android visual verification remains outstanding.
