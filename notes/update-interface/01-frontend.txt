@@ -232,3 +232,11 @@ Update the native Harmonise authentication screen:
 7. Update affected tests and run the native test suite and TypeScript checks.
 
 Do not make unrelated changes or modify the old Vite web preview.
+
+=========
+RESPONSE
+=========
+
+Updated the authentication screens and tests in `App.tsx` and `App.test.tsx`.
+
+All 248 native tests and TypeScript checks passed. The pinned Maestro APK still targets the older UI.
