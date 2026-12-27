@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +32,7 @@ import { DashboardScreen } from "./DashboardScreen";
 import { TicketingScreen } from "./TicketingScreen";
 import { ReviewsScreen } from "./ReviewsScreen";
 import type { MainRoutes } from "./routes";
+import androidLogo from "./assets/android-adaptive-icon.png";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const endpoint = process.env.EXPO_PUBLIC_HASURA_GRAPHQL_ENDPOINT;
@@ -169,6 +171,9 @@ function AuthScreen({ route, navigation }: NativeStackScreenProps<AuthRoutes>) {
   const verifying = mode === "email" || mode === "device";
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <View style={styles.logoContainer}>
+        <Image source={androidLogo} accessibilityLabel="Harmonise logo" resizeMode="contain" style={styles.logo} />
+      </View>
       <Text style={[themeStyles.text, styles.title]}>
         {mode === "register" ? "Join Harmonise" : mode === "email" ? "Verify your email" :
           mode === "device" ? "Verify this device" : "Sign in"}
@@ -442,6 +447,8 @@ const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
   accountBar: { backgroundColor: colors.secondaryBackground },
   container: { flexGrow: 1, backgroundColor: colors.background, padding: 24, paddingTop: 64, gap: 12, justifyContent: "center" },
+  logoContainer: { width: 220, maxWidth: "100%", aspectRatio: 1, alignSelf: "center", marginBottom: 8 },
+  logo: { width: "100%", height: "100%" },
   title: { fontSize: 24, fontWeight: "bold" },
   input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
   roles: { flexDirection: "row", justifyContent: "space-between" },

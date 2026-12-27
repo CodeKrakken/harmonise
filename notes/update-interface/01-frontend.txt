@@ -74,3 +74,116 @@ Applied the dark theme across all native screens. No screens remain unupdated; t
 **Verification:** 243 native tests passed, TypeScript passed, and 48 Maestro flows passed offline validation. Visual device testing was not performed.
 
 **Changed:** `App.tsx`, all 11 screen files in `native/`, shared `theme.tsx`, `app.json`, Android `colours` and `styles`, and related native tests.
+
+========
+PROMPT
+======
+
+Update the Harmonise Android app icon and authentication screens.
+
+### 1. App icon
+
+Change the existing Harmonise app icon from its current green colour scheme to match the new dark theme.
+
+- Replace green with the same red used for primary buttons (`#E02020`).
+- Retain the existing logo artwork, shape and design.
+- Use a black background (`#000000`) where appropriate.
+- Ensure the icon is legible and recognisable at small sizes.
+- Update all required Android launcher icon assets, including adaptive icon foreground and background resources.
+- Update any relevant Expo configuration in `native/app.json` or the applicable configuration files.
+- Do not change the logo design itself.
+
+### 2. Authentication screens
+
+Add the existing Harmonise logo artwork to the authentication screens.
+
+Include the logo on:
+- Sign in
+- Sign up / registration
+- Password recovery, if present
+- Any other authentication-related screens.
+
+Requirements:
+- Position the logo prominently above the authentication form.
+- Centre it horizontally.
+- Preserve its proportions and avoid distortion.
+- Use the updated red-and-black branding.
+- Ensure appropriate spacing between the logo, screen heading and form.
+- Make sure the logo looks good on different Android screen sizes.
+
+### 3. Implementation constraints
+
+- Work exclusively in `native/`.
+- Reuse existing logo artwork wherever possible.
+- Do not create an entirely new logo.
+- Do not change authentication functionality, Clerk integration or navigation.
+- Preserve all existing form behaviour.
+- Do not modify the legacy Vite application.
+- Android only. No iOS work.
+
+### 4. Verification
+
+- Run TypeScript checks and relevant tests.
+- Verify all authentication screens display the logo.
+- Verify the generated Android launcher icon uses the new red branding.
+- Report all modified assets and configuration files.
+- Identify any remaining manual visual verification requirements.
+
+==========
+RESPONSE
+=========
+
+Updated the Android icon, splash artwork and all four authentication states. No password-recovery screen exists.
+
+**Changed:** `App.tsx`, `App.test.tsx`, `app.json`, `tsconfig.json`, `assets.d.ts`, two new `source assets`, and 15 launcher plus five splash images under `Android resources`.
+
+**Verified:** 244 native tests, typecheck, Android export and 48 offline Maestro checks passed. Generated launcher colours and logo geometry were checked.
+
+**Manual verification remains:** inspect launcher masks and authentication layouts on small and large Android screens.
+
+=======
+PROMPT
+======
+
+The Harmonise logo is not appearing on the login screen, despite the previous branding update.
+
+Investigate and fix the actual cause.
+
+### Requirements
+
+1. Inspect the login screen implementation in `native/`.
+2. Identify why the logo is not rendering.
+3. Check the image asset import, asset path, image source and React Native Image component configuration.
+4. Check whether conditional rendering or layout constraints are hiding the logo.
+5. Reuse the existing Harmonise logo asset. Do not create a replacement.
+6. Display the logo prominently, horizontally centred, above the login heading and form.
+7. Preserve the logo's aspect ratio and ensure it is appropriately sized.
+8. Check that the logo is visible against the black background.
+9. Check the other authentication states to ensure the same problem hasn't affected them.
+
+### Constraints
+
+- Work exclusively in `native/`.
+- Do not change Clerk authentication or login functionality.
+- Do not modify the existing logo artwork.
+- Do not modify the legacy Vite application.
+- Android only.
+
+### Verification
+
+- Add or update a test that verifies the logo is rendered on the login screen.
+- Run native tests and TypeScript checks.
+- Run Android export.
+- Report the root cause and the precise fix.
+
+Do not report this as fixed until the login screen actually renders the logo.
+
+==========
+RESPONSE
+=========
+
+**The logo fix remains unverified on Android.** The previous image layout inherited the asset’s 1024-pixel height, which could push the logo offscreen. The preserved test APK also predates the logo change; which issue caused your observation is not confirmed.
+
+Updated `App.tsx` to constrain the logo and `App.test.tsx` to cover all authentication states. All 244 tests, TypeScript checks and Android export passed.
+
+No Android device or emulator was available. A fresh build must be checked on Android before confirming the logo actually renders.

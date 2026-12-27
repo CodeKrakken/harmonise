@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LocalAccount } from "../shared.types";
 import type { DashboardDestination } from "./routes";
 import type { LocalStoreAccess } from "./storage";
+import androidLogo from "./assets/android-adaptive-icon.png";
 import { colors, themeStyles } from "./theme";
 
 const mocks = vi.hoisted(() => {
@@ -192,6 +193,7 @@ vi.mock("react-native", () => ({
   Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator",
   Button: "Button",
+  Image: "Image",
   ScrollView: "ScrollView",
   Text: "Text",
   TextInput: "TextInput",
@@ -262,6 +264,40 @@ async function credentials(): Promise<void> {
 }
 
 describe("native Clerk authentication", () => {
+  it("shows the logo on sign-in, registration, and both verification screens", async () => {
+    const expectLogo = (heading: string) => {
+      const logo = renderer.root.findByProps({ accessibilityLabel: "Harmonise logo" });
+      expect(logo.props.resizeMode).toBe("contain");
+      expect(logo.props.source).toBe(androidLogo);
+      expect(logo.props.style).toMatchObject({ width: "100%", height: "100%" });
+      const children = renderer.root.findByType("ScrollView").children;
+      const container = children[0];
+      if (typeof container === "string") throw new Error("Missing logo container.");
+      expect(container.findByProps({ accessibilityLabel: "Harmonise logo" })).toBe(logo);
+      expect(container.props.style).toMatchObject({ alignSelf: "center", aspectRatio: 1, maxWidth: "100%" });
+      expect(container.props.style.width).toBeGreaterThanOrEqual(160);
+      const title = children[1];
+      if (typeof title === "string") throw new Error("Missing authentication heading.");
+      expect(title.children).toContain(heading);
+    };
+
+    await renderApp();
+    expectLogo("Sign in");
+    await press("Create an account");
+    expectLogo("Join Harmonise");
+    await enter("Username", "Artist");
+    await press("band");
+    await credentials();
+    await press("Join");
+    expectLogo("Verify your email");
+    await press("Start over");
+    expectLogo("Sign in");
+    mocks.signIn.status = "needs_client_trust";
+    await credentials();
+    await press("Sign in");
+    expectLogo("Verify this device");
+  });
+
   it("validates credentials and registration details before calling Clerk", async () => {
     await renderApp();
     await enter("Email", "not-an-email");
