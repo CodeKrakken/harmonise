@@ -586,4 +586,30 @@ All 267 native tests and TypeScript checks passed.
 PROMPT
 =======
 
-Across the codebase, replace displayed instances of slot duration with end time (e.g. '20:00 - 5 minutes' becomes '20:00 - 20:25')
+Across the codebase, replace displayed instances of slot duration with end time (e.g. '20:00 - 25 minutes' becomes '20:00 - 20:25')
+
+=========
+RESPONSE
+========
+
+Native slot displays now show end times; the editor still accepts durations.
+
+All 275 native tests and TypeScript checks passed.
+
+========
+PROMPT
+======
+
+General
+
+when a user logs into their dashboard, it should diplay the content group (gigs, applications, invitations) that was most recently updated.
+All gig card headers should follow this pattern - all centred horizontally - Row 1 - Day and date, Row 2 - title, Row 3 - description, Row 4 - Promoter - promoter name and rating/'not yet rated'.
+
+Band dashboard gig card
+
+Gig card slot buttons must have start and end times on one line.
+shrink Apply button to fit content.
+Do not display 'Fixed fee' on slot cards.
+when there is only one slot on gig card, show it as selected with red box.
+
+Band dashboard application card
