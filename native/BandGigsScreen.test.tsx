@@ -51,6 +51,10 @@ let renderer: ReactTestRenderer | undefined;
 const props = () => ({ account: band, backend, onApply, onMarketplaceChanged, onMutationError, onViewBookings });
 const text = () => renderer?.root.findAllByType("Text").map((node) => node.children.join("")).join("\n") ?? "";
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
+const filters = ["Open", "Applied", "Invited", "Confirmed", "Completed", "Cancelled"];
+async function selectOnly(...selected: string[]) {
+  for (const filter of filters) if (!selected.includes(filter)) await press(filter);
+}
 async function open(title: string) {
   await act(async () => { renderer?.root.findByProps({ accessibilityLabel: `Open gig ${title}` }).props.onPress(); });
 }
@@ -82,6 +86,9 @@ afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(
 describe("band gig feed", () => {
   it("shows relevant gigs, context and accurate response status without another band's history", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    for (const filter of filters) {
+      expect(renderer?.root.findByProps({ title: filter }).props.accessibilityState.selected).toBe(true);
+    }
     for (const value of ["Available gig", "Applied gig", "Invited gig", "Confirmed gig", "Completed gig",
       "Promoter", "Venue", "London", "awaiting promoter response", "awaiting your response"]) {
       expect(text()).toContain(value);
@@ -93,15 +100,87 @@ describe("band gig feed", () => {
   });
 
   it.each([
-    ["Available", "Available gig", "Confirmed gig"], ["Applied", "Applied gig", "Invited gig"],
-    ["Invitations", "Invited gig", "Applied gig"], ["Confirmed", "Confirmed gig", "Completed gig"],
+    ["Open", "Available gig", "Confirmed gig"], ["Applied", "Applied gig", "Invited gig"],
+    ["Invited", "Invited gig", "Applied gig"], ["Confirmed", "Confirmed gig", "Completed gig"],
     ["Completed", "Completed gig", "Confirmed gig"],
   ])("filters %s gigs in place", async (filter, included, excluded) => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-    await press(filter);
+    await selectOnly(filter);
     expect(text()).toContain(included);
     expect(text()).not.toContain(excluded);
     expect(renderer?.root.findByProps({ title: filter }).props.accessibilityState.selected).toBe(true);
+  });
+
+  it("combines selected filters and shows nothing when none are selected", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([
+      application, { ...application, id: "declined", eventId: "invited", status: "declined" },
+    ]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    expect(renderer?.root.findAllByProps({ title: "All" })).toHaveLength(0);
+    const filterBar = renderer?.root.findByProps({ accessibilityLabel: "Gig filters" });
+    expect(filterBar?.props.style).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+    expect(filterBar?.children).toHaveLength(6);
+    for (const filter of filters) {
+      const button = renderer?.root.findByProps({ title: filter });
+      expect(button?.parent?.props.style).toMatchObject({ width: "33.333333%" });
+      expect(button?.props.style).toMatchObject({ width: "100%" });
+    }
+    expect(text()).toContain("Invited gig");
+    for (const filter of filters) await press(filter);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Available gig" })).toHaveLength(0);
+    expect(text()).not.toContain("No gigs in this filter.");
+    await press("Open");
+    await press("Applied");
+    expect(text()).toContain("Available gig");
+    expect(text()).toContain("Applied gig");
+    expect(text()).not.toContain("Confirmed gig");
+    expect(renderer?.root.findByProps({ title: "Open" }).props.accessibilityState.selected).toBe(true);
+    expect(renderer?.root.findByProps({ title: "Applied" }).props.accessibilityState.selected).toBe(true);
+    await press("Open");
+    expect(text()).not.toContain("Available gig");
+    expect(text()).toContain("Applied gig");
+    await press("Applied");
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Available gig" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Applied gig" })).toHaveLength(0);
+    expect(text()).not.toContain("No gigs in this filter.");
+  });
+
+  it("shows cancelled events, applications and bookings for the band in the Cancelled filter", async () => {
+    backend.marketplace.getEvents.mockResolvedValue([
+      { ...event, id: "cancelled-event", title: "Cancelled event", status: "cancelled",
+        cancelledAt: event.startsAt, statusBeforeCancellation: "open" },
+      { ...event, id: "cancelled-application", title: "Cancelled application" },
+      { ...event, id: "cancelled-booking", title: "Cancelled booking" },
+      { ...event, id: "other-cancelled", title: "Another band's cancellation", status: "cancelled",
+        cancelledAt: event.startsAt, statusBeforeCancellation: "open" },
+      event,
+    ]);
+    backend.marketplace.getApplications.mockResolvedValue([
+      { ...application, id: "cancelled-app", eventId: "cancelled-application", status: "cancelled" },
+      { ...application, id: "other-app", eventId: "other-cancelled", bandId: "other-band", status: "cancelled" },
+    ]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([
+      { ...booking, id: "event-booking", eventId: "cancelled-event" },
+      { ...booking, id: "cancelled-booking", eventId: "cancelled-booking", status: "cancelled" },
+    ]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await selectOnly("Cancelled");
+    expect(text()).toContain("Cancelled event");
+    expect(text()).toContain("Cancelled application");
+    expect(text()).toContain("Cancelled booking");
+    expect(text()).not.toContain("Another band's cancellation");
+    expect(text()).not.toContain("Available gig");
+  });
+
+  it("preserves filter choices on refresh and resets them for a different band", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await selectOnly("Open");
+    await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
+    expect(renderer?.root.findByProps({ title: "Applied" }).props.accessibilityState.selected).toBe(false);
+    await act(async () => { renderer?.update(<BandGigsScreen {...props()} account={{ ...band, id: "other-band" }} />); });
+    for (const filter of filters) {
+      expect(renderer?.root.findByProps({ title: filter }).props.accessibilityState.selected).toBe(true);
+    }
   });
 
   it.each(["pending", "invited", "accepted", "declined", "cancelled"] as const)(
@@ -112,7 +191,7 @@ describe("band gig feed", () => {
       backend.marketplace.getApplications.mockResolvedValue([]);
       backend.marketplace.getBookingHistory.mockResolvedValue([]);
       await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-      await press("Available");
+      await selectOnly("Open");
       expect(text()).toContain("Available gig");
 
       backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id, status }]);
@@ -128,13 +207,14 @@ describe("band gig feed", () => {
   it("keeps a gig available when only another band has applied", async () => {
     backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id, bandId: "other-band" }]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-    await press("Available");
+    await selectOnly("Open");
     expect(text()).toContain("Available gig");
   });
 
   it("opens gig details, applies to an available slot and isolates invitation actions to that gig", async () => {
     backend.marketplace.respondToInvitation.mockResolvedValue(undefined);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await selectOnly("Open", "Invited");
     await open("Available gig");
     expect(text()).toContain("Live music");
     await press("Apply");
@@ -154,23 +234,24 @@ describe("band gig feed", () => {
     backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited" }]);
     const list = renderer?.root.findAllByType("ScrollView").find((node) => node.props.refreshControl);
     await act(async () => { list?.props.refreshControl.props.onRefresh(); });
-    await press("Invitations");
     expect(text()).toContain("Applied gig");
     expect(text()).toContain("awaiting your response");
   });
 
   it("reflects application, invitation and booking transitions after refresh", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-    await press("Applied");
+    await selectOnly("Applied");
     expect(text()).toContain("Applied gig");
     backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: event.startsAt }]);
     await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
     expect(text()).not.toContain("Applied gig");
-    await press("Invitations");
+    await press("Invited");
     expect(text()).toContain("Applied gig");
     backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "accepted" }]);
     backend.marketplace.getBookingHistory.mockResolvedValue([{ ...booking, eventId: "applied" }]);
     await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={2} />); });
+    await press("Applied");
+    await press("Invited");
     await press("Confirmed");
     expect(text()).toContain("Applied gig");
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, id: "applied", title: "Applied gig", status: "completed" }]);

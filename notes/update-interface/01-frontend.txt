@@ -646,3 +646,43 @@ Allow the band to switch between filters without navigating away from the dashbo
 - Do not modify the old Vite web preview or introduce iOS changes.
 
 Complete the implementation rather than leaving placeholder screens or unfinished navigation. Report changed files, test results and any genuine blockers.
+
+==========
+RESPONSE
+========
+
+Implemented the band-only gigs feed, filters, gig details and invitation actions.
+
+**Incomplete:** Gig conversations and unread indicators require messaging functionality that does not currently exist.
+
+Native tests: **285 passed**. Typecheck passed. Android visual testing was not performed.
+
+Changed: `BandGigsScreen.tsx`, `BandGigsScreen.test.tsx`, `DashboardScreen.tsx`, `DashboardScreen.test.tsx`, `ApplicationsScreen.tsx`, `App.tsx`, and `App.test.tsx`.
+
+=======
+PROMPT
+=======
+
+On band dashboard, change to allow multiple selection and remove ALL button. Change AVAILABLE to OPEN and INVITATIONS to INVITED. Do not allow them to overflow offscreen - put them on two rows if they do not all fit on one.
+
+========
+RESPONSE
+=============
+
+Updated the band filters: multi-select, Open and Invited labels, and wrapping instead of horizontal scrolling.
+
+17 tests and typecheck passed. Android visual verification remains outstanding.
+
+===========
+PROMPT
+==========
+
+Add a Cancelled filter to the right of Completed and arrange the filters as two rows of three buttons, expanded to fill the rows.
+
+======
+RESPONSE
+=======
+
+Added the Cancelled filter and arranged all six buttons in two full-width rows.
+
+19 tests and typecheck passed. Android visual verification remains outstanding.

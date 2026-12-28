@@ -15,7 +15,7 @@ type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & 
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
     "getEvents" | "getApplications" | "getBookingHistory" | "invite" | "respondToInvitation">;
 };
-type Filter = "All" | "Available" | "Applied" | "Invitations" | "Confirmed" | "Completed";
+type Filter = "Open" | "Applied" | "Invited" | "Confirmed" | "Completed" | "Cancelled";
 type Gig = {
   id: string;
   event?: LiveEvent;
@@ -30,7 +30,7 @@ type State = { accountId?: string; backend?: Backend } & (
   | { status: "loaded"; data: Data }
 );
 
-const filters: Filter[] = ["All", "Available", "Applied", "Invitations", "Confirmed", "Completed"];
+const filters: Filter[] = ["Open", "Applied", "Invited", "Confirmed", "Completed", "Cancelled"];
 
 function buildGigs(data: Data, accountId: string): Gig[] {
   const applications = data.applications.filter((item) => item.bandId === accountId);
@@ -42,14 +42,16 @@ function buildGigs(data: Data, accountId: string): Gig[] {
     const event = data.events.find((item) => item.id === id);
     const ownApplications = applications.filter((item) => item.eventId === id);
     const ownBookings = bookings.filter((item) => item.eventId === id);
-    const categories: Filter[] = ["All"];
-    if (event && available.some((item) => item.id === id) && ownApplications.length === 0) categories.push("Available");
+    const categories: Filter[] = [];
+    if (event && available.some((item) => item.id === id) && ownApplications.length === 0) categories.push("Open");
     if (event?.status !== "completed" && ownApplications.some((item) => item.status === "pending")) categories.push("Applied");
-    if (event?.status !== "completed" && ownApplications.some((item) => item.status === "invited")) categories.push("Invitations");
+    if (event?.status !== "completed" && ownApplications.some((item) => item.status === "invited")) categories.push("Invited");
     if (event?.status !== "completed" && ownBookings.some((item) => item.status === "confirmed")) categories.push("Confirmed");
     if (event?.status === "completed" && (ownApplications.length > 0 || ownBookings.length > 0)) categories.push("Completed");
+    if (event?.status === "cancelled" || ownApplications.some((item) => item.status === "cancelled") ||
+      ownBookings.some((item) => item.status === "cancelled")) categories.push("Cancelled");
     return { id, event, applications: ownApplications, bookings: ownBookings, filters: categories };
-  }).filter((gig) => gig.filters.length > 1 || gig.applications.length > 0 || gig.bookings.length > 0)
+  }).filter((gig) => gig.filters.length > 0 || gig.applications.length > 0 || gig.bookings.length > 0)
     .sort((a, b) => (a.event?.startsAt ?? a.bookings[0]?.startsAt ?? "")
       .localeCompare(b.event?.startsAt ?? b.bookings[0]?.startsAt ?? ""));
 }
@@ -65,10 +67,10 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<Filter>("All");
+  const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
 
-  useEffect(() => { setFilter("All"); setSelectedId(undefined); }, [accountId, backend]);
+  useEffect(() => { setSelectedFilters(filters); setSelectedId(undefined); }, [accountId, backend]);
   useEffect(() => {
     if (!focused || !selectedId) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -128,7 +130,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
           : `Application ${application.status}`}
       </Text>)}
       {gig.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>Booking {booking.status}</Text>)}
-      {gig.applications.length === 0 && gig.bookings.length === 0 && <Text style={themeStyles.text}>Available</Text>}
+      {gig.applications.length === 0 && gig.bookings.length === 0 && <Text style={themeStyles.text}>Open</Text>}
     </>;
   };
 
@@ -156,13 +158,18 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
       </>} />;
   }
 
-  const visible = gigs.filter((gig) => gig.filters.includes(filter));
+  // Historical gigs may not match any individual status filter.
+  const visible = selectedFilters.length === filters.length ? gigs
+    : gigs.filter((gig) => selectedFilters.some((filter) => gig.filters.includes(filter)));
   return <View style={styles.container}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar} contentContainerStyle={styles.filters}
-      accessibilityLabel="Gig filters">
-      {filters.map((item) => <Button key={item} color={item === filter ? colors.primary : colors.card}
-        title={item} accessibilityState={{ selected: item === filter }} onPress={() => setFilter(item)} />)}
-    </ScrollView>
+    <View style={styles.filters} accessibilityLabel="Gig filters">
+      {filters.map((item) => <View key={item} style={styles.filterCell}>
+        <Button color={selectedFilters.includes(item) ? colors.primary : colors.card}
+          title={item} style={styles.filterButton} fitText accessibilityState={{ selected: selectedFilters.includes(item) }}
+          onPress={() => setSelectedFilters((previous) => previous.includes(item)
+            ? previous.filter((filter) => filter !== item) : [...previous, item])} />
+      </View>)}
+    </View>
     <ScrollView style={styles.list} contentContainerStyle={styles.content} refreshControl={
       <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
         refreshing={refreshing} enabled={focused} onRefresh={() => {
@@ -170,7 +177,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
           setAttempt((value) => value + 1);
         }} />
     }>
-      {visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
+      {selectedFilters.length > 0 && visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
       {visible.map((gig) => <Pressable key={gig.id} accessibilityRole="button"
         accessibilityLabel={`Open gig ${title(gig)}`} onPress={() => setSelectedId(gig.id)} style={styles.card}>
         {summary(gig)}
@@ -181,8 +188,9 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
 
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0 },
-  filterBar: { flexGrow: 0 },
-  filters: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: "center" },
+  filters: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 4 },
+  filterCell: { width: "33.333333%", padding: 4 },
+  filterButton: { width: "100%" },
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
