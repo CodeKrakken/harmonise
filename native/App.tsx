@@ -388,10 +388,6 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 refreshVersion={eventsVersion}
                 onReviews={() => props.navigation.navigate("Reviews")}
                 renderContent={(section, active) => {
-                  if (section === "gigs") return <EventsScreen account={account} backend={backend}
-                    refreshVersion={eventsVersion} active={active}
-                    onManageEvents={() => props.navigation.navigate("ManageEvents")}
-                    onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
                   const accountId = account?.id;
                   const accountType = account?.accountType;
                   const isCurrentAccount = () => sessionActive.current && !!accountId &&
@@ -402,6 +398,17 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                   const onMutationError = (message: string) => {
                     if (isCurrentAccount()) setEventError(message);
                   };
+                  if (section === "gigs") {
+                    if (accountType === "promoter") return <ManageEventsScreen key={`${accountId}:${accountType}`}
+                      account={account} marketplace={backend.marketplace} active={active}
+                      onSaveFailed={onMutationError} onEventChanged={() => {
+                        if (isCurrentAccount()) { setEventError(""); onMarketplaceChanged(); }
+                      }} />;
+                    return <EventsScreen account={account} backend={backend}
+                      refreshVersion={eventsVersion} active={active}
+                      onManageEvents={() => props.navigation.navigate("ManageEvents")}
+                      onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
+                  }
                   if (account?.accountType === "venue") return <VenueBookingsScreen
                     key={`${account.id}:${account.accountType}`} account={account} backend={backend}
                     active={active} refreshVersion={eventsVersion}

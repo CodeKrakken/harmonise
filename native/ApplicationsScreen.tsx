@@ -117,6 +117,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   if (!accountId) return <Text style={themeStyles.text}>Only bands and promoters can view applications.</Text>;
   const current = state.accountId === accountId && state.role === role;
+  const promoterApplications = role === "promoter" && view === "applications";
   const visibleApplications = current && state.status === "loaded"
     ? state.applications.filter((application) => {
       const invited = !!application.invitedAt || application.status === "invited";
@@ -137,7 +138,8 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     {current && state.status === "loaded" && state.missingDetails &&
       <Text style={themeStyles.text}>Some application details are unavailable. Refresh before taking action.</Text>}
     {current && state.status === "loaded" && (visibleApplications.length === 0 && !state.missingDetails
-      ? <Text style={themeStyles.secondaryText}>{view === "invitations" ? "No invitations yet." : "No applications yet."}</Text>
+      ? <Text style={themeStyles.secondaryText}>{view === "invitations" ? "No invitations yet."
+        : promoterApplications ? "No new applications" : "No applications yet."}</Text>
       : visibleApplications.map((application) => {
         const event = state.events.find((item) => item.id === application.eventId);
         const slot = event?.slots.find((item) => item.id === application.slotId);
@@ -146,11 +148,14 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           (item.status === "invited" || item.status === "accepted"));
         return <View style={styles.card} key={application.id}>
           <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
-          {event && <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
-          <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>
-          {slot && <Text style={themeStyles.text}>{slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>}
+          {event && (promoterApplications ? <>
+            <Text style={themeStyles.text}>{formatGigTime(event.startsAt)}</Text>
+            <Text style={themeStyles.text}>{event.location}</Text>
+          </> : <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>)}
+          {!promoterApplications && <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>}
+          {slot && <Text style={themeStyles.text}>{promoterApplications ? "" : `${slot.genre} - `}{slot.startTime} - {slot.durationMinutes} minutes</Text>}
           {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
-          <Text style={themeStyles.text}>Application status: {application.status}</Text>
+          {!promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
           {application.invitedAt && <Text style={themeStyles.text}>Invited: {view === "invitations"
             ? formatGigTime(application.invitedAt) : formatLondonEventTime(application.invitedAt)}</Text>}
@@ -158,13 +163,15 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
             ? formatGigTime(application.respondedAt) : formatLondonEventTime(application.respondedAt)}</Text>}
           {application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
-            : slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
+            : !promoterApplications && slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
           {application.status === "accepted" && application.booking?.status === "confirmed" &&
-            <Button color={colors.card} title={`View confirmed bookings for ${application.booking.slotTitle}`} onPress={onViewBookings} />}
+            <Button color={colors.card} title={promoterApplications ? "View confirmed bookings" : `View confirmed bookings for ${application.booking.slotTitle}`}
+              onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
             slot?.status === "available" && (anotherInvited
               ? <Text style={themeStyles.text}>Another invitation is active for this slot.</Text>
-              : <Button color={colors.primary} title={`Invite ${application.bandName} for ${slot.title}`} disabled={busy}
+              : <Button color={colors.primary} title={promoterApplications ? `Invite ${application.bandName}` : `Invite ${application.bandName} for ${slot.title}`}
+                accessibilityLabel={promoterApplications ? `Invite ${application.bandName} for ${event.title}, ${slot.startTime}` : undefined} disabled={busy}
                 onPress={() => void update(application, "invite")} />)}
           {role === "band" && application.status === "invited" && <>
               {event?.status === "open" && slot?.status === "available" &&

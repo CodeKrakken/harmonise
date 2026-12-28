@@ -102,9 +102,10 @@ const arrangements: { type: FinancialTerms["type"]; label: string }[] = [
   { type: "no_guarantee", label: "No guarantee" },
 ];
 
-function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed }: {
+function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused }: {
   account: LocalAccount; marketplace: Marketplace; initialEvent?: LiveEvent;
   onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
+  focused: boolean;
 }) {
   const [eventId] = useState(() => initialEvent?.id ?? crypto.randomUUID());
   const [title, setTitle] = useState(initialEvent?.title ?? "");
@@ -120,6 +121,8 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
   const [error, setError] = useState("");
   const saving = useRef(false);
   const mounted = useRef(true);
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -185,7 +188,7 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       const message = cause instanceof Error ? cause.message : "Could not save the event.";
       const explanation = `${message} If a save was attempted, check your events before retrying.`;
       if (mounted.current) setError(explanation);
-      else onSaveFailed(explanation);
+      if (!mounted.current || !focusedRef.current) onSaveFailed(explanation);
     } finally {
       saving.current = false;
       if (mounted.current) setBusy(false);
@@ -241,11 +244,13 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
   </View>;
 }
 
-function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed }: {
+function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed, active = true }: {
   account: LocalAccount | undefined; marketplace: Marketplace; onEventChanged: () => void;
   onSaveFailed: (message: string) => void;
+  active?: boolean;
 }) {
-  const focused = useIsFocused();
+  const screenFocused = useIsFocused();
+  const focused = screenFocused && active;
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [editor, setEditor] = useState<{ kind: "create" } | { kind: "edit"; event: LiveEvent }>();
@@ -336,7 +341,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     <Text style={[themeStyles.text, styles.title]}>Manage events</Text>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
-      onSaveFailed={onSaveFailed}
+      onSaveFailed={onSaveFailed} focused={focused}
       onCancel={() => { setEditor(undefined); setAttempt((value) => value + 1); }}
       onSaved={(message) => {
         onEventChanged();

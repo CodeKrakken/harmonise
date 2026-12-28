@@ -752,19 +752,24 @@ describe("native Clerk authentication", () => {
         .toContain(`Applications view ${view}`);
     });
 
-    it("navigates from event discovery to promoter management and back", async () => {
+    it("shows promoter event management in the dashboard content", async () => {
       mocks.auth.isSignedIn = true;
       mocks.loadAccount.mockResolvedValue({
         id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
       });
       await renderApp();
       await press("Gigs");
-      await press("Manage your events");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
+      const main = renderer.root.findByProps({ testID: "dashboard-content" });
+      expect(JSON.stringify(main.findAllByType("Text").map((node) => node.children))).toContain("Promoter management screen");
+      expect(JSON.stringify(renderer.toJSON())).not.toContain("Events discovery screen");
       await press("Simulate event save");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Event version 1");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Dashboard version 1");
+      await press("Applications");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Applications view applications");
+      await press("Gigs");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
     });
 
     it("surfaces and dismisses a save failure after leaving event management", async () => {

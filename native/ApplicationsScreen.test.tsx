@@ -204,6 +204,33 @@ describe("band application submission", () => {
 });
 
 describe("applications and invitations", () => {
+  it("presents promoter applications without removed details and keeps invite working", async () => {
+    marketplace.getApplications.mockResolvedValue([application]);
+    await act(async () => { renderer = create(<ApplicationsScreen account={promoter} marketplace={marketplace} view="applications"
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
+    const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
+    expect(texts).toContain("19:00 Monday 1 July 2030");
+    expect(texts).toContain("London");
+    expect(texts).toContain("19:00 - 45 minutes");
+    expect(content()).not.toContain("Opening act");
+    expect(content()).not.toContain("Jazz");
+    expect(content()).not.toContain("Application status:");
+    expect(content()).not.toContain("Slot terms:");
+    expect(renderer?.root.findByProps({ title: "Invite The Band" }).props.accessibilityLabel)
+      .toBe("Invite The Band for Live show, 19:00");
+    await press("Invite The Band");
+    expect(marketplace.invite).toHaveBeenCalledWith(application.id);
+  });
+
+  it("shows the promoter-specific empty message without changing band applications", async () => {
+    const screen = (account: LocalAccount) => <ApplicationsScreen account={account} marketplace={marketplace} view="applications"
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />;
+    await act(async () => { renderer = create(screen(promoter)); });
+    expect(content()).toContain("No new applications");
+    await act(async () => { renderer?.update(screen(band)); });
+    expect(content()).toContain("No applications yet.");
+  });
+
   it.each([band, promoter])("filters $accountType applications and invitation history", async (account) => {
     marketplace.getApplications.mockResolvedValue([
       application,

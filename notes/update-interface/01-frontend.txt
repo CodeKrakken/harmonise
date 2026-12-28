@@ -507,3 +507,34 @@ RESPONSE
 Removed the dropdown username and made the Profile/Dashboard button match the H button’s square size.
 
 Header tests and TypeScript checks pass. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Promoter dashboard 
+
+Gigs
+Clicking Gigs should open ManageEvent screen in content area
+
+Applications
+Display time as it appears on Gig lit
+Put location on separate line from time and date
+Remove genre
+Remove slot title
+Remove 'Application status: ...'
+Remove 'Slot terms: ...'
+Change 'No applications yet.' to 'No new applications'
+
+==========
+RESPONSE
+========
+
+Updated the promoter dashboard’s Gigs and Applications views.
+
+TypeScript and all 261 native tests pass. Android visual verification remains outstanding.
+
+=========
+PROMPT
+=======
+

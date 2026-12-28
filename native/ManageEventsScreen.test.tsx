@@ -316,4 +316,21 @@ describe("native promoter event management", () => {
     expect(onSaveFailed).toHaveBeenCalledWith(expect.stringContaining("Backend unavailable"));
     expect(onEventChanged).not.toHaveBeenCalled();
   });
+
+  it("reports a save failure while the dashboard section is hidden and preserves the draft", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    marketplace.publish.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    await act(async () => { renderer?.update(<ManageEventsScreen account={promoter} marketplace={marketplace}
+      onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} active={false} />); });
+    await act(async () => { reject?.(new Error("Backend unavailable")); });
+    expect(onSaveFailed).toHaveBeenCalledWith(expect.stringContaining("Backend unavailable"));
+    await act(async () => { renderer?.update(<ManageEventsScreen account={promoter} marketplace={marketplace}
+      onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} />); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
+    expect(content()).toContain("Backend unavailable");
+  });
 });
