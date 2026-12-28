@@ -600,16 +600,49 @@ All 275 native tests and TypeScript checks passed.
 PROMPT
 ======
 
-General
+Redesign the **band dashboard** in the native Harmonise app to make gigs the single central organising concept.
 
-when a user logs into their dashboard, it should diplay the content group (gigs, applications, invitations) that was most recently updated.
-All gig card headers should follow this pattern - all centred horizontally - Row 1 - Day and date, Row 2 - title, Row 3 - description, Row 4 - Promoter - promoter name and rating/'not yet rated'.
+### 1. Main dashboard
+- Replace the separate Gigs, Applications and Invitations navigation with a single unified gigs feed.
+- Display all gigs relevant to the band, including available, applied-for, invited, confirmed and completed gigs.
+- Keep the existing dashboard header, H account menu and reputation stars.
+- Give the gigs feed as much available screen space as possible.
 
-Band dashboard gig card
+### 2. Gig cards
+Each card should clearly display:
+- Gig title, promoter and venue.
+- Date and location.
+- Current booking/application status.
+- Communication status, including unread messages or outstanding responses.
+- Any relevant invitation or application updates.
 
-Gig card slot buttons must have start and end times on one line.
-shrink Apply button to fit content.
-Do not display 'Fixed fee' on slot cards.
-when there is only one slot on gig card, show it as selected with red box.
+Communication indicators must relate to the specific gig conversation.
 
-Band dashboard application card
+### 3. Filters
+Add filters to the gigs feed for:
+- Available gigs
+- Applied
+- Invitations
+- Confirmed
+- Completed
+
+Allow the band to switch between filters without navigating away from the dashboard.
+
+### 4. Gig details and communication
+- Tapping a gig opens its existing detail view.
+- Make the associated promoter conversation accessible directly from that gig.
+- Preserve all existing messaging, application, invitation, booking and cancellation functionality.
+- Clearly distinguish unread messages from messages awaiting a response.
+
+### 5. Implementation requirements
+- Apply this redesign to band accounts only.
+- Do not change promoter or venue dashboards.
+- Preserve existing backend operations, permissions, account isolation and data structures.
+- Reuse existing screens and components where appropriate rather than duplicating functionality.
+- Do not remove underlying application or invitation functionality; integrate it into the gig-centred interface.
+- Preserve the black background, white text and red buttons.
+- Update relevant tests and run the complete native test suite and TypeScript checks.
+- Test all gig statuses and filters, including transitions between application, invitation and confirmed booking states.
+- Do not modify the old Vite web preview or introduce iOS changes.
+
+Complete the implementation rather than leaving placeholder screens or unfinished navigation. Report changed files, test results and any genuine blockers.
