@@ -93,6 +93,8 @@ describe("native venue bookings", () => {
     expect(content()).toContain("2030-07-01");
     expect(content()).toContain("Concert");
     expect(content()).toContain("London");
+    expect(content()).toContain("19:00, Monday 01/07/30");
+    expect(content()).toContain("12:00, Monday 01/01/29");
     expect(content()).toContain("pending");
     expect(content()).not.toContain("Private event");
     expect(backend.marketplace.getVenueAvailability).toHaveBeenCalledWith(venue.id);

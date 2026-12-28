@@ -71,7 +71,7 @@ describe("native confirmed bookings", () => {
     await renderBookings();
     expect(content()).toContain("Original event title");
     expect(content()).toContain("Original slot title");
-    expect(content()).toContain("2030");
+    expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).not.toContain("2031");
     expect(content()).toContain("19:30");
     expect(content()).toContain("London");

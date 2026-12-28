@@ -13,7 +13,7 @@ import {
 } from "react-native";
 
 import type { SharedTicketReservation, TicketInventory } from "../backend/hasura/ticketStore";
-import { formatLondonEventTime } from "../shared.functions";
+import { formatDateTime } from "./formatDateTime";
 import type { LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -462,7 +462,7 @@ function TicketingScreen({ account, backend, eventId: requestedEventId, refreshV
     <View style={styles.card}>
       <Text style={[themeStyles.text, styles.heading]}>{selected.title}</Text>
       {owner && <Text style={themeStyles.text}>Promoter ticket management</Text>}
-      <Text style={themeStyles.text}>{formatLondonEventTime(selected.startsAt)} · {selected.location}</Text>
+      <Text style={themeStyles.text}>{formatDateTime(selected.startsAt)} · {selected.location}</Text>
       <Text style={themeStyles.text}>Reservations only. No payment is collected.</Text>
     </View>
     {notice && <Text style={notice.error ? themeStyles.error : themeStyles.success} accessibilityLiveRegion="polite">{notice.text}</Text>}

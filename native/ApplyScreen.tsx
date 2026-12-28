@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput } from "reac
 
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
-import { formatGigTime } from "./formatGigTime";
+import { formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "apply">;
@@ -121,7 +121,7 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
             ? <Text style={themeStyles.text}>Event or slot details are unavailable.</Text>
             : <>
               <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-              <Text style={themeStyles.text}>{formatGigTime(event.startsAt)}</Text>
+              <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
               <Text style={themeStyles.text}>{event.location}</Text>
               <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>
               <Text style={themeStyles.text}>{formatSlotFee(slot.financialTerms)}</Text>

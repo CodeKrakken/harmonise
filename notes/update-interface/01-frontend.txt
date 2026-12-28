@@ -538,3 +538,18 @@ TypeScript and all 261 native tests pass. Android visual verification remains ou
 PROMPT
 =======
 
+Use this format for all time and date display: HH:mm, Day dd/mm/yy (example - 12:34, Monday 28/12/26)
+
+========
+RESPONSE
+========
+
+Updated native date-time displays to use the requested format via `formatDateTime.ts`. They continue to use London time.
+
+All 263 native tests and TypeScript checks passed. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Remove all displayed instances of slot title and genre. I will later remove these attributes from the codebase entirely, but for now let's just not display them.

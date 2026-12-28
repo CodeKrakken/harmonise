@@ -112,6 +112,7 @@ describe("native ticketing", () => {
   it("shows availability and lets an attendee reserve tickets without fetching private orders", async () => {
     await renderScreen(band, event.id);
     expect(content()).toContain("General");
+    expect(content()).toContain("19:00, Thursday 01/01/99");
     expect(content()).toContain("17 remaining");
     expect(content()).toContain("No payment is collected");
     expect(backend.ticketing.getReservations).not.toHaveBeenCalled();

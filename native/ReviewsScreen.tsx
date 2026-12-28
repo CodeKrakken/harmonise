@@ -12,7 +12,7 @@ import {
 
 import type { SharedReview } from "../backend/hasura/reviewStore";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Reputation, ReviewRatings } from "../shared.types";
-import { formatLondonEventTime } from "../shared.functions";
+import { formatDateTime } from "./formatDateTime";
 import type { createNativeBackend } from "./backend";
 
 type NativeBackend = ReturnType<typeof createNativeBackend>;
@@ -251,7 +251,7 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
         <View style={styles.card} key={review.id}>
           <Text style={themeStyles.text}>{state.events.find((event) => event.id === review.eventId)?.title ?? "Completed event"}</Text>
           <Text style={themeStyles.text}>Reviewed by {review.reviewerId}</Text>
-          <Text style={themeStyles.text}>{formatLondonEventTime(review.createdAt)}</Text>
+          <Text style={themeStyles.text}>{formatDateTime(review.createdAt)}</Text>
           {ratingFields.map(({ key, label }) =>
             <Text style={themeStyles.text} key={key}>{label}: {review.ratings[key]}/5</Text>)}
           <Text style={themeStyles.text}>{review.feedback}</Text>
@@ -263,7 +263,7 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
       {submitted.length === 0 ? <Text style={themeStyles.secondaryText}>No submitted reviews yet.</Text> : submitted.map((review) => (
         <View style={styles.card} key={review.id}>
           <Text style={themeStyles.text}>Review for {review.revieweeId}</Text>
-          <Text style={themeStyles.text}>{formatLondonEventTime(review.createdAt)}</Text>
+          <Text style={themeStyles.text}>{formatDateTime(review.createdAt)}</Text>
           <Text style={themeStyles.text}>{review.feedback}</Text>
         </View>
       ))}
@@ -282,7 +282,7 @@ function ReviewsScreen({ account, backend, refreshVersion = 0 }: {
         <Text style={themeStyles.secondaryText}>No eligible reviews to submit.</Text>}
       {targets.map((target) => <View style={styles.card} key={target.key}>
         <Text style={[themeStyles.text, styles.heading]}>{`Review ${target.name} for ${target.event.title}`}</Text>
-        <Text style={themeStyles.text}>{formatLondonEventTime(target.event.startsAt)}</Text>
+        <Text style={themeStyles.text}>{formatDateTime(target.event.startsAt)}</Text>
         {ratingFields.map(({ key, label }) => <View key={key} style={styles.rating}>
           <Text style={themeStyles.text}>{label}</Text>
           <View style={styles.ratingOptions}>

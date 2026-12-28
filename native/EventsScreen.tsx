@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { filterAvailableEvents } from "../shared.functions";
 import type { LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
-import { formatGigTime } from "./formatGigTime";
+import { formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 
 type NativeBackend = ReturnType<typeof createNativeBackend>;
@@ -82,7 +82,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
             return (
               <View key={event.id} style={styles.card}>
                 <Text style={[themeStyles.text, styles.heading, styles.gigTitle]}>{event.title}</Text>
-                <Text style={[themeStyles.text, styles.centred]}>{formatGigTime(event.startsAt)}</Text>
+                <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
                 <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
                 <Text style={[themeStyles.text, styles.centred]}>Promoter: {promoter?.name || "Promoter profile unavailable"}</Text>
                 <View style={styles.slots}>

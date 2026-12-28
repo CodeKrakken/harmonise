@@ -3,7 +3,8 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
+import { formatFinancialTerms } from "../shared.functions";
+import { formatDateTime } from "./formatDateTime";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Profile, VenueBookingRequest } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -89,17 +90,17 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
         return <View style={styles.card} key={booking.id}>
           <Text style={[themeStyles.text, styles.heading]}>{booking.eventTitle}</Text>
           <Text style={themeStyles.text}>Booking status: {status}</Text>
-          <Text style={themeStyles.text}>Booked event date: {formatLondonEventTime(booking.startsAt)}</Text>
+          <Text style={themeStyles.text}>Booked event date: {formatDateTime(booking.startsAt)}</Text>
           <Text style={themeStyles.text}>Booked slot: {booking.slotTitle}</Text>
           <Text style={themeStyles.text}>Band: {booking.bandName}</Text>
           {role !== "promoter" && <Text style={themeStyles.text}>Promoter: {promoter?.name ?? "Profile unavailable"}</Text>}
           {role !== "band" && band && <Text style={themeStyles.text}>Current band profile: {band.name}</Text>}
           <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
           {event ? <>
-            <Text style={themeStyles.text}>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+            <Text style={themeStyles.text}>Current event date and location: {formatDateTime(event.startsAt)} - {event.location}</Text>
             {slot && <Text style={themeStyles.text}>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>}
             {booking.status === "cancelled" && event.cancelledAt &&
-              <Text style={themeStyles.text}>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
+              <Text style={themeStyles.text}>Event cancelled: {formatDateTime(event.cancelledAt)}</Text>}
           </> : <Text style={themeStyles.text}>Current event details unavailable; completion status cannot be determined.</Text>}
           {booking.status === "cancelled" && <Text style={themeStyles.text}>Cancellation reason and booking cancellation time are not available.</Text>}
         </View>;
@@ -114,12 +115,12 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
           {role === "promoter" && <Text style={themeStyles.text}>Venue: {venue?.name ?? "Profile unavailable"}</Text>}
           <Text style={themeStyles.text}>Venue request status: {request.status}</Text>
           {request.statusBeforeCancellation && <Text style={themeStyles.text}>Status before cancellation: {request.statusBeforeCancellation}</Text>}
-          <Text style={themeStyles.text}>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
-          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
-          {event ? <Text style={themeStyles.text}>Current event date and location: {formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          <Text style={themeStyles.text}>Requested: {formatDateTime(request.requestedAt)}</Text>
+          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(request.respondedAt)}</Text>}
+          {event ? <Text style={themeStyles.text}>Current event date and location: {formatDateTime(event.startsAt)} - {event.location}</Text>
             : <Text style={themeStyles.text}>Current event details unavailable.</Text>}
           {request.status === "cancelled" && event?.cancelledAt &&
-            <Text style={themeStyles.text}>Event cancelled: {formatLondonEventTime(event.cancelledAt)}</Text>}
+            <Text style={themeStyles.text}>Event cancelled: {formatDateTime(event.cancelledAt)}</Text>}
           {request.status === "cancelled" && <Text style={themeStyles.text}>Cancellation reason and request cancellation time are not available.</Text>}
         </View>;
       })}

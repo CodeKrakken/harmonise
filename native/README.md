@@ -26,8 +26,9 @@ open events with available slots and their promoters, refreshing on focus and
 after relevant changes. Promoters can create events and manage their own open events and
 slots through the authenticated marketplace adapter. The native marketplace
 screens have not been verified against live services.
-Events and invitation timestamps currently use London time. Per-location time
-zones are not yet available because events do not store a time zone.
+Date-time displays use `HH:mm, Day dd/mm/yy` in London time. Per-location time
+zones are not yet available because events do not store a time zone. Date-only
+availability and time-only slot values retain their original formats.
 Bands can apply to available slots and review applications and invitations;
 promoters can review applications to their events and invite applicants.
 An invitation can only be sent for an existing pending application, and the

@@ -3,9 +3,10 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { formatFinancialTerms, formatLondonEventTime, londonWallTime, validateEvent } from "../shared.functions";
+import { formatFinancialTerms, londonWallTime, validateEvent } from "../shared.functions";
 import type { FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
 import type { createNativeBackend } from "./backend";
+import { formatDateTime } from "./formatDateTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "publish" | "edit" | "cancel">;
 type SlotDraft = {
@@ -204,9 +205,9 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
       onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />
     {time.status === "ambiguous" && time.instants.map((instant, index) =>
-      <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatLondonEventTime(instant)})`}
+      <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
-    {occurrence !== "" && <Text style={themeStyles.text}>Selected: {formatLondonEventTime(occurrence)}</Text>}
+    {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
     <Field label="Location" value={location} onChange={setLocation} busy={busy} />
     <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric />
@@ -365,7 +366,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         ? <Text style={themeStyles.text}>You have not published any events.</Text>
         : state.events.map((event) => <View key={event.id} style={styles.card}>
           <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-          <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>
           <Text style={themeStyles.text}>Status: {event.status}</Text>
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
             <Text style={themeStyles.text}>{slot.title} - {slot.genre} - {slot.status}</Text>

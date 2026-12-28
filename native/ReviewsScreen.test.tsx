@@ -110,6 +110,7 @@ describe("native reviews and reputation", () => {
     await renderScreen(band);
     expect(content()).toContain("4.5 from 2 reviews");
     expect(content()).toContain("Great event.");
+    expect(content()).toContain("19:00, Saturday 01/01/00");
     expect(backend.reviews.getForProfile).toHaveBeenCalledWith(band.id);
     expect(backend.reviews.getReputationFor).toHaveBeenCalledWith(band.id);
   });

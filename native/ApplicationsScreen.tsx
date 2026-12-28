@@ -3,11 +3,11 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
+import { formatFinancialTerms } from "../shared.functions";
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import type { ApplicationView } from "./routes";
-import { formatGigTime } from "./formatGigTime";
+import { formatDateTime } from "./formatDateTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
   "getEvents" | "getApplications" | "invite" | "respondToInvitation">;
@@ -149,18 +149,16 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         return <View style={styles.card} key={application.id}>
           <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
           {event && (promoterApplications ? <>
-            <Text style={themeStyles.text}>{formatGigTime(event.startsAt)}</Text>
+            <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
             <Text style={themeStyles.text}>{event.location}</Text>
-          </> : <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>)}
+          </> : <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>)}
           {!promoterApplications && <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>}
           {slot && <Text style={themeStyles.text}>{promoterApplications ? "" : `${slot.genre} - `}{slot.startTime} - {slot.durationMinutes} minutes</Text>}
           {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
           {!promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
-          {application.invitedAt && <Text style={themeStyles.text}>Invited: {view === "invitations"
-            ? formatGigTime(application.invitedAt) : formatLondonEventTime(application.invitedAt)}</Text>}
-          {application.respondedAt && <Text style={themeStyles.text}>Responded: {view === "invitations"
-            ? formatGigTime(application.respondedAt) : formatLondonEventTime(application.respondedAt)}</Text>}
+          {application.invitedAt && <Text style={themeStyles.text}>Invited: {formatDateTime(application.invitedAt)}</Text>}
+          {application.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(application.respondedAt)}</Text>}
           {application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : !promoterApplications && slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}

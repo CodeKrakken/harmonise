@@ -3,7 +3,8 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
+import { formatFinancialTerms } from "../shared.functions";
+import { formatDateTime } from "./formatDateTime";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -88,7 +89,7 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
         const profile = state.profiles.find((item) => item.id === counterpartId && item.accountType === counterpartType);
         return <View style={styles.card} key={booking.id}>
           <Text style={[themeStyles.text, styles.heading]}>{booking.eventTitle}</Text>
-          <Text style={themeStyles.text}>Event date: {formatLondonEventTime(booking.startsAt)}</Text>
+          <Text style={themeStyles.text}>Event date: {formatDateTime(booking.startsAt)}</Text>
           <Text style={themeStyles.text}>Slot: {booking.slotTitle}</Text>
           <Text style={themeStyles.text}>Booking status: {booking.status}</Text>
           <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>

@@ -238,6 +238,14 @@ describe("native promoter event management", () => {
     await press("Publish event");
     expect(content()).toContain("Choose an occurrence");
     const first = renderer?.root.findAllByType(Button).find((button) => button.props.title.startsWith("First occurrence"));
+    const second = renderer?.root.findAllByType(Button).find((button) => button.props.title.startsWith("Second occurrence"));
+    expect(first?.props.title).toBe("First occurrence (01:30, Sunday 27/10/30)");
+    expect(second?.props.title).toBe("Second occurrence (01:30, Sunday 27/10/30)");
+    await act(async () => { first?.props.onPress(); });
+    expect(content()).toContain("First");
+    expect(content()).toContain("01:30, Sunday 27/10/30");
+    await act(async () => { second?.props.onPress(); });
+    expect(content()).toContain("Second");
     await act(async () => { first?.props.onPress(); });
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({ startsAt: "2030-10-27T00:30:00.000Z" }));

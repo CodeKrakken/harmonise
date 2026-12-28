@@ -83,11 +83,12 @@ describe("native booking history", () => {
     expect(content()).toContain("cancelled");
     expect(content()).toContain("Booked slot");
     expect(content()).toContain("Booked event date");
-    expect(content()).toContain("2030");
+    expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).toContain("Current event date and location");
-    expect(content()).toContain("2031");
+    expect(content()).toContain("19:00, Tuesday 01/07/31");
     expect(content()).toContain("Current location");
     expect(content()).toContain("Event cancelled:");
+    expect(content()).toContain("12:00, Thursday 01/02/29");
     expect(content()).toContain("Cancellation reason and booking cancellation time are not available");
     expect(content()).not.toContain("Private booking");
     expect(content()).not.toContain("Private request");
@@ -95,6 +96,8 @@ describe("native booking history", () => {
       expect(content()).toContain("Venue event");
       expect(content()).toContain("Status before cancellation: ");
       expect(content()).toContain("accepted");
+      expect(content()).toContain("12:00, Monday 01/01/29");
+      expect(content()).toContain("12:00, Tuesday 02/01/29");
     } else {
       expect(backend.marketplace.getVenueRequests).not.toHaveBeenCalled();
     }

@@ -86,7 +86,7 @@ describe("band application submission", () => {
     expect(content()).not.toContain("Opening act");
     expect(content()).not.toContain("Jazz");
     expect(content()).not.toContain("Apply for a slot");
-    expect(content()).toContain("19:00 Monday 1 July 2030");
+    expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).toContain("Fixed fee £125");
     expect(content()).not.toContain("£125.00");
     await act(async () => {
@@ -209,7 +209,7 @@ describe("applications and invitations", () => {
     await act(async () => { renderer = create(<ApplicationsScreen account={promoter} marketplace={marketplace} view="applications"
       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
     const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
-    expect(texts).toContain("19:00 Monday 1 July 2030");
+    expect(texts).toContain("19:00, Monday 01/07/30");
     expect(texts).toContain("London");
     expect(texts).toContain("19:00 - 45 minutes");
     expect(content()).not.toContain("Opening act");
@@ -277,8 +277,8 @@ describe("applications and invitations", () => {
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />;
     await act(async () => { renderer = create(render("invitations")); });
     const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
-    expect(texts).toContain("Invited: 19:05 Monday 1 July 2030");
-    expect(texts).toContain("Responded: 01:01 Tuesday 2 July 2030");
+    expect(texts).toContain("Invited: 19:05, Monday 01/07/30");
+    expect(texts).toContain("Responded: 01:01, Tuesday 02/07/30");
     expect(texts.some((text) => text.startsWith("Band:"))).toBe(false);
     await act(async () => { renderer?.update(render("all")); });
     expect((renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? []))

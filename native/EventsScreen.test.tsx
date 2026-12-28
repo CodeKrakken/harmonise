@@ -101,12 +101,12 @@ describe("native events discovery", () => {
     expect(content()).toContain("Live at the hall");
     const title = renderer?.root.findAllByType("Text").find((node) => node.children.includes(event.title));
     expect(title?.props.style).toContainEqual({ textAlign: "center" });
-    for (const value of ["19:00 Monday 1 July 2030", "London", "Promoter: "]) {
+    for (const value of ["19:00, Monday 01/07/30", "London", "Promoter: "]) {
       const text = renderer?.root.findAllByType("Text").find((node) => node.children.join("").includes(value));
       expect(text?.props.style).toContainEqual({ textAlign: "center" });
     }
     expect(renderer?.root.findAllByType("Text").some((node) => node.children.join("") === "Events")).toBe(false);
-    expect(content()).toContain("19:00 Monday 1 July 2030");
+    expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).toContain("London");
     expect(content()).toContain("Southside Music");
     expect(content()).not.toContain("Opening act");
@@ -139,8 +139,10 @@ describe("native events discovery", () => {
   });
 
   it.each([
-    ["2030-01-01T00:05:00Z", "00:05 Tuesday 1 January 2030"],
-    ["2030-06-30T23:05:00Z", "00:05 Monday 1 July 2030"],
+    ["2030-01-01T00:05:00Z", "00:05, Tuesday 01/01/30"],
+    ["2030-06-30T23:05:00Z", "00:05, Monday 01/07/30"],
+    ["2026-12-28T12:34:00Z", "12:34, Monday 28/12/26"],
+    ["2030-12-31T23:59:00Z", "23:59, Tuesday 31/12/30"],
   ])("formats %s in London time as hour, weekday and date", async (startsAt, expected) => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, startsAt }]);
     await renderEvents();

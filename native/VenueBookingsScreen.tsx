@@ -3,7 +3,8 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { formatLondonEventTime, londonDate } from "../shared.functions";
+import { londonDate } from "../shared.functions";
+import { formatDateTime } from "./formatDateTime";
 import type { LiveEvent, LocalAccount, VenueAvailability, VenueBookingRequest, VenueProfile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -203,7 +204,7 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
         });
         return <View style={styles.card} key={event.id}>
           <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-          <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
+          <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>
           {active ? <Text style={themeStyles.text}>This event already has an active venue request.</Text> :
             venues.length === 0 ? <Text style={themeStyles.secondaryText}>No venues available for this date.</Text> : venues.map((venue) => {
               const availability = data.venueAvailabilities.find((item) => item.venueId === venue.id);
@@ -232,11 +233,11 @@ function VenueBookingsScreen({ account, backend, refreshVersion = 0, onMarketpla
           <Text style={[themeStyles.text, styles.heading]}>{request.eventTitle}</Text>
           <Text style={themeStyles.text}>Promoter: {request.promoterName}</Text>
           {venue && <Text style={themeStyles.text}>Venue: {venue.name}</Text>}
-          {event && <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
+          {event && <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>}
           {!event && role === "venue" && <Text style={themeStyles.text}>Event date and location unavailable. Check with the promoter before responding.</Text>}
           <Text style={themeStyles.text}>Request status: {request.status}</Text>
-          <Text style={themeStyles.text}>Requested: {formatLondonEventTime(request.requestedAt)}</Text>
-          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(request.respondedAt)}</Text>}
+          <Text style={themeStyles.text}>Requested: {formatDateTime(request.requestedAt)}</Text>
+          {request.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(request.respondedAt)}</Text>}
           {role === "venue" && request.venueId === accountId && request.status === "pending" && <>
             <Button color={colors.primary} title={`Accept request for ${request.eventTitle}`} disabled={busy}
               onPress={() => void change(() => backend.marketplace.respondToVenue(request.id, "accept"), "Venue request accepted.")} />
