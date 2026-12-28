@@ -87,6 +87,7 @@ describe("band application submission", () => {
     expect(content()).not.toContain("Jazz");
     expect(content()).not.toContain("Apply for a slot");
     expect(content()).toContain("19:00, Monday 01/07/30");
+    expect(content()).toContain("19:00 - 19:45");
     expect(content()).toContain("Fixed fee £125");
     expect(content()).not.toContain("£125.00");
     await act(async () => {
@@ -211,7 +212,7 @@ describe("applications and invitations", () => {
     const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
     expect(texts).toContain("19:00, Monday 01/07/30");
     expect(texts).toContain("London");
-    expect(texts).toContain("19:00 - 45 minutes");
+    expect(texts).toContain("19:00 - 19:45");
     expect(content()).not.toContain("Opening act");
     expect(content()).not.toContain("Jazz");
     expect(content()).not.toContain("Application status:");

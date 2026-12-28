@@ -7,6 +7,7 @@ import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
+import { formatSlotTime } from "./formatSlotTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "apply">;
 type LoadState = { accountId?: string } & (
@@ -123,7 +124,7 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
               <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
               <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
               <Text style={themeStyles.text}>{event.location}</Text>
-              <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>
+              <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>
               <Text style={themeStyles.text}>{formatSlotFee(slot.financialTerms)}</Text>
               {existing
                 ? <Text style={themeStyles.text}>Already applied. Application status: {existing.status}</Text>

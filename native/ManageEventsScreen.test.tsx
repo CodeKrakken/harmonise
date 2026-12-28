@@ -150,6 +150,7 @@ describe("native promoter event management", () => {
     expect(content()).not.toContain("Manage events");
     expect(content()).not.toContain("Status: ");
     expect(content()).toContain("[TBC]");
+    expect(content()).toContain("20:00 - 20:45");
     expect(marketplace.getConfirmedBookings).not.toHaveBeenCalled();
   });
 

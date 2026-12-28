@@ -5,6 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 
 import { formatFinancialTerms } from "../shared.functions";
 import { formatDateTime } from "./formatDateTime";
+import { formatSlotTime } from "./formatSlotTime";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -94,7 +95,7 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
           <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
           {event ? <Text style={themeStyles.text}>Current event location: {event.location}</Text>
             : <Text style={themeStyles.text}>Current event details unavailable.</Text>}
-          {slot ? <Text style={themeStyles.text}>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>
+          {slot ? <Text style={themeStyles.text}>Current slot: {formatSlotTime(slot)}</Text>
             : event && <Text style={themeStyles.text}>Current slot details unavailable.</Text>}
           {role === "band"
             ? <Text style={themeStyles.text}>Promoter: {profile?.name || "Promoter profile unavailable"}</Text>

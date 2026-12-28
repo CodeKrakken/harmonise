@@ -8,6 +8,7 @@ import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import type { ApplicationView } from "./routes";
 import { formatDateTime } from "./formatDateTime";
+import { formatSlotTime } from "./formatSlotTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
   "getEvents" | "getApplications" | "invite" | "respondToInvitation">;
@@ -153,7 +154,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
             <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
             <Text style={themeStyles.text}>{event.location}</Text>
           </> : <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>)}
-          {slot && <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>}
+          {slot && <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>}
           {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
           {!promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}

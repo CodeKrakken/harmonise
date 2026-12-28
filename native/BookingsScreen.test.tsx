@@ -76,7 +76,7 @@ describe("native confirmed bookings", () => {
     expect(content()).toContain("Folk");
     expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).not.toContain("2031");
-    expect(content()).toContain("19:30");
+    expect(content()).toContain("19:30 - 20:15");
     expect(content()).toContain("London");
     expect(content()).toContain("Southside Music");
     expect(content()).toContain("Manchester");

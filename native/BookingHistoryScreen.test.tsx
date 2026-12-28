@@ -88,6 +88,7 @@ describe("native booking history", () => {
     expect(content()).toContain("Current event date and location");
     expect(content()).toContain("19:00, Tuesday 01/07/31");
     expect(content()).toContain("Current location");
+    expect(content()).toContain("19:30 - 20:15");
     expect(content()).toContain("Event cancelled:");
     expect(content()).toContain("12:00, Thursday 01/02/29");
     expect(content()).toContain("Cancellation reason and booking cancellation time are not available");

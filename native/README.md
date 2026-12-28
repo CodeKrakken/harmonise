@@ -33,6 +33,8 @@ or filter using these values.
 Date-time displays use `HH:mm, Day dd/mm/yy` in London time. Per-location time
 zones are not yet available because events do not store a time zone. Date-only
 availability and time-only slot values retain their original formats.
+Slot end times are calculated from the stored start time and duration, wrapping
+past midnight; the event editor still accepts durations in minutes.
 Bands can apply to available slots and review applications and invitations;
 promoters can review applications to their events and invite applicants.
 An invitation can only be sent for an existing pending application, and the

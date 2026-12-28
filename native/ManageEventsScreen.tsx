@@ -7,6 +7,7 @@ import { formatFinancialTerms, londonWallTime, validateEvent } from "../shared.f
 import type { ConfirmedBooking, FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
+import { formatSlotTime } from "./formatSlotTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
 type SlotDraft = {
@@ -403,7 +404,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
                   : bookingsState.bookings.find((booking) => booking.eventId === event.id && booking.slotId === slot.id)?.bandName
                     || "Confirmed band unavailable."
                 : slot.status}</Text>
-            <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
+            <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
           {event.status === "open" && <Button color={colors.primary} title={`Edit ${event.title}`}
             disabled={cancelling}

@@ -8,6 +8,7 @@ import type { LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
+import { formatSlotEndTime, formatSlotTime } from "./formatSlotTime";
 
 type NativeBackend = ReturnType<typeof createNativeBackend>;
 type EventsBackend = Pick<NativeBackend, "getAllProfiles"> & {
@@ -89,7 +90,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
                   {slots.map((slot) => {
                     const details = <>
                       <Text style={[themeStyles.text, styles.centred]}>{slot.startTime}</Text>
-                      <Text style={[themeStyles.text, styles.centred]}>{slot.durationMinutes} minutes</Text>
+                      <Text style={[themeStyles.text, styles.centred]}>- {formatSlotEndTime(slot)}</Text>
                       <Text style={[themeStyles.text, styles.centred]}>
                         {formatSlotFee(slot.financialTerms)}
                       </Text>
@@ -98,7 +99,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
                       {slots.length === 1
                         ? <View style={styles.slot}>{details}</View>
                         : <Pressable accessibilityRole="radio"
-                            accessibilityLabel={`${slot.startTime}, ${slot.durationMinutes} minutes, ${formatSlotFee(slot.financialTerms)}`}
+                            accessibilityLabel={`${formatSlotTime(slot)}, ${formatSlotFee(slot.financialTerms)}`}
                             accessibilityState={{ selected: selected?.id === slot.id }}
                             style={[styles.slot, selected?.id === slot.id && styles.selectedSlot]}
                             onPress={() => setSelectedSlots((previous) => ({ ...previous, [event.id]: slot.id }))}>

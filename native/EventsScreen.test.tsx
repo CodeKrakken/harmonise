@@ -112,7 +112,7 @@ describe("native events discovery", () => {
     expect(content()).not.toContain("Opening act");
     expect(content()).not.toContain("Jazz");
     expect(content()).toContain("19:00");
-    expect(content()).toContain("45");
+    expect(content()).toContain("19:45");
     expect(content()).toContain("Fixed fee £125");
     expect(content()).not.toContain("£125.00");
     expect(content()).not.toContain("Location:");
@@ -280,11 +280,12 @@ describe("native events discovery", () => {
     }
     const slotDetails = choices[0].findAllByType("Text").map((text) => text.children.join(""));
     expect(slotDetails[0]).toBe("19:00");
-    expect(slotDetails).toEqual(expect.arrayContaining(["19:00", "45 minutes"]));
+    expect(slotDetails).toEqual(expect.arrayContaining(["19:00", "- 19:45"]));
     expect(slotDetails).not.toContain("Jazz");
     expect(slotDetails).not.toContain("Opening act");
     expect(choices[0].props.accessibilityLabel).not.toContain("Jazz");
-    expect(choices[0].props.accessibilityLabel).toContain("19:00");
+    expect(choices[0].props.accessibilityLabel).toContain("19:00 - 19:45");
+    expect(choices[0].props.accessibilityLabel).not.toContain("minutes");
     expect(slotDetails.some((text) => text.includes("19:00") && text.includes("45"))).toBe(false);
     expect(choices[0].props.accessibilityState.selected).toBe(true);
     expect(choices[1].props.accessibilityState.selected).toBe(false);

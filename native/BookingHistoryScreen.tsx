@@ -5,6 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 
 import { formatFinancialTerms } from "../shared.functions";
 import { formatDateTime } from "./formatDateTime";
+import { formatSlotTime } from "./formatSlotTime";
 import type { ConfirmedBooking, LiveEvent, LocalAccount, Profile, VenueBookingRequest } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 
@@ -97,7 +98,7 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
           <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
           {event ? <>
             <Text style={themeStyles.text}>Current event date and location: {formatDateTime(event.startsAt)} - {event.location}</Text>
-            {slot && <Text style={themeStyles.text}>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>}
+            {slot && <Text style={themeStyles.text}>Current slot: {formatSlotTime(slot)}</Text>}
             {booking.status === "cancelled" && event.cancelledAt &&
               <Text style={themeStyles.text}>Event cancelled: {formatDateTime(event.cancelledAt)}</Text>}
           </> : <Text style={themeStyles.text}>Current event details unavailable; completion status cannot be determined.</Text>}
