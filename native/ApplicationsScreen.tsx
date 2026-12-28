@@ -1,5 +1,6 @@
 import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -19,12 +20,14 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings: () => void;
   view?: ApplicationView;
   active?: boolean;
+  eventId?: string;
+  header?: ReactNode;
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -122,10 +125,12 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   const visibleApplications = current && state.status === "loaded"
     ? state.applications.filter((application) => {
       const invited = !!application.invitedAt || application.status === "invited";
-      return view === "all" || (view === "invitations" ? invited : !invited);
+      return (!eventId || application.eventId === eventId) &&
+        (view === "all" || (view === "invitations" ? invited : !invited));
     }) : [];
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-    {view === "all" && <Text style={[themeStyles.text, styles.title]}>
+    {header}
+    {view === "all" && !eventId && <Text style={[themeStyles.text, styles.title]}>
       {role === "band" ? "Your applications and invitations" : "Applications to your events"}
     </Text>}
     {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}

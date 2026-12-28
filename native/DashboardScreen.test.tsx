@@ -65,7 +65,7 @@ async function press(title: string): Promise<void> {
 }
 
 describe("native role dashboards", () => {
-  it.each([band, promoter, venue])("switches content in place for $accountType", async (account) => {
+  it.each([promoter, venue])("switches content in place for $accountType", async (account) => {
     await renderDashboard(account);
     const main = renderer?.root.findByProps({ testID: "dashboard-content" });
     const navigationRow = renderer?.root.findByProps({ accessibilityLabel: "Dashboard navigation" });
@@ -103,6 +103,14 @@ describe("native role dashboards", () => {
       expect(renderer?.root.findByProps({ title }).props.style).toEqual(themeStyles.dashboardButton);
     }
     expect(reputation?.props.style.height).toBe(dashboardButtonHeight);
+  });
+
+  it("shows the band gigs feed immediately without the old navigation", async () => {
+    await renderDashboard(band);
+    expect(renderer?.root.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Dashboard navigation" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Applications" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Invitations" })).toHaveLength(0);
   });
 
   it("shows no reputation indicator while loading or for an unreviewed account", async () => {
@@ -168,15 +176,15 @@ describe("native role dashboards", () => {
   });
 
   it("clears the selected content when the account or role changes", async () => {
-    await renderDashboard(band);
+    await renderDashboard(promoter);
     await press("Invitations");
     await act(async () => {
-      renderer?.update(<DashboardScreen account={promoter} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
+      renderer?.update(<DashboardScreen account={venue} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);
     await press("Applications");
     await act(async () => {
-      renderer?.update(<DashboardScreen account={{ ...promoter, accountType: "venue" }} backend={backend}
+      renderer?.update(<DashboardScreen account={{ ...venue, accountType: "promoter" }} backend={backend}
         onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);

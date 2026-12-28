@@ -120,11 +120,12 @@ vi.mock("./DashboardScreen", () => ({
     return React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Native dashboard"),
       React.createElement("Text", null, `Dashboard version ${refreshVersion}`),
-      React.createElement("View", { testID: "dashboard-content" }, section && renderContent(section, true)),
-      React.createElement("Button", { title: "Gigs", onPress: () => select("gigs") }),
+      React.createElement("View", { testID: "dashboard-content" },
+        account?.accountType === "band" ? renderContent("gigs", true) : section && renderContent(section, true)),
+      account?.accountType !== "band" && React.createElement("Button", { title: "Gigs", onPress: () => select("gigs") }),
       React.createElement("Button", { title: "Reputation", onPress: onReviews }),
-      React.createElement("Button", { title: "Applications", onPress: () => select("applications") }),
-      account?.accountType !== "venue" &&
+      account?.accountType !== "band" && React.createElement("Button", { title: "Applications", onPress: () => select("applications") }),
+      account?.accountType === "promoter" &&
         React.createElement("Button", { title: "Invitations", onPress: () => select("invitations") }),
       account && React.createElement("Button", { title: "Load reputation", onPress: () => backend.dashboard.getReputation(account.id) }));
   },
@@ -139,6 +140,20 @@ vi.mock("./EventsScreen", () => ({
       React.createElement("Text", null, `Event version ${refreshVersion}`),
       React.createElement("Button", { title: "Manage your events", onPress: onManageEvents }),
       React.createElement("Button", { title: "Apply for slot", onPress: () => onApply("event-1", "slot-1") })),
+}));
+vi.mock("./BandGigsScreen", () => ({
+  BandGigsScreen: ({ onApply, refreshVersion, onMarketplaceChanged, onMutationError, onViewBookings }: {
+    onApply: (eventId: string, slotId: string) => void; refreshVersion: number;
+    onMarketplaceChanged: () => void; onMutationError: (message: string) => void; onViewBookings: () => void;
+  }) => {
+    mocks.applicationCallbacks = { onMarketplaceChanged, onMutationError };
+    return React.createElement(React.Fragment, null,
+      React.createElement("Text", null, "Band gigs feed"),
+      React.createElement("Text", null, `Event version ${refreshVersion}`),
+      React.createElement("Button", { title: "Apply for slot", onPress: () => onApply("event-1", "slot-1") }),
+      React.createElement("Button", { title: "Simulate invitation", onPress: onMarketplaceChanged }),
+      React.createElement("Button", { title: "View confirmed bookings", onPress: onViewBookings }));
+  },
 }));
 vi.mock("./ManageEventsScreen", () => ({
   ManageEventsScreen: ({ onEventChanged, onSaveFailed }: {
@@ -344,7 +359,6 @@ describe("native Clerk authentication", () => {
       statusBarHidden: true,
       navigationBarHidden: true,
     });
-    await press("Gigs");
     expect(renderer.root.findByType("MockNavigator").props.screenOptions).toMatchObject({
       statusBarHidden: true,
       navigationBarHidden: true,
@@ -629,7 +643,7 @@ describe("native Clerk authentication", () => {
       await renderApp();
       mocks.auth.isSignedIn = true;
       await act(async () => { renderer.update(<App />); });
-      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
       expect(renderer.root.findAllByProps({ title: "Join" })).toHaveLength(0);
       expect(mocks.loadAccount).toHaveBeenCalledOnce();
     });
@@ -648,10 +662,10 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Edit profile screen");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
       await press("Dashboard");
-      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
       expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
     });
 
     it("restores Profile on dashboard focus even if the native stack omits profile blur", async () => {
@@ -672,7 +686,6 @@ describe("native Clerk authentication", () => {
       mocks.auth.isSignedIn = true;
       mocks.skipProfileBlur = true;
       await renderApp();
-      await press("Gigs");
       await press("Apply for slot");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
       await press("Profile");
@@ -680,7 +693,7 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
       expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
       await press("Cancel");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
     });
 
     it("centres the account name and puts Profile opposite the account menu", async () => {
@@ -718,15 +731,14 @@ describe("native Clerk authentication", () => {
       expect(renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.accessibilityState.expanded).toBe(false);
     });
 
-    it("displays gigs in the dashboard without navigating", async () => {
+    it("displays the band gig feed immediately in the dashboard", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Gigs");
       expect(JSON.stringify(renderer.root.findByProps({ testID: "dashboard-content" }).findAllByType("Text").map((node) => node.children)))
-        .toContain("Events discovery screen");
+        .toContain("Band gigs feed");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
-      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
+      expect(renderer.root.findAllByProps({ title: "Gigs" })).toHaveLength(0);
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
     });
 
     it("does not show an Events title on the standalone route", async () => {
@@ -746,6 +758,9 @@ describe("native Clerk authentication", () => {
 
     it.each(["applications", "invitations"])("opens the dashboard %s filter", async (view) => {
       mocks.auth.isSignedIn = true;
+      mocks.loadAccount.mockResolvedValue({
+        id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
+      });
       await renderApp();
       await press(view === "applications" ? "Applications" : "Invitations");
       expect(JSON.stringify(renderer.root.findByProps({ testID: "dashboard-content" }).findAllByType("Text").map((node) => node.children)))
@@ -775,8 +790,7 @@ describe("native Clerk authentication", () => {
     it("surfaces and dismisses a save failure after leaving event management", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Gigs");
-      await press("Manage your events");
+      await act(async () => { mocks.navigate?.("ManageEvents"); });
       await press("Simulate event failure");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       expect(JSON.stringify(renderer.toJSON())).toContain("Event save failed.");
@@ -787,22 +801,18 @@ describe("native Clerk authentication", () => {
     it("navigates to application submission and application management", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Gigs");
       await press("Apply for slot");
       expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
       await press("Complete application");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Applications");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Applications screen");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
       await press("Simulate invitation");
-      await press("Gigs");
       expect(JSON.stringify(renderer.toJSON())).toContain("Event version 2");
     });
 
     it("navigates from an accepted invitation to confirmed bookings", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Invitations");
       await press("View confirmed bookings");
       expect(JSON.stringify(renderer.toJSON())).toContain("Confirmed bookings screen");
     });
@@ -825,7 +835,6 @@ describe("native Clerk authentication", () => {
     it("does not report an embedded mutation from a previous account role", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Applications");
       const callbacks = mocks.applicationCallbacks;
       expect(callbacks).toBeDefined();
       mocks.loadAccount.mockResolvedValue({
@@ -846,7 +855,6 @@ describe("native Clerk authentication", () => {
       mocks.auth.isSignedIn = true;
       mocks.auth.signOut.mockImplementationOnce(async () => { mocks.auth.isSignedIn = false; });
       await renderApp();
-      await press("Gigs");
       await openAccountMenu();
       await press("Sign out");
       await act(async () => { renderer.update(<App />); });

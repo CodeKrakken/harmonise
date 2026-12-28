@@ -33,6 +33,7 @@ import { BookingsScreen } from "./BookingsScreen";
 import { BookingHistoryScreen } from "./BookingHistoryScreen";
 import { VenueBookingsScreen } from "./VenueBookingsScreen";
 import { DashboardScreen } from "./DashboardScreen";
+import { BandGigsScreen } from "./BandGigsScreen";
 import { TicketingScreen } from "./TicketingScreen";
 import { ReviewsScreen } from "./ReviewsScreen";
 import type { MainRoutes } from "./routes";
@@ -399,6 +400,11 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                     if (isCurrentAccount()) setEventError(message);
                   };
                   if (section === "gigs") {
+                    if (accountType === "band") return <BandGigsScreen key={`${accountId}:${accountType}`}
+                      account={account} backend={backend} active={active} refreshVersion={eventsVersion}
+                      onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })}
+                      onViewBookings={() => props.navigation.navigate("Bookings")}
+                      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />;
                     if (accountType === "promoter") return <ManageEventsScreen key={`${accountId}:${accountType}`}
                       account={account} marketplace={backend.marketplace} active={active}
                       onSaveFailed={onMutationError} onEventChanged={() => {
