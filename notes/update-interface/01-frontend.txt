@@ -373,3 +373,137 @@ RESPONSE
 Updated the dashboard header, reputation display, in-place content and control heights. Venue Invitations remain hidden, as previously agreed.
 
 **Verification:** TypeScript passed; all 244 native tests passed. Android visual verification remains outstanding.
+
+========
+PROMPT
+======
+
+Events screen
+
+Remove applications and invitations button.
+Remove refresh events button.
+Centre title of gig on gig card.
+Show gig time in format Hour:minute Day Date Month Year.
+Remove View Tickets button from gig card.
+Remove Available slots name
+
+=========
+RESPONSE
+========
+
+Updated the Events screen as requested. Times use London time.
+
+TypeScript and all 246 native tests pass. Ticketing no longer has a navigation entry.
+
+=========
+PROMPT
+=======
+
+Events screen
+
+Remove title 'Events'
+Event time, location and promoter should be centred.
+Times should be displayed in local time of gig location, not always London time.
+Slot details should be contained in a square, selectable if there is more than one slot. Multiple slot buttons sit side by side. Apply button is for selected slot.
+Remove slot title from slot button
+
+Profile screen
+
+Profile button should remain in place once clicked, and should become Dashboard button to return to dashboard.
+Remove grey banner, back button and title 'Profiles'
+Centre profile name
+Remove account type
+Remove keys Location, Description, Genre, Contact email, Contact phone, website, social and media. Values should still be displayed. 
+
+Invitations screen
+
+Remove 'Band: ...'
+Display invited and responded times in same format as on Events screen
+
+Edit Profile screen
+
+Remove grey banner, back button and 'Profiles' header
+
+========
+RESPONSE
+========
+
+Updated the Events, Profile and Invitations screens. Location-based time zones remain deferred; times still use London time.
+
+TypeScript and all 250 native tests pass. Android visual verification remains outstanding.
+
+=========
+PROMPT
+=======
+
+Dashboard
+
+When returning from Profile, Dashboard button should become profile button again
+
+Events
+
+Remove slot titles from slot cards.
+Slot buttons should be much more compact - put time and duration on different lines and bring borders right in to hug the content.
+
+Applications
+
+Remove Applications header
+
+Invitations
+
+Remove Invitations header
+
+========
+RESPONSE
+========
+
+Updated the dashboard button, compact slot cards, and section headings.
+
+TypeScript and all 251 native tests pass. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Gigs
+
+Fix width of slot buttons so that three can fit in a row with a small padding.
+Remove pennies from slot card fees if value is 00
+Remove 'Location:' from gig cards
+
+Apply
+
+Remove grey banner, back button and heading 'Apply'
+Remove 'Apply for a slot'
+Present time as it appears on Gigs listings
+Remove genre and whatever else is on that line
+Remove pennies from fee if value is 00
+Change Submit Application to Submit
+Add a Cancel button below Submit
+
+Profile
+
+Dashboard button should return user to their gig application, not the listing screen
+
+============
+RESPONSE
+=========
+
+Updated Gigs, Apply and Profile navigation as requested.
+
+TypeScript and all 258 native tests pass. Android visual verification remains outstanding.
+
+==========
+PROMPT
+=============
+
+Nav dropdown - remove username
+Profile/Dashboard button - make this square and symmetrical with top left H.
+
+==========
+RESPONSE
+=========
+
+Removed the dropdown username and made the Profile/Dashboard button match the H button’s square size.
+
+Header tests and TypeScript checks pass. Android visual verification remains outstanding.

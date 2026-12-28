@@ -22,10 +22,12 @@ disabled because no run-scoped grant cleanup is available.
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
 booking, venue availability and venue request operations. Cancellation requires
 the corresponding test-only migration and metadata. The Events screen shows
-open events with available slots and their promoters, refreshing on focus or
-on request. Promoters can create events and manage their own open events and
+open events with available slots and their promoters, refreshing on focus and
+after relevant changes. Promoters can create events and manage their own open events and
 slots through the authenticated marketplace adapter. The native marketplace
 screens have not been verified against live services.
+Events and invitation timestamps currently use London time. Per-location time
+zones are not yet available because events do not store a time zone.
 Bands can apply to available slots and review applications and invitations;
 promoters can review applications to their events and invite applicants.
 An invitation can only be sent for an existing pending application, and the
@@ -62,6 +64,7 @@ implemented. Website, social and media links are available for bands only,
 as those fields do not exist on promoter or venue profiles.
 
 The dashboard header provides profile access and an account menu with sign-out.
+When Profile is opened from an application form, Dashboard returns to that form.
 Its reputation button opens Reviews when the account has reviews. Gigs displays
 Events in the dashboard; for bands and promoters, Applications and Invitations
 display filtered views of the existing combined workflow, including
@@ -96,7 +99,7 @@ The native entry point initializes `crypto.randomUUID` with Expo Crypto when
 the runtime does not already provide it. Existing shared store logic continues
 to use the same UUID API without changes.
 
-Ticketing is available from an event's ticket link. Event
+The ticketing screen is implemented but has no current navigation entry. Event
 promoters and participants with an active ticketing grant can manage ticket
 types, reservation summaries, and attendee details; Hasura remains the
 authority for these permissions. Attendees can view remaining quantities and

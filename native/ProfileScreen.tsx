@@ -52,22 +52,21 @@ function ProfileView({ profile, onEdit }: { profile: Profile; onEdit: () => void
   const [imageError, setImageError] = useState(false);
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-      <Text style={[themeStyles.text, styles.title]}>{profile.name}</Text>
-      <Text style={themeStyles.text}>Account type: {profile.accountType}</Text>
+      <Text style={[themeStyles.text, styles.title, styles.profileName]}>{profile.name}</Text>
       {!!profile.profileImage && (safeUrl(profile.profileImage) && !imageError
         ? <Image accessibilityLabel="Profile image" source={{ uri: profile.profileImage }} style={styles.image}
             onError={() => setImageError(true)} />
         : <Text style={themeStyles.text}>Profile image unavailable.</Text>)}
-      <Text style={themeStyles.text}>Location: {profile.location || "Not provided"}</Text>
-      <Text style={themeStyles.text}>Description: {profile.description || "Not provided"}</Text>
-      <Text style={themeStyles.text}>Genre: {profile.genre || "Not specified"}</Text>
-      <Text style={themeStyles.text}>Contact email: {profile.contactEmail}</Text>
-      {!!profile.contactPhone && <Text style={themeStyles.text}>Contact phone: {profile.contactPhone}</Text>}
+      <Text style={themeStyles.text}>{profile.location || "Not provided"}</Text>
+      <Text style={themeStyles.text}>{profile.description || "Not provided"}</Text>
+      <Text style={themeStyles.text}>{profile.genre || "Not specified"}</Text>
+      <Text style={themeStyles.text}>{profile.contactEmail}</Text>
+      {!!profile.contactPhone && <Text style={themeStyles.text}>{profile.contactPhone}</Text>}
       {!!profile.additionalInfo && <Text style={themeStyles.text}>Additional information: {profile.additionalInfo}</Text>}
       {profile.accountType === "band" && <>
-        {!!profile.website && <Text style={themeStyles.text}>Website: {profile.website}</Text>}
-        {profile.socialLinks.map((link, index) => <Text style={themeStyles.text} key={`social-${index}`}>Social: {link.label} - {link.url}</Text>)}
-        {profile.mediaLinks.map((link, index) => <Text style={themeStyles.text} key={`media-${index}`}>Media: {link.label} - {link.url}</Text>)}
+        {!!profile.website && <Text style={themeStyles.text}>{profile.website}</Text>}
+        {profile.socialLinks.map((link, index) => <Text style={themeStyles.text} key={`social-${index}`}>{link.label} - {link.url}</Text>)}
+        {profile.mediaLinks.map((link, index) => <Text style={themeStyles.text} key={`media-${index}`}>{link.label} - {link.url}</Text>)}
         {!!profile.technicalDetails && <Text style={themeStyles.text}>Technical details: {profile.technicalDetails}</Text>}
       </>}
       {profile.accountType === "promoter" && <>
@@ -248,6 +247,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
+  profileName: { textAlign: "center" },
   input: { borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, padding: 10 },
   image: { width: 120, height: 120, borderRadius: 8 },
 });

@@ -42,6 +42,7 @@ const marketplace = {
 const onMarketplaceChanged = vi.fn();
 const onMutationError = vi.fn();
 const onViewBookings = vi.fn();
+const onCancel = vi.fn();
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -62,7 +63,7 @@ afterEach(async () => {
 async function renderApply(account: LocalAccount = band): Promise<void> {
   await act(async () => {
     renderer = create(<ApplyScreen account={account} marketplace={marketplace} eventId={event.id} slotId="slot-1"
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />);
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onCancel={onCancel} />);
   });
 }
 async function renderApplications(account: LocalAccount = band): Promise<void> {
@@ -82,20 +83,49 @@ describe("band application submission", () => {
     await renderApply();
     expect(content()).toContain("Live show");
     expect(content()).toContain("London");
-    expect(content()).toContain("Opening act");
-    expect(content()).toContain("Jazz");
-    expect(content()).toContain("125.00");
+    expect(content()).not.toContain("Opening act");
+    expect(content()).not.toContain("Jazz");
+    expect(content()).not.toContain("Apply for a slot");
+    expect(content()).toContain("19:00 Monday 1 July 2030");
+    expect(content()).toContain("Fixed fee £125");
+    expect(content()).not.toContain("£125.00");
     await act(async () => {
       renderer?.root.findByProps({ accessibilityLabel: "Application message" }).props.onChangeText("  We play jazz  ");
     });
-    await press("Submit application");
+    await press("Submit");
     expect(marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot-1", "We play jazz");
     expect(content()).toContain("Application submitted.");
     expect(content()).toContain("Application status: ");
     expect(content()).toContain("pending");
-    expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
     expect(marketplace.getApplications).toHaveBeenCalledTimes(2);
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("preserves non-zero pennies and offers Cancel without submitting", async () => {
+    marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{
+      ...event.slots[0], financialTerms: { type: "fixed_fee", amountPence: 12505 },
+    }] }]);
+    await renderApply();
+    expect(content()).toContain("Fixed fee £125.05");
+    const buttons = renderer?.root.findByType("ScrollView").findAll((node) =>
+      node.props.title === "Submit" || node.props.title === "Cancel") ?? [];
+    expect(buttons.map((button) => button.props.title)).toEqual(["Submit", "Cancel"]);
+    await press("Cancel");
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(marketplace.apply).not.toHaveBeenCalled();
+  });
+
+  it("keeps the application draft when focus returns from the profile", async () => {
+    const screen = () => <ApplyScreen account={band} marketplace={marketplace} eventId={event.id} slotId="slot-1"
+      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onCancel={onCancel} />;
+    await act(async () => { renderer = create(screen()); });
+    await act(async () => { renderer?.root.findByProps({ accessibilityLabel: "Application message" }).props.onChangeText("My draft"); });
+    navigation.focused = false;
+    await act(async () => { renderer?.update(screen()); });
+    navigation.focused = true;
+    await act(async () => { renderer?.update(screen()); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Application message" }).props.value).toBe("My draft");
   });
 
   it.each(["pending", "invited", "accepted", "declined", "cancelled"] as const)(
@@ -104,7 +134,7 @@ describe("band application submission", () => {
       marketplace.getApplications.mockResolvedValue([{ ...application, status }]);
       await renderApply();
       expect(content()).toContain("Already applied.");
-      expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+      expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
       expect(marketplace.apply).not.toHaveBeenCalled();
     },
   );
@@ -120,12 +150,13 @@ describe("band application submission", () => {
     marketplace.getEvents.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApply();
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading slot" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Cancel" })).toBeDefined();
     await act(async () => { reject?.(new Error("Events offline")); });
     expect(content()).toContain("Events offline");
     marketplace.getEvents.mockResolvedValueOnce([{ ...event, slots: [] }]);
     await press("Retry loading slot");
     expect(content()).toContain("details are unavailable");
-    expect(renderer?.root.findAllByProps({ title: "Submit application" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
   });
 
   it("prevents double submission and refreshes after a mutation error", async () => {
@@ -135,7 +166,7 @@ describe("band application submission", () => {
       .mockReturnValueOnce(new Promise((done) => { resolveReload = done; }));
     marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApply();
-    const submit = renderer?.root.findByProps({ title: "Submit application" }).props.onPress;
+    const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
     await act(async () => { submit(); submit(); });
     expect(marketplace.apply).toHaveBeenCalledOnce();
     expect(renderer?.root.findByProps({ accessibilityLabel: "Submitting application" })).toBeDefined();
@@ -163,7 +194,7 @@ describe("band application submission", () => {
     let reject: ((reason: Error) => void) | undefined;
     marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApply();
-    await press("Submit application");
+    await press("Submit");
     await act(async () => { renderer?.unmount(); });
     renderer = undefined;
     await act(async () => { reject?.(new Error("Connection lost")); });
@@ -184,12 +215,14 @@ describe("applications and invitations", () => {
       <ApplicationsScreen account={account} marketplace={marketplace} view={view}
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />;
     await act(async () => { renderer = create(render("applications")); });
+    expect(renderer?.root.findAllByType("Text").some((node) => node.children.join("") === "Applications")).toBe(false);
     expect(content()).toContain("We play jazz");
     expect(content()).not.toContain("Current invitation");
     expect(content()).not.toContain("Past invitation");
     expect(content()).not.toContain("Private application");
 
     await act(async () => { renderer?.update(render("invitations")); });
+    expect(renderer?.root.findAllByType("Text").some((node) => node.children.join("") === "Invitations")).toBe(false);
     expect(content()).not.toContain("We play jazz");
     expect(content()).toContain("Current invitation");
     expect(content()).toContain("Past invitation");
@@ -203,8 +236,26 @@ describe("applications and invitations", () => {
       renderer = create(<ApplicationsScreen account={band} marketplace={marketplace} view="invitations"
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />);
     });
+
     expect(content()).toContain("No invitations yet.");
     expect(content()).not.toContain("We play jazz");
+  });
+
+  it("omits the band label and formats invitation timestamps like event times", async () => {
+    marketplace.getApplications.mockResolvedValue([{
+      ...application, status: "accepted", invitedAt: "2030-07-01T18:05:00Z", respondedAt: "2030-07-02T00:01:00Z",
+    }]);
+    const render = (view: "applications" | "invitations" | "all") =>
+      <ApplicationsScreen account={band} marketplace={marketplace} view={view}
+        onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />;
+    await act(async () => { renderer = create(render("invitations")); });
+    const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
+    expect(texts).toContain("Invited: 19:05 Monday 1 July 2030");
+    expect(texts).toContain("Responded: 01:01 Tuesday 2 July 2030");
+    expect(texts.some((text) => text.startsWith("Band:"))).toBe(false);
+    await act(async () => { renderer?.update(render("all")); });
+    expect((renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? []))
+      .toContain("Band: The Band");
   });
 
   it("shows loading, empty and retryable error states", async () => {

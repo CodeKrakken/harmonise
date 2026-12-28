@@ -93,6 +93,29 @@ describe("native profile screen", () => {
     expect(renderer.root.findByProps({ title: "Edit profile" })).toBeDefined();
   });
 
+  it("centres the profile name and displays requested values without field labels", async () => {
+    const profile = createBasicProfile(account("band"));
+    if (profile.accountType !== "band") throw new Error("Expected band profile.");
+    backend.getOwnProfile.mockResolvedValue({
+      ...profile, location: "Bristol", description: "Live soul", genre: "Soul",
+      contactEmail: "contact@example.test", contactPhone: "123456",
+      website: "https://example.test", socialLinks: [{ label: "Social account", url: "https://example.test/social" }],
+      mediaLinks: [{ label: "Recording", url: "https://example.test/audio" }],
+    });
+    await renderProfile("band");
+    const texts = renderer.root.findAllByType("Text");
+    expect(texts.find((node) => node.children.includes("Artist"))?.props.style).toContainEqual({ textAlign: "center" });
+    const values = texts.map((node) => node.children.join(""));
+    expect(values).toEqual(expect.arrayContaining([
+      "Bristol", "Live soul", "Soul", "contact@example.test", "123456", "https://example.test",
+      "Social account - https://example.test/social", "Recording - https://example.test/audio",
+    ]));
+    for (const prefix of ["Account type:", "Location:", "Description:", "Genre:", "Contact email:",
+      "Contact phone:", "Website:", "Social:", "Media:"]) {
+      expect(values.some((value) => value.startsWith(prefix))).toBe(false);
+    }
+  });
+
   it("edits and saves band details while preserving identity and computed fields", async () => {
     const profile = createBasicProfile(account("band"));
     if (profile.accountType !== "band") throw new Error("Expected band profile.");

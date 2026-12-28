@@ -3,9 +3,10 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput } from "react-native";
 
-import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions";
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
+import { formatGigTime } from "./formatGigTime";
+import { formatSlotFee } from "./formatSlotFee";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "apply">;
 type LoadState = { accountId?: string } & (
@@ -14,9 +15,9 @@ type LoadState = { accountId?: string } & (
   | { status: "loaded"; event?: LiveEvent; applications: GigApplication[] }
 );
 
-function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChanged, onMutationError }: {
+function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChanged, onMutationError, onCancel }: {
   account: LocalAccount | undefined; marketplace: Marketplace; eventId: string; slotId: string;
-  onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
+  onMarketplaceChanged: () => void; onMutationError: (message: string) => void; onCancel: () => void;
 }) {
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
@@ -100,48 +101,49 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
     }
   }
 
-  if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
-  if (!bandId) return <Text style={themeStyles.text}>Only bands can apply for slots.</Text>;
   const current = state.accountId === bandId;
   const event = current && state.status === "loaded" ? state.event : undefined;
   const slot = event?.slots.find((item) => item.id === slotId);
   const existing = current && state.status === "loaded"
     ? state.applications.find((item) => item.slotId === slotId) : undefined;
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-    <Text style={[themeStyles.text, styles.title]}>Apply for a slot</Text>
-    {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
-    {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
-    {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading slot" />}
-    {current && state.status === "error" && <>
-      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
-      <Button color={colors.card} title="Retry loading slot" onPress={() => setAttempt((value) => value + 1)} />
-    </>}
-    {current && state.status === "loaded" && (!event || !slot
-      ? <Text style={themeStyles.text}>Event or slot details are unavailable.</Text>
-      : <>
-        <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-        <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>
-        <Text style={themeStyles.text}>{slot.title} - {slot.genre}</Text>
-        <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>
-        <Text style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
-        {existing
-          ? <Text style={themeStyles.text}>Already applied. Application status: {existing.status}</Text>
-          : event.status !== "open" || slot.status !== "available"
-            ? <Text style={themeStyles.text}>This slot is no longer available.</Text>
+    {!account ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />
+      : !bandId ? <Text style={themeStyles.text}>Only bands can apply for slots.</Text>
+        : <>
+          {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
+          {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
+          {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading slot" />}
+          {current && state.status === "error" && <>
+            <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+            <Button color={colors.card} title="Retry loading slot" onPress={() => setAttempt((value) => value + 1)} />
+          </>}
+          {current && state.status === "loaded" && (!event || !slot
+            ? <Text style={themeStyles.text}>Event or slot details are unavailable.</Text>
             : <>
-              <Text style={themeStyles.text}>Application message (optional)</Text>
-              <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Application message" value={message} onChangeText={setMessage}
-                editable={!busy} multiline style={[themeStyles.input, styles.input]} />
-              {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Submitting application" />}
-              <Button color={colors.primary} title="Submit application" disabled={busy} onPress={() => void submit()} />
-            </>}
-      </>)}
+              <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
+              <Text style={themeStyles.text}>{formatGigTime(event.startsAt)}</Text>
+              <Text style={themeStyles.text}>{event.location}</Text>
+              <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>
+              <Text style={themeStyles.text}>{formatSlotFee(slot.financialTerms)}</Text>
+              {existing
+                ? <Text style={themeStyles.text}>Already applied. Application status: {existing.status}</Text>
+                : event.status !== "open" || slot.status !== "available"
+                  ? <Text style={themeStyles.text}>This slot is no longer available.</Text>
+                  : <>
+                    <Text style={themeStyles.text}>Application message (optional)</Text>
+                    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Application message" value={message} onChangeText={setMessage}
+                      editable={!busy} multiline style={[themeStyles.input, styles.input]} />
+                    {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Submitting application" />}
+                    <Button color={colors.primary} title="Submit" disabled={busy} onPress={() => void submit()} />
+                  </>}
+            </>)}
+        </>}
+    <Button color={colors.card} title="Cancel" onPress={onCancel} />
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 12 },
-  title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
 });

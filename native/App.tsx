@@ -1,7 +1,7 @@
 import { Button, colors, dashboardButtonHeight, themeStyles } from "./theme";
 import { ClerkProvider, useAuth, useSignIn, useSignUp, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { DarkTheme, NavigationContainer, useNavigation } from "@react-navigation/native";
+import { DarkTheme, NavigationContainer, StackActions, useNavigation } from "@react-navigation/native";
 import type { NavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -269,6 +269,8 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const [eventsVersion, setEventsVersion] = useState(0);
   const [eventError, setEventError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileFocused, setProfileFocused] = useState(false);
+  const [profileReturnToApply, setProfileReturnToApply] = useState(false);
   const getTokenRef = useRef(getToken);
   const accountRef = useRef(account);
   const sessionActive = useRef(false);
@@ -355,8 +357,17 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 </Text>}
               </View>
               <View style={styles.accountSide}>
-                <Button color={colors.card} title="Profile" disabled={!account} style={themeStyles.dashboardButton} fitText
-                  onPress={() => { setMenuOpen(false); navigation.navigate("Profiles"); }} />
+                <Button color={colors.card} title={profileFocused ? "Dashboard" : "Profile"} disabled={!account}
+                  style={[themeStyles.dashboardButton, styles.headerButton]} fitText onPress={() => {
+                    setMenuOpen(false);
+                    if (profileFocused) {
+                      if (profileReturnToApply && navigation.canGoBack()) navigation.goBack();
+                      else navigation.dispatch(StackActions.popTo("Dashboard"));
+                    } else {
+                      setProfileReturnToApply(navigation.getCurrentRoute()?.name === "Apply");
+                      navigation.navigate("Profiles");
+                    }
+                  }} />
               </View>
             </View>
             {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
@@ -369,7 +380,8 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             </>}
           </View>
           <MainStack.Navigator screenOptions={screenOptions}>
-            <MainStack.Screen name="Dashboard" options={{ headerShown: false }}>
+            <MainStack.Screen name="Dashboard" options={{ headerShown: false }}
+              listeners={{ focus: () => setProfileFocused(false) }}>
               {(props) => <DashboardScreen
                 account={account}
                 backend={backend}
@@ -379,8 +391,6 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                   if (section === "gigs") return <EventsScreen account={account} backend={backend}
                     refreshVersion={eventsVersion} active={active}
                     onManageEvents={() => props.navigation.navigate("ManageEvents")}
-                    onApplications={() => props.navigation.navigate("Applications", { view: "all" })}
-                    onTicketing={(eventId) => props.navigation.navigate("Ticketing", { eventId })}
                     onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
                   const accountId = account?.id;
                   const accountType = account?.accountType;
@@ -403,12 +413,11 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 }}
               />}
             </MainStack.Screen>
-            <MainStack.Screen name="Profiles" component={ProfileScreen} />
-            <MainStack.Screen name="Events">
+            <MainStack.Screen name="Profiles" component={ProfileScreen} options={{ headerShown: false }}
+              listeners={{ focus: () => setProfileFocused(true), blur: () => setProfileFocused(false) }} />
+            <MainStack.Screen name="Events" options={{ title: "" }}>
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
                 onManageEvents={() => navigation.navigate("ManageEvents")}
-                onApplications={() => navigation.navigate("Applications", { view: "all" })}
-                onTicketing={(eventId) => navigation.navigate("Ticketing", { eventId })}
                 onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
@@ -422,11 +431,12 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
                 onViewBookings={() => navigation.navigate("Bookings")} />}
             </MainStack.Screen>
-            <MainStack.Screen name="Apply">
-              {({ route }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
+            <MainStack.Screen name="Apply" options={{ headerShown: false }}
+              listeners={{ focus: () => setProfileFocused(false) }}>
+              {({ route, navigation }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
                 account={account} marketplace={backend.marketplace} eventId={route.params.eventId}
                 slotId={route.params.slotId} onMutationError={setEventError}
-                onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} />}
+                onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} onCancel={() => navigation.goBack()} />}
             </MainStack.Screen>
             <MainStack.Screen name="Bookings">
               {() => <BookingsScreen key={account?.id} account={account} backend={backend} refreshVersion={eventsVersion} />}
@@ -454,7 +464,6 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             <Pressable style={styles.menuBackdrop} accessibilityRole="button" accessibilityLabel="Close account menu"
               onPress={() => setMenuOpen(false)} />
             <View style={[styles.accountMenu, { top: topBuffer + dashboardButtonHeight + 4 }]}>
-              {account && <Text style={themeStyles.text} numberOfLines={2}>{account.username}</Text>}
               <Button color={colors.card} title="Sign out" disabled={signingOut} style={themeStyles.dashboardButton}
                 fitText onPress={() => void logout()} />
             </View>
@@ -512,9 +521,10 @@ const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: colors.background },
   accountHeader: { backgroundColor: colors.background, paddingHorizontal: 16 },
   accountRow: { flexDirection: "row", alignItems: "center", minHeight: dashboardButtonHeight },
-  accountSide: { width: 84 },
+  accountSide: { width: dashboardButtonHeight },
   accountCentre: { flex: 1, minWidth: 0, alignItems: "center" },
   accountIconButton: { width: dashboardButtonHeight, height: dashboardButtonHeight, alignItems: "center", justifyContent: "center" },
+  headerButton: { width: dashboardButtonHeight, paddingHorizontal: 1 },
   accountIcon: { width: 40, height: 40 },
   accountName: { textAlign: "center" },
   menuOverlay: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 1 },

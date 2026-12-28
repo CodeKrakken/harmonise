@@ -48,7 +48,12 @@ const mocks = vi.hoisted(() => {
     storageProbe: null as React.ComponentType | null,
     dashboardSection: undefined as DashboardSection | undefined,
     applicationCallbacks: undefined as { onMutationError: (message: string) => void; onMarketplaceChanged: () => void } | undefined,
+    skipProfileBlur: false,
+    currentRoute: undefined as string | undefined,
+    goBack: undefined as (() => void) | undefined,
+    canGoBack: false,
     navigate: undefined as ((name: string, params?: { eventId?: string; slotId?: string; view?: string }) => void) | undefined,
+    popTo: undefined as ((name: string) => void) | undefined,
   };
 });
 
@@ -69,10 +74,21 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 vi.mock("@react-navigation/native", () => ({
   DarkTheme: { colors: {} },
+  StackActions: { popTo: (name: string) => ({ type: "POP_TO", payload: { name } }) },
   useNavigation: () => ({
+    getCurrentRoute: () => mocks.currentRoute ? { name: mocks.currentRoute } : undefined,
+    canGoBack: () => mocks.canGoBack,
+    goBack: () => {
+      if (!mocks.goBack) throw new Error("Navigation is unavailable.");
+      mocks.goBack();
+    },
     navigate: (name: string) => {
       if (!mocks.navigate) throw new Error("Navigation is unavailable.");
       mocks.navigate(name);
+    },
+    dispatch: (action: { type: string; payload: { name: string } }) => {
+      if (action.type !== "POP_TO" || !mocks.popTo) throw new Error("Navigation is unavailable.");
+      mocks.popTo(action.payload.name);
     },
   }),
   NavigationContainer: ({ children, theme }: { children: React.ReactNode; theme: unknown }) =>
@@ -84,7 +100,12 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("./ProfileScreen", () => ({
   ProfileContext: React.createContext(null),
-  ProfileScreen: () => React.createElement("Text", null, "Own profile screen"),
+  ProfileScreen: () => {
+    const [editing, setEditing] = React.useState(false);
+    return React.createElement(React.Fragment, null,
+      React.createElement("Text", null, editing ? "Edit profile screen" : "Own profile screen"),
+      !editing && React.createElement("Button", { title: "Edit profile", onPress: () => setEditing(true) }));
+  },
 }));
 vi.mock("./DashboardScreen", () => ({
   DashboardScreen: ({ account, backend, onReviews, renderContent, refreshVersion }: {
@@ -109,17 +130,14 @@ vi.mock("./DashboardScreen", () => ({
   },
 }));
 vi.mock("./EventsScreen", () => ({
-  EventsScreen: ({ onManageEvents, onApplications, onApply, onTicketing, refreshVersion }: {
-    onManageEvents: () => void; onApplications: () => void;
+  EventsScreen: ({ onManageEvents, onApply, refreshVersion }: {
+    onManageEvents: () => void;
     onApply: (eventId: string, slotId: string) => void; refreshVersion: number;
-    onTicketing: (eventId: string) => void;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Events discovery screen"),
       React.createElement("Text", null, `Event version ${refreshVersion}`),
       React.createElement("Button", { title: "Manage your events", onPress: onManageEvents }),
-      React.createElement("Button", { title: "Applications and invitations", onPress: onApplications }),
-      React.createElement("Button", { title: "View event tickets", onPress: () => onTicketing("event-1") }),
       React.createElement("Button", { title: "Apply for slot", onPress: () => onApply("event-1", "slot-1") })),
 }));
 vi.mock("./ManageEventsScreen", () => ({
@@ -164,12 +182,13 @@ vi.mock("./ReviewsScreen", () => ({
   ReviewsScreen: () => React.createElement("Text", null, "Reviews screen"),
 }));
 vi.mock("./ApplyScreen", () => ({
-  ApplyScreen: ({ eventId, slotId, onMarketplaceChanged }: {
-    eventId: string; slotId: string; onMarketplaceChanged: () => void;
+  ApplyScreen: ({ eventId, slotId, onMarketplaceChanged, onCancel }: {
+    eventId: string; slotId: string; onMarketplaceChanged: () => void; onCancel: () => void;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, `Apply to ${eventId} ${slotId}`),
-      React.createElement("Button", { title: "Complete application", onPress: onMarketplaceChanged })),
+      React.createElement("Button", { title: "Complete application", onPress: onMarketplaceChanged }),
+      React.createElement("Button", { title: "Cancel", onPress: onCancel })),
 }));
 vi.mock("@react-navigation/native-stack", () => ({
   createNativeStackNavigator: () => ({
@@ -178,8 +197,10 @@ vi.mock("@react-navigation/native-stack", () => ({
       const screens = React.Children.toArray(children) as React.ReactElement<{
         name: string;
         component?: React.ElementType;
+        options?: { headerShown?: boolean; title?: string };
+        listeners?: { focus?: () => void; blur?: () => void };
         children?: (props: {
-          navigation: { navigate: (next: string, params?: { eventId?: string; slotId?: string; view?: string }) => void };
+          navigation: { navigate: (next: string, params?: { eventId?: string; slotId?: string; view?: string }) => void; goBack: () => void };
           route: { name: string; params?: { eventId?: string; slotId?: string; view?: string } };
         }) => React.ReactNode;
       }>[];
@@ -190,6 +211,12 @@ vi.mock("@react-navigation/native-stack", () => ({
       const name = current.name;
       const screen = screens.find((item) => item.props.name === name);
       if (!screen) throw new Error(`Unknown screen: ${name}`);
+      React.useEffect(() => {
+        screen.props.listeners?.focus?.();
+        return () => {
+          if (name !== "Profiles" || !mocks.skipProfileBlur) screen.props.listeners?.blur?.();
+        };
+      }, [name]);
       const navigation = {
         navigate: (next: string, params?: { eventId?: string; slotId?: string; view?: string }) =>
           setHistory((previous) => [...previous, { name: next, params }]),
@@ -197,9 +224,17 @@ vi.mock("@react-navigation/native-stack", () => ({
         goBack: () => setHistory((previous) => previous.length > 1 ? previous.slice(0, -1) : previous),
       };
       mocks.navigate = navigation.navigate;
+      mocks.currentRoute = name;
+      mocks.goBack = navigation.goBack;
+      mocks.canGoBack = history.length > 1;
+      mocks.popTo = (target: string) => setHistory((previous) => {
+        const index = previous.findIndex((entry) => entry.name === target);
+        if (index < 0) throw new Error(`Unknown history target: ${target}`);
+        return previous.slice(0, index + 1);
+      });
       return React.createElement(
         "MockNavigator",
-        { screenOptions },
+        { screenOptions, currentOptions: screen.props.options },
         React.createElement("MockNavigationBack", { onPress: navigation.goBack }),
         screen.props.component
           ? React.createElement(screen.props.component, { key: name, route: { name }, navigation })
@@ -244,6 +279,10 @@ beforeEach(() => {
   mocks.storageProbe = null;
   mocks.dashboardSection = undefined;
   mocks.applicationCallbacks = undefined;
+  mocks.skipProfileBlur = false;
+  mocks.currentRoute = undefined;
+  mocks.goBack = undefined;
+  mocks.canGoBack = false;
   mocks.signUp.status = "missing_requirements";
   mocks.signUp.unverifiedFields = ["email_address"];
   mocks.signIn.status = "complete";
@@ -600,10 +639,48 @@ describe("native Clerk authentication", () => {
       await renderApp();
       await press("Profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
-      await act(async () => {
-        renderer.root.findByType("MockNavigationBack").props.onPress();
-      });
+      expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
+      expect(renderer.root.findAllByProps({ title: "Profile" })).toHaveLength(0);
+      const dashboardButton = renderer.root.findByProps({ title: "Dashboard" });
+      expect(dashboardButton.props.style).toContainEqual(expect.objectContaining({ width: 48 }));
+      expect(dashboardButton.props.style).toContainEqual(expect.objectContaining({ height: 48 }));
+      await press("Edit profile");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Edit profile screen");
+      expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
+      await press("Dashboard");
       expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      expect(renderer.root.findByProps({ title: "Gigs" })).toBeDefined();
+    });
+
+    it("restores Profile on dashboard focus even if the native stack omits profile blur", async () => {
+      mocks.auth.isSignedIn = true;
+      mocks.skipProfileBlur = true;
+      await renderApp();
+      await press("Profile");
+      expect(renderer.root.findByProps({ title: "Dashboard" })).toBeDefined();
+      await press("Dashboard");
+      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ title: "Dashboard" })).toHaveLength(0);
+      await press("Profile");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
+      expect(renderer.root.findByProps({ title: "Dashboard" })).toBeDefined();
+    });
+
+    it("returns from Profile to the active application and cancels back to gigs", async () => {
+      mocks.auth.isSignedIn = true;
+      mocks.skipProfileBlur = true;
+      await renderApp();
+      await press("Gigs");
+      await press("Apply for slot");
+      expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
+      await press("Profile");
+      await press("Dashboard");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
+      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
+      await press("Cancel");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
     });
 
     it("centres the account name and puts Profile opposite the account menu", async () => {
@@ -622,12 +699,17 @@ describe("native Clerk authentication", () => {
       expect(row?.children[0]).toBe(icon.parent);
       expect(row?.children[2]).toBe(profile.parent);
       expect((row?.children[1] as ReactTestRenderer["root"]).props.style).toMatchObject({ flex: 1, alignItems: "center" });
-      expect(profile.props.style).toEqual(themeStyles.dashboardButton);
+      expect(profile.props.style).toContainEqual(themeStyles.dashboardButton);
+      expect(profile.props.style).toContainEqual(expect.objectContaining({ width: icon.props.style.width }));
       expect(icon.props.style.height).toBe(themeStyles.dashboardButton.height);
+      expect(icon.parent?.props.style.width).toBe(profile.parent?.props.style.width);
+      expect(profile.parent?.props.style.width).toBe(icon.props.style.width);
       await openAccountMenu();
       expect(renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.accessibilityState.expanded).toBe(true);
       expect(renderer.root.findByProps({ title: "Sign out" })).toBeDefined();
       expect(renderer.root.findByProps({ title: "Sign out" }).props.style).toEqual(themeStyles.dashboardButton);
+      const menu = renderer.root.findByProps({ title: "Sign out" }).parent;
+      expect(menu?.findAllByType("Text").some((text) => text.children.join("") === "Artist")).toBe(false);
       expect(renderer.root.findAllByProps({ title: "View profile" })).toHaveLength(0);
       await act(async () => { renderer.root.findByProps({ accessibilityLabel: "Close account menu" }).props.onPress(); });
       expect(renderer.root.findAllByProps({ title: "Sign out" })).toHaveLength(0);
@@ -647,15 +729,19 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
     });
 
-    it("opens ticketing and review workflows from the dashboard and events", async () => {
+    it("does not show an Events title on the standalone route", async () => {
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await act(async () => { mocks.navigate?.("Events"); });
+      expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ title: "" });
+      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
+    });
+
+    it("opens reviews from the dashboard", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
       await press("Reputation");
       expect(JSON.stringify(renderer.toJSON())).toContain("Reviews screen");
-      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Gigs");
-      await press("View event tickets");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Ticketing screen event-1");
     });
 
     it.each(["applications", "invitations"])("opens the dashboard %s filter", async (view) => {
@@ -701,18 +787,17 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
       await press("Complete application");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Applications and invitations");
+      await press("Applications");
       expect(JSON.stringify(renderer.toJSON())).toContain("Applications screen");
       await press("Simulate invitation");
-      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      await press("Gigs");
       expect(JSON.stringify(renderer.toJSON())).toContain("Event version 2");
     });
 
     it("navigates from an accepted invitation to confirmed bookings", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Gigs");
-      await press("Applications and invitations");
+      await press("Invitations");
       await press("View confirmed bookings");
       expect(JSON.stringify(renderer.toJSON())).toContain("Confirmed bookings screen");
     });

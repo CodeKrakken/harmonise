@@ -7,6 +7,7 @@ import { formatFinancialTerms, formatLondonEventTime } from "../shared.functions
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import type { ApplicationView } from "./routes";
+import { formatGigTime } from "./formatGigTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
   "getEvents" | "getApplications" | "invite" | "respondToInvitation">;
@@ -122,9 +123,9 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
       return view === "all" || (view === "invitations" ? invited : !invited);
     }) : [];
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-    <Text style={[themeStyles.text, styles.title]}>{view === "invitations" ? "Invitations" :
-      view === "applications" ? "Applications" :
-        role === "band" ? "Your applications and invitations" : "Applications to your events"}</Text>
+    {view === "all" && <Text style={[themeStyles.text, styles.title]}>
+      {role === "band" ? "Your applications and invitations" : "Applications to your events"}
+    </Text>}
     {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
     {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
     {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Updating invitation" />}
@@ -148,11 +149,13 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           {event && <Text style={themeStyles.text}>{formatLondonEventTime(event.startsAt)} - {event.location}</Text>}
           <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>
           {slot && <Text style={themeStyles.text}>{slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>}
-          <Text style={themeStyles.text}>Band: {application.bandName}</Text>
+          {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
           <Text style={themeStyles.text}>Application status: {application.status}</Text>
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
-          {application.invitedAt && <Text style={themeStyles.text}>Invited: {formatLondonEventTime(application.invitedAt)}</Text>}
-          {application.respondedAt && <Text style={themeStyles.text}>Responded: {formatLondonEventTime(application.respondedAt)}</Text>}
+          {application.invitedAt && <Text style={themeStyles.text}>Invited: {view === "invitations"
+            ? formatGigTime(application.invitedAt) : formatLondonEventTime(application.invitedAt)}</Text>}
+          {application.respondedAt && <Text style={themeStyles.text}>Responded: {view === "invitations"
+            ? formatGigTime(application.respondedAt) : formatLondonEventTime(application.respondedAt)}</Text>}
           {application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}

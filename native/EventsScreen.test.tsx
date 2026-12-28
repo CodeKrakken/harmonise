@@ -99,19 +99,52 @@ describe("native events discovery", () => {
     ]);
     await renderEvents();
     expect(content()).toContain("Live at the hall");
-    expect(content()).toContain("2030");
+    const title = renderer?.root.findAllByType("Text").find((node) => node.children.includes(event.title));
+    expect(title?.props.style).toContainEqual({ textAlign: "center" });
+    for (const value of ["19:00 Monday 1 July 2030", "London", "Promoter: "]) {
+      const text = renderer?.root.findAllByType("Text").find((node) => node.children.join("").includes(value));
+      expect(text?.props.style).toContainEqual({ textAlign: "center" });
+    }
+    expect(renderer?.root.findAllByType("Text").some((node) => node.children.join("") === "Events")).toBe(false);
+    expect(content()).toContain("19:00 Monday 1 July 2030");
     expect(content()).toContain("London");
     expect(content()).toContain("Southside Music");
-    expect(content()).toContain("Opening act");
-    expect(content()).toContain("Jazz");
+    expect(content()).not.toContain("Opening act");
+    expect(content()).not.toContain("Jazz");
     expect(content()).toContain("19:00");
     expect(content()).toContain("45");
-    expect(content()).toContain("125.00");
+    expect(content()).toContain("Fixed fee £125");
+    expect(content()).not.toContain("£125.00");
+    expect(content()).not.toContain("Location:");
     expect(content()).not.toContain("Filled slot");
     expect(content()).not.toContain("Draft event");
     expect(content()).not.toContain("No available slots");
+    expect(content()).not.toContain("Available slots");
+    expect(renderer?.root.findAllByProps({ title: "Refresh events" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Applications and invitations" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: `View tickets for ${event.title}` })).toHaveLength(0);
     expect(backend.marketplace.getEvents).toHaveBeenCalledOnce();
     expect(backend.getAllProfiles).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [{ type: "fixed_fee", amountPence: 12550 } as const, "Fixed fee £125.50"],
+    [{ type: "fixed_fee", amountPence: 12501 } as const, "Fixed fee £125.01"],
+    [{ type: "guaranteed_minimum_plus_percentage", minimumPence: 10000, percentage: 10 } as const, "£100 guarantee + 10%"],
+    [{ type: "guaranteed_minimum_plus_percentage", minimumPence: 10005, percentage: 10 } as const, "£100.05 guarantee + 10%"],
+  ])("formats the slot fee without losing non-zero pennies", async (financialTerms, expected) => {
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], financialTerms }] }]);
+    await renderEvents();
+    expect(content()).toContain(expected);
+  });
+
+  it.each([
+    ["2030-01-01T00:05:00Z", "00:05 Tuesday 1 January 2030"],
+    ["2030-06-30T23:05:00Z", "00:05 Monday 1 July 2030"],
+  ])("formats %s in London time as hour, weekday and date", async (startsAt, expected) => {
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, startsAt }]);
+    await renderEvents();
+    expect(content()).toContain(expected);
   });
 
   it("shows an empty state without fetching profiles when no gigs are available", async () => {
@@ -139,25 +172,22 @@ describe("native events discovery", () => {
     expect(content()).toContain("Promoter profile unavailable");
   });
 
-  it("refreshes explicitly and when the screen regains focus", async () => {
+  it("refreshes when the screen regains focus", async () => {
     await renderEvents();
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, title: "Updated event" }]);
-    await act(async () => { renderer?.root.findByProps({ title: "Refresh events" }).props.onPress(); });
-    expect(content()).toContain("Updated event");
-    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(2);
-
     navigation.focused = false;
     await act(async () => { renderer?.update(<EventsScreen account={account} backend={backend} />); });
     navigation.focused = true;
     await act(async () => { renderer?.update(<EventsScreen account={account} backend={backend} />); });
-    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(3);
+    expect(content()).toContain("Updated event");
+    expect(backend.marketplace.getEvents).toHaveBeenCalledTimes(2);
   });
 
   it("discards a stale request after a refresh", async () => {
     let resolveOld: ((events: LiveEvent[]) => void) | undefined;
     backend.marketplace.getEvents.mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }));
     await renderEvents();
-    await act(async () => { renderer?.root.findByProps({ title: "Refresh events" }).props.onPress(); });
+    await act(async () => { renderer?.update(<EventsScreen account={account} backend={backend} refreshVersion={1} />); });
     expect(content()).toContain("Live at the hall");
     await act(async () => { resolveOld?.([{ ...event, title: "Stale event" }]); });
     expect(content()).not.toContain("Stale event");
@@ -207,26 +237,66 @@ describe("native events discovery", () => {
     expect(content()).toContain("Newly updated event");
   });
 
-  it("offers application submission only to bands and management to bands or promoters", async () => {
+  it("offers application submission only to bands", async () => {
     const apply = vi.fn();
-    const applications = vi.fn();
     await act(async () => {
-      renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} onApplications={applications} />);
+      renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} />);
     });
-    await act(async () => { renderer?.root.findByProps({ title: "Apply for Opening act" }).props.onPress(); });
+    await act(async () => { renderer?.root.findByProps({ title: "Apply" }).props.onPress(); });
     expect(apply).toHaveBeenCalledWith(event.id, "slot-1");
-    await act(async () => { renderer?.root.findByProps({ title: "Applications and invitations" }).props.onPress(); });
-    expect(applications).toHaveBeenCalledOnce();
     await act(async () => {
-      renderer?.update(<EventsScreen account={promoter} backend={backend} onApply={apply} onApplications={applications} />);
+      renderer?.update(<EventsScreen account={promoter} backend={backend} onApply={apply} />);
     });
-    expect(renderer?.root.findAllByProps({ title: "Apply for Opening act" })).toHaveLength(0);
-    expect(renderer?.root.findByProps({ title: "Applications and invitations" })).toBeDefined();
+    expect(renderer?.root.findAllByProps({ title: "Apply" })).toHaveLength(0);
     await act(async () => {
       renderer?.update(<EventsScreen account={{ ...account, accountType: "venue" }} backend={backend}
-        onApply={apply} onApplications={applications} />);
+        onApply={apply} />);
     });
-    expect(renderer?.root.findAllByProps({ title: "Applications and invitations" })).toHaveLength(0);
-    expect(renderer?.root.findAllByProps({ title: "Apply for Opening act" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Apply" })).toHaveLength(0);
+  });
+
+  it("fits three equal-width slots per row and applies to each event's selected slot", async () => {
+    const second = { ...event.slots[0], id: "slot-2", title: "Headline", genre: "Soul", startTime: "20:00" };
+    const third = { ...second, id: "slot-3", startTime: "21:00" };
+    const fourth = { ...second, id: "slot-4", startTime: "22:00" };
+    const otherEvent = { ...event, id: "event-2", title: "Second event", slots: [event.slots[0], second] };
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [event.slots[0], second, third, fourth] }, otherEvent]);
+    const apply = vi.fn();
+    await act(async () => { renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} />); });
+    const choices = renderer?.root.findAllByProps({ accessibilityRole: "radio" }) ?? [];
+    expect(choices).toHaveLength(6);
+    expect(choices[0].props.style[0]).toMatchObject({ minHeight: 48 });
+    expect(choices[0].parent?.props.style).toMatchObject({ width: "33.333333%", padding: 2 });
+    expect(choices[0].parent?.parent?.props.style).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+    const columns = choices.slice(0, 4).map((choice) => choice.parent?.props.style);
+    expect(columns.every((column) => column.width === "33.333333%" && column.padding === 2)).toBe(true);
+    const percentage = parseFloat(columns[0].width);
+    expect(percentage * 3).toBeLessThanOrEqual(100);
+    expect(percentage * 4).toBeGreaterThan(100);
+    for (const availableWidth of [224, 280, 400]) {
+      expect(availableWidth * percentage / 100 - 4).toBeGreaterThanOrEqual(48);
+    }
+    const slotDetails = choices[0].findAllByType("Text").map((text) => text.children.join(""));
+    expect(slotDetails[0]).toBe("19:00");
+    expect(slotDetails).toEqual(expect.arrayContaining(["19:00", "45 minutes"]));
+    expect(slotDetails).not.toContain("Jazz");
+    expect(slotDetails).not.toContain("Opening act");
+    expect(slotDetails.some((text) => text.includes("19:00") && text.includes("45"))).toBe(false);
+    expect(choices[0].props.accessibilityState.selected).toBe(true);
+    expect(choices[1].props.accessibilityState.selected).toBe(false);
+    expect(content()).not.toContain("Headline");
+    await act(async () => { choices[1].props.onPress(); });
+    expect(choices[1].props.accessibilityState.selected).toBe(true);
+    expect(choices[4].props.accessibilityState.selected).toBe(true);
+    const applyButtons = renderer?.root.findAllByProps({ title: "Apply" }) ?? [];
+    await act(async () => { applyButtons[0].props.onPress(); applyButtons[1].props.onPress(); });
+    expect(apply).toHaveBeenNthCalledWith(1, "event-1", "slot-2");
+    expect(apply).toHaveBeenNthCalledWith(2, "event-2", "slot-1");
+
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [event.slots[0]] }]);
+    await act(async () => { renderer?.update(<EventsScreen account={account} backend={backend} onApply={apply} refreshVersion={1} />); });
+    expect(renderer?.root.findAllByProps({ accessibilityRole: "radio" })).toHaveLength(0);
+    await act(async () => { renderer?.root.findByProps({ title: "Apply" }).props.onPress(); });
+    expect(apply).toHaveBeenLastCalledWith("event-1", "slot-1");
   });
 });
