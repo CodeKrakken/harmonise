@@ -686,3 +686,9 @@ RESPONSE
 Added the Cancelled filter and arranged all six buttons in two full-width rows.
 
 19 tests and typecheck passed. Android visual verification remains outstanding.
+
+=======
+PROMPT
+=======
+
+I need to add two more buttons to the band dashboard gig filter - Declined and Paid. Declined should go to the right of Invited and Paid should go on the bottom row.

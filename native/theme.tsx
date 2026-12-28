@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from "react-native";
-import type { ButtonProps, StyleProp, ViewStyle } from "react-native";
+import type { ButtonProps, StyleProp, TextStyle, ViewStyle } from "react-native";
 
 export const dashboardButtonHeight = 48;
 
@@ -44,9 +44,10 @@ export const themeStyles = StyleSheet.create({
 
 type ThemedButtonProps = Pick<ButtonProps,
   "title" | "onPress" | "disabled" | "accessibilityLabel" | "accessibilityState"
-> & { color: typeof colors.primary | typeof colors.card; style?: StyleProp<ViewStyle>; fitText?: boolean };
+> & { color: typeof colors.primary | typeof colors.card; style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>; fitText?: boolean };
 
-export function Button({ title, onPress, disabled, accessibilityLabel, accessibilityState, color, style, fitText }: ThemedButtonProps) {
+export function Button({ title, onPress, disabled, accessibilityLabel, accessibilityState, color, style, textStyle, fitText }: ThemedButtonProps) {
   const secondary = color === colors.card;
   return (
     <Pressable
@@ -66,7 +67,7 @@ export function Button({ title, onPress, disabled, accessibilityLabel, accessibi
         style,
       ]}
     >
-      <Text style={[themeStyles.buttonText, disabled && themeStyles.disabledText]}
+      <Text style={[themeStyles.buttonText, disabled && themeStyles.disabledText, textStyle]}
         numberOfLines={fitText ? 1 : undefined} adjustsFontSizeToFit={fitText} minimumFontScale={fitText ? 0.6 : undefined}>{title}</Text>
     </Pressable>
   );

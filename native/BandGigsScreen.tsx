@@ -15,7 +15,7 @@ type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & 
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
     "getEvents" | "getApplications" | "getBookingHistory" | "invite" | "respondToInvitation">;
 };
-type Filter = "Open" | "Applied" | "Invited" | "Confirmed" | "Completed" | "Cancelled";
+type Filter = "Open" | "Applied" | "Invited" | "Declined" | "Confirmed" | "Completed" | "Cancelled";
 type Gig = {
   id: string;
   event?: LiveEvent;
@@ -30,7 +30,7 @@ type State = { accountId?: string; backend?: Backend } & (
   | { status: "loaded"; data: Data }
 );
 
-const filters: Filter[] = ["Open", "Applied", "Invited", "Confirmed", "Completed", "Cancelled"];
+const filters: Filter[] = ["Open", "Applied", "Invited", "Declined", "Confirmed", "Completed", "Cancelled"];
 
 function buildGigs(data: Data, accountId: string): Gig[] {
   const applications = data.applications.filter((item) => item.bandId === accountId);
@@ -46,6 +46,7 @@ function buildGigs(data: Data, accountId: string): Gig[] {
     if (event && available.some((item) => item.id === id) && ownApplications.length === 0) categories.push("Open");
     if (event?.status !== "completed" && ownApplications.some((item) => item.status === "pending")) categories.push("Applied");
     if (event?.status !== "completed" && ownApplications.some((item) => item.status === "invited")) categories.push("Invited");
+    if (ownApplications.some((item) => item.status === "declined")) categories.push("Declined");
     if (event?.status !== "completed" && ownBookings.some((item) => item.status === "confirmed")) categories.push("Confirmed");
     if (event?.status === "completed" && (ownApplications.length > 0 || ownBookings.length > 0)) categories.push("Completed");
     if (event?.status === "cancelled" || ownApplications.some((item) => item.status === "cancelled") ||
@@ -165,10 +166,14 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     <View style={styles.filters} accessibilityLabel="Gig filters">
       {filters.map((item) => <View key={item} style={styles.filterCell}>
         <Button color={selectedFilters.includes(item) ? colors.primary : colors.card}
-          title={item} style={styles.filterButton} fitText accessibilityState={{ selected: selectedFilters.includes(item) }}
+          title={item} style={styles.filterButton} textStyle={styles.filterLabel} accessibilityState={{ selected: selectedFilters.includes(item) }}
           onPress={() => setSelectedFilters((previous) => previous.includes(item)
             ? previous.filter((filter) => filter !== item) : [...previous, item])} />
       </View>)}
+      <View style={styles.filterCell}>
+        <Button color={colors.card} title="Paid" style={styles.filterButton} textStyle={styles.filterLabel} disabled
+          accessibilityState={{ selected: false }} onPress={() => {}} />
+      </View>
     </View>
     <ScrollView style={styles.list} contentContainerStyle={styles.content} refreshControl={
       <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
@@ -189,8 +194,9 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0 },
   filters: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 4 },
-  filterCell: { width: "33.333333%", padding: 4 },
-  filterButton: { width: "100%" },
+  filterCell: { width: "25%", padding: 4 },
+  filterButton: { width: "100%", paddingHorizontal: 1 },
+  filterLabel: { fontSize: 11, alignSelf: "stretch" },
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
