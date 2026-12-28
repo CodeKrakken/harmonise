@@ -553,3 +553,11 @@ PROMPT
 =======
 
 Remove all displayed instances of slot title and genre. I will later remove these attributes from the codebase entirely, but for now let's just not display them.
+
+========
+RESPONSE
+========
+
+Removed slot titles and genres from native displays and editing forms. Existing values are preserved; new slots use temporary defaults that other clients may display or filter on.
+
+All 263 native tests and TypeScript checks passed.

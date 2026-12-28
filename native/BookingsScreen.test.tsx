@@ -36,7 +36,7 @@ const event: LiveEvent = {
     durationMinutes: 45, status: "filled", financialTerms: { type: "fixed_fee", amountPence: 5000 },
   }],
 };
-const promoterProfile = { ...createBasicProfile(promoter), name: "Southside Music", location: "Manchester", genre: "Jazz" };
+const promoterProfile = { ...createBasicProfile(promoter), name: "Southside Music", location: "Manchester", genre: "Folk" };
 const bandProfile = { ...createBasicProfile(band), name: "Current band profile", location: "Bristol", genre: "Soul" };
 type Backend = ReturnType<typeof createNativeBackend>;
 const backend = {
@@ -70,7 +70,10 @@ describe("native confirmed bookings", () => {
   it("shows a band's booking snapshot, current slot details and promoter profile", async () => {
     await renderBookings();
     expect(content()).toContain("Original event title");
-    expect(content()).toContain("Original slot title");
+    expect(content()).not.toContain("Original slot title");
+    expect(content()).not.toContain("Current slot title");
+    expect(content()).not.toContain("Jazz");
+    expect(content()).toContain("Folk");
     expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).not.toContain("2031");
     expect(content()).toContain("19:30");
@@ -138,7 +141,7 @@ describe("native confirmed bookings", () => {
     backend.getProfileById.mockResolvedValue(undefined);
     await renderBookings();
     expect(content()).toContain("Original event title");
-    expect(content()).toContain("Original slot title");
+    expect(content()).not.toContain("Original slot title");
     expect(content()).toContain("Current event details unavailable");
     expect(content()).toContain("Promoter profile unavailable");
   });

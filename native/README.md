@@ -26,6 +26,10 @@ open events with available slots and their promoters, refreshing on focus and
 after relevant changes. Promoters can create events and manage their own open events and
 slots through the authenticated marketplace adapter. The native marketplace
 screens have not been verified against live services.
+Slot titles and genres are hidden in the native interface. New slots use the
+temporary values `Slot` and `Unspecified` to satisfy existing backend validation;
+editing existing slots preserves their stored values. Other clients may display
+or filter using these values.
 Date-time displays use `HH:mm, Day dd/mm/yy` in London time. Per-location time
 zones are not yet available because events do not store a time zone. Date-only
 availability and time-only slot values retain their original formats.

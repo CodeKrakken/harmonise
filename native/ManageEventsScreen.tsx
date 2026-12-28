@@ -41,8 +41,8 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
   return {
     id: slot?.id ?? crypto.randomUUID(),
     status: slot?.status ?? "available",
-    title: slot?.title ?? "",
-    genre: slot?.genre ?? "",
+    title: slot?.title ?? "Slot",
+    genre: slot?.genre ?? "Unspecified",
     startTime: slot?.startTime ?? "",
     duration: slot ? String(slot.durationMinutes) : "",
     arrangement: terms?.type ?? "fixed_fee",
@@ -215,10 +215,6 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       const prefix = `Slot ${index + 1}`;
       return <View key={slot.id} style={styles.card}>
         <Text style={[themeStyles.text, styles.heading]}>{prefix} ({slot.status})</Text>
-        <Field label={`${prefix} title`} value={slot.title} busy={busy}
-          onChange={(value) => updateSlot(slot.id, { title: value })} />
-        <Field label={`${prefix} genre`} value={slot.genre} busy={busy}
-          onChange={(value) => updateSlot(slot.id, { genre: value })} />
         <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
           onChange={(value) => updateSlot(slot.id, { startTime: value })} />
         <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric
@@ -369,7 +365,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
           <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>
           <Text style={themeStyles.text}>Status: {event.status}</Text>
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
-            <Text style={themeStyles.text}>{slot.title} - {slot.genre} - {slot.status}</Text>
+            <Text style={themeStyles.text}>{slot.status}</Text>
             <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
           {event.status === "open" && <Button color={colors.primary} title={`Edit ${event.title}`}

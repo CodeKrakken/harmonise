@@ -81,7 +81,8 @@ describe("native booking history", () => {
     expect(content()).toContain("Booked title");
     expect(content()).toContain("Booking status: ");
     expect(content()).toContain("cancelled");
-    expect(content()).toContain("Booked slot");
+    expect(content()).not.toContain("Booked slot");
+    expect(content()).not.toContain("Jazz");
     expect(content()).toContain("Booked event date");
     expect(content()).toContain("19:00, Monday 01/07/30");
     expect(content()).toContain("Current event date and location");

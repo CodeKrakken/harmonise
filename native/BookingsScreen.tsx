@@ -90,12 +90,11 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
         return <View style={styles.card} key={booking.id}>
           <Text style={[themeStyles.text, styles.heading]}>{booking.eventTitle}</Text>
           <Text style={themeStyles.text}>Event date: {formatDateTime(booking.startsAt)}</Text>
-          <Text style={themeStyles.text}>Slot: {booking.slotTitle}</Text>
           <Text style={themeStyles.text}>Booking status: {booking.status}</Text>
           <Text style={themeStyles.text}>Agreed terms: {formatFinancialTerms(booking.financialTerms)}</Text>
           {event ? <Text style={themeStyles.text}>Current event location: {event.location}</Text>
             : <Text style={themeStyles.text}>Current event details unavailable.</Text>}
-          {slot ? <Text style={themeStyles.text}>Current slot: {slot.genre} - {slot.startTime} - {slot.durationMinutes} minutes</Text>
+          {slot ? <Text style={themeStyles.text}>Current slot: {slot.startTime} - {slot.durationMinutes} minutes</Text>
             : event && <Text style={themeStyles.text}>Current slot details unavailable.</Text>}
           {role === "band"
             ? <Text style={themeStyles.text}>Promoter: {profile?.name || "Promoter profile unavailable"}</Text>

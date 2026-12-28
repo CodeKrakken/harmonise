@@ -146,14 +146,14 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         const anotherInvited = state.applications.some((item) =>
           item.slotId === application.slotId && item.id !== application.id &&
           (item.status === "invited" || item.status === "accepted"));
+        const context = `${event?.title ?? application.booking?.eventTitle ?? "unavailable event"}${slot ? `, ${slot.startTime}` : ""}`;
         return <View style={styles.card} key={application.id}>
           <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
           {event && (promoterApplications ? <>
             <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
             <Text style={themeStyles.text}>{event.location}</Text>
           </> : <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>)}
-          {!promoterApplications && <Text style={themeStyles.text}>{slot?.title ?? application.booking?.slotTitle ?? "Slot details unavailable"}</Text>}
-          {slot && <Text style={themeStyles.text}>{promoterApplications ? "" : `${slot.genre} - `}{slot.startTime} - {slot.durationMinutes} minutes</Text>}
+          {slot && <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes</Text>}
           {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
           {!promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
@@ -163,20 +163,20 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : !promoterApplications && slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
           {application.status === "accepted" && application.booking?.status === "confirmed" &&
-            <Button color={colors.card} title={promoterApplications ? "View confirmed bookings" : `View confirmed bookings for ${application.booking.slotTitle}`}
-              onPress={onViewBookings} />}
+            <Button color={colors.card} title="View confirmed bookings"
+              accessibilityLabel={`View confirmed bookings for ${context}`} onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
             slot?.status === "available" && (anotherInvited
               ? <Text style={themeStyles.text}>Another invitation is active for this slot.</Text>
-              : <Button color={colors.primary} title={promoterApplications ? `Invite ${application.bandName}` : `Invite ${application.bandName} for ${slot.title}`}
-                accessibilityLabel={promoterApplications ? `Invite ${application.bandName} for ${event.title}, ${slot.startTime}` : undefined} disabled={busy}
+              : <Button color={colors.primary} title={`Invite ${application.bandName}`}
+                accessibilityLabel={`Invite ${application.bandName} for ${context}`} disabled={busy}
                 onPress={() => void update(application, "invite")} />)}
           {role === "band" && application.status === "invited" && <>
               {event?.status === "open" && slot?.status === "available" &&
-                <Button color={colors.primary} title={`Accept invitation for ${slot.title}`} disabled={busy}
+                <Button color={colors.primary} title="Accept invitation" accessibilityLabel={`Accept invitation for ${context}`} disabled={busy}
                 onPress={() => void update(application, "accept")} />
               }
-              <Button color={colors.card} title={`Decline invitation for ${slot?.title ?? "unavailable slot"}`} disabled={busy}
+              <Button color={colors.card} title="Decline invitation" accessibilityLabel={`Decline invitation for ${context}`} disabled={busy}
                 onPress={() => void update(application, "decline")} />
             </>}
           {(!event || !slot) && <Text style={themeStyles.text}>Some event or slot details are unavailable.</Text>}

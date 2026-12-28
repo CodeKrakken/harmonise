@@ -283,6 +283,8 @@ describe("native events discovery", () => {
     expect(slotDetails).toEqual(expect.arrayContaining(["19:00", "45 minutes"]));
     expect(slotDetails).not.toContain("Jazz");
     expect(slotDetails).not.toContain("Opening act");
+    expect(choices[0].props.accessibilityLabel).not.toContain("Jazz");
+    expect(choices[0].props.accessibilityLabel).toContain("19:00");
     expect(slotDetails.some((text) => text.includes("19:00") && text.includes("45"))).toBe(false);
     expect(choices[0].props.accessibilityState.selected).toBe(true);
     expect(choices[1].props.accessibilityState.selected).toBe(false);

@@ -91,7 +91,6 @@ function BookingHistoryScreen({ account, backend, refreshVersion = 0 }: {
           <Text style={[themeStyles.text, styles.heading]}>{booking.eventTitle}</Text>
           <Text style={themeStyles.text}>Booking status: {status}</Text>
           <Text style={themeStyles.text}>Booked event date: {formatDateTime(booking.startsAt)}</Text>
-          <Text style={themeStyles.text}>Booked slot: {booking.slotTitle}</Text>
           <Text style={themeStyles.text}>Band: {booking.bandName}</Text>
           {role !== "promoter" && <Text style={themeStyles.text}>Promoter: {promoter?.name ?? "Profile unavailable"}</Text>}
           {role !== "band" && band && <Text style={themeStyles.text}>Current band profile: {band.name}</Text>}

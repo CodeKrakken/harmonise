@@ -98,7 +98,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
                       {slots.length === 1
                         ? <View style={styles.slot}>{details}</View>
                         : <Pressable accessibilityRole="radio"
-                            accessibilityLabel={`${slot.genre}, ${slot.startTime}, ${slot.durationMinutes} minutes, ${formatSlotFee(slot.financialTerms)}`}
+                            accessibilityLabel={`${slot.startTime}, ${slot.durationMinutes} minutes, ${formatSlotFee(slot.financialTerms)}`}
                             accessibilityState={{ selected: selected?.id === slot.id }}
                             style={[styles.slot, selected?.id === slot.id && styles.selectedSlot]}
                             onPress={() => setSelectedSlots((previous) => ({ ...previous, [event.id]: slot.id }))}>

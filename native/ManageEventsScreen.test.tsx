@@ -70,8 +70,6 @@ async function fillEvent(): Promise<void> {
   await enter("Location", "Manchester");
   await enter("Ticket price (GBP)", "12.50");
   await enter("Capacity", "200");
-  await enter("Slot 1 title", "Support");
-  await enter("Slot 1 genre", "Soul");
   await enter("Slot 1 start time (HH:MM)", "19:30");
   await enter("Slot 1 duration (minutes)", "45");
   await enter("Slot 1 fixed fee (GBP)", "125.00");
@@ -135,8 +133,14 @@ describe("native promoter event management", () => {
     await act(async () => { resolve?.([event, { ...event, id: "other", promoterId: "other", title: "Other event" }]); });
     expect(content()).toContain("Existing event");
     expect(content()).not.toContain("Other event");
+    expect(content()).not.toContain("Headliner");
+    expect(content()).not.toContain("Jazz");
 
     await press("Edit Existing event");
+    expect(content()).not.toContain("Headliner");
+    expect(content()).not.toContain("Jazz");
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Slot 1 title" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Slot 1 genre" })).toHaveLength(0);
     marketplace.getEvents.mockRejectedValueOnce(new Error("Cannot load events"));
     await press("Cancel editing");
     expect(content()).toContain("Cannot load events");
@@ -156,8 +160,6 @@ describe("native promoter event management", () => {
     expect(marketplace.publish).not.toHaveBeenCalled();
     await enter("Slot 1 start time (HH:MM)", "19:30");
     await press("Add performance slot");
-    await enter("Slot 2 title", "Headliner");
-    await enter("Slot 2 genre", "Rock");
     await enter("Slot 2 start time (HH:MM)", "20:30");
     await enter("Slot 2 duration (minutes)", "60");
     await press("Slot 2: Door split");
@@ -168,8 +170,8 @@ describe("native promoter event management", () => {
       promoterId: promoter.id, title: "New event", startsAt: "2030-07-01T18:00:00.000Z",
       ticketPricePence: 1250, capacity: 200,
       slots: [
-        expect.objectContaining({ title: "Support", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
-        expect.objectContaining({ title: "Headliner", status: "available", financialTerms: { type: "door_split", bandPercentage: 55 } }),
+        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
+        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "door_split", bandPercentage: 55 } }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();
@@ -192,10 +194,6 @@ describe("native promoter event management", () => {
     await press("Publish event");
     expect(content()).toContain("Slot duration must be");
     await enter("Slot 1 duration (minutes)", "45");
-    await enter("Slot 1 title", " ");
-    await press("Publish event");
-    expect(content()).toContain("Add a performance slot title");
-    await enter("Slot 1 title", "Support");
     await enter("Event title", " ");
     await press("Publish event");
     expect(content()).toContain("Add an event title");
@@ -258,14 +256,13 @@ describe("native promoter event management", () => {
     await render();
     await press("Edit Existing event");
     await enter("Event title", "Updated event");
-    await enter("Slot 1 title", "Opening act");
     await enter("Slot 1 fixed fee (GBP)", "75.00");
     await press("Save event");
     expect(marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
       id: event.id, title: "Updated event", startsAt: event.startsAt,
       slots: [
-        expect.objectContaining({ id: "slot-1", title: "Opening act", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
-        expect.objectContaining({ id: "slot-2", title: "Booked", status: "filled" }),
+        expect.objectContaining({ id: "slot-1", title: "Headliner", genre: "Jazz", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
+        expect.objectContaining({ id: "slot-2", title: "Booked", genre: "Jazz", status: "filled" }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();

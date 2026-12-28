@@ -323,8 +323,12 @@ describe("applications and invitations", () => {
     expect(content()).toContain("pending");
     expect(content()).toContain("invited");
     expect(content()).not.toContain("Other Band");
-    expect(renderer?.root.findByProps({ title: "Accept invitation for Headline" })).toBeDefined();
-    expect(renderer?.root.findByProps({ title: "Decline invitation for Headline" })).toBeDefined();
+    expect(content()).not.toContain("Opening act");
+    expect(content()).not.toContain("Headline");
+    expect(content()).not.toContain("Jazz");
+    expect(renderer?.root.findByProps({ title: "Accept invitation" }).props.accessibilityLabel)
+      .toBe("Accept invitation for Live show, 19:00");
+    expect(renderer?.root.findByProps({ title: "Decline invitation" })).toBeDefined();
   });
 
   it("shows only a promoter's applications and invites a pending applicant", async () => {
@@ -338,7 +342,7 @@ describe("applications and invitations", () => {
     expect(content()).toContain("The Band");
     expect(content()).toContain("We play jazz");
     expect(content()).not.toContain("Other Band");
-    await press("Invite The Band for Opening act");
+    await press("Invite The Band");
     expect(marketplace.invite).toHaveBeenCalledWith(application.id);
     expect(content()).toContain("Invitation sent to The Band.");
     expect(content()).toContain("invited");
@@ -353,7 +357,7 @@ describe("applications and invitations", () => {
     ]);
     await renderApplications(promoter);
     expect(content()).toContain("Another invitation is active");
-    expect(renderer?.root.findAllByProps({ title: "Invite The Band for Opening act" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Invite The Band" })).toHaveLength(0);
   });
 
   it.each(["accept", "decline"] as const)("lets a band %s an invitation and refreshes", async (decision) => {
@@ -373,17 +377,18 @@ describe("applications and invitations", () => {
       ]);
     });
     await renderApplications();
-    await press(`${decision === "accept" ? "Accept" : "Decline"} invitation for Opening act`);
+    await press(`${decision === "accept" ? "Accept" : "Decline"} invitation`);
     expect(marketplace.respondToInvitation).toHaveBeenCalledWith(application.id, decision);
     expect(content()).toContain(decision === "accept" ? "Invitation accepted." : "Invitation declined.");
     expect(content()).toContain(decision === "accept" ? "accepted" : "declined");
     expect(marketplace.getEvents).toHaveBeenCalledTimes(2);
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
     if (decision === "accept") {
-      await press("View confirmed bookings for Opening act");
+      expect(content()).not.toContain("Opening act");
+      await press("View confirmed bookings");
       expect(onViewBookings).toHaveBeenCalledOnce();
     } else {
-      expect(renderer?.root.findAllByProps({ title: "View confirmed bookings for Opening act" })).toHaveLength(0);
+      expect(renderer?.root.findAllByProps({ title: "View confirmed bookings" })).toHaveLength(0);
     }
   });
 
@@ -392,7 +397,7 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]);
     await renderApplications();
     expect(content()).toContain("Event details unavailable");
-    await press("Decline invitation for unavailable slot");
+    await press("Decline invitation");
     expect(marketplace.respondToInvitation).toHaveBeenCalledWith(application.id, "decline");
   });
 
@@ -400,7 +405,7 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]);
     marketplace.respondToInvitation.mockRejectedValueOnce(new Error("Invitation changed"));
     await renderApplications();
-    await press("Accept invitation for Opening act");
+    await press("Accept invitation");
     expect(content()).toContain("Invitation changed");
     expect(content()).toContain("may have succeeded");
     expect(content()).not.toContain("Invitation accepted.");
@@ -415,13 +420,13 @@ describe("applications and invitations", () => {
       .mockReturnValueOnce(new Promise((done) => { resolveReload = done; }));
     marketplace.invite.mockReturnValueOnce(new Promise((done) => { resolveInvite = done; }));
     await renderApplications(promoter);
-    const invite = renderer?.root.findByProps({ title: "Invite The Band for Opening act" }).props.onPress;
+    const invite = renderer?.root.findByProps({ title: "Invite The Band" }).props.onPress;
     await act(async () => { invite(); invite(); });
     expect(marketplace.invite).toHaveBeenCalledOnce();
     expect(renderer?.root.findByProps({ accessibilityLabel: "Updating invitation" })).toBeDefined();
     await act(async () => { resolveInvite?.(); });
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading applications" })).toBeDefined();
-    expect(renderer?.root.findAllByProps({ title: "Invite The Band for Opening act" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Invite The Band" })).toHaveLength(0);
     await act(async () => { invite(); });
     expect(marketplace.invite).toHaveBeenCalledOnce();
     await act(async () => { resolveReload?.([{ ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z" }]); });
@@ -435,7 +440,7 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([application]);
     marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApplications(promoter);
-    await press("Invite The Band for Opening act");
+    await press("Invite The Band");
     await act(async () => { renderer?.unmount(); });
     renderer = undefined;
     await act(async () => { reject?.(new Error("Connection lost")); });
@@ -448,7 +453,7 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([application]);
     marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApplications(promoter);
-    await press("Invite The Band for Opening act");
+    await press("Invite The Band");
     navigation.focused = false;
     await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace}
       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
@@ -461,7 +466,7 @@ describe("applications and invitations", () => {
     marketplace.getApplications.mockResolvedValue([application]);
     marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await renderApplications(promoter);
-    await press("Invite The Band for Opening act");
+    await press("Invite The Band");
     await act(async () => { renderer?.update(<ApplicationsScreen account={promoter} marketplace={marketplace} active={false}
       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />); });
     await act(async () => { reject?.(new Error("Connection lost")); });
