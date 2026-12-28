@@ -561,3 +561,29 @@ RESPONSE
 Removed slot titles and genres from native displays and editing forms. Existing values are preserved; new slots use temporary defaults that other clients may display or filter on.
 
 All 263 native tests and TypeScript checks passed.
+
+=========
+PROMPT
+=======
+
+Promoter dashboard - gigs
+
+Remove 'Manage events' header
+Put location on line after time and date
+Centre event title, time, location and status
+Remove 'status:' and display 'open' as 'OPEN' in green, and 'cancelled' as 'CANCELLED' in red.
+Replace 'available' with [TBC] and 'filled' with name of confirmed band.
+
+=========
+RESPONSE
+========
+
+Updated the promoter gig cards, including confirmed band names and retry handling if bookings cannot load.
+
+All 267 native tests and TypeScript checks passed.
+
+==========
+PROMPT
+=======
+
+Across the codebase, replace displayed instances of slot duration with end time (e.g. '20:00 - 5 minutes' becomes '20:00 - 20:25')

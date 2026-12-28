@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { formatFinancialTerms, londonWallTime, validateEvent } from "../shared.functions";
-import type { FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
+import type { ConfirmedBooking, FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
 
-type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "publish" | "edit" | "cancel">;
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
 type SlotDraft = {
   id: string;
   status: PerformanceSlot["status"];
@@ -25,6 +25,11 @@ type LoadState = { promoterId?: string; marketplace?: Marketplace } & (
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "loaded"; events: LiveEvent[] }
+);
+type BookingsState = { promoterId?: string; marketplace?: Marketplace; events?: LiveEvent[] } & (
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; bookings: ConfirmedBooking[] }
 );
 
 function londonInput(value: string): string {
@@ -249,6 +254,8 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [bookingsState, setBookingsState] = useState<BookingsState>({ status: "loading" });
+  const [bookingsAttempt, setBookingsAttempt] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [editor, setEditor] = useState<{ kind: "create" } | { kind: "edit"; event: LiveEvent }>();
   const [notice, setNotice] = useState("");
@@ -296,6 +303,22 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     return () => { active = false; };
   }, [focused, promoterId, marketplace, attempt]);
 
+  useEffect(() => {
+    if (!focused || !promoterId || state.status !== "loaded" || state.promoterId !== promoterId ||
+      state.marketplace !== marketplace || !state.events.some((event) => event.slots.some((slot) => slot.status === "filled"))) return;
+    let active = true;
+    const events = state.events;
+    setBookingsState({ status: "loading", promoterId, marketplace, events });
+    void marketplace.getConfirmedBookings().then((bookings) => {
+      if (active) setBookingsState({ status: "loaded", promoterId, marketplace, events,
+        bookings: bookings.filter((booking) => booking.promoterId === promoterId && booking.status === "confirmed") });
+    }).catch((cause: unknown) => {
+      if (active) setBookingsState({ status: "error", promoterId, marketplace, events,
+        message: cause instanceof Error ? cause.message : "Could not load confirmed bands." });
+    });
+    return () => { active = false; };
+  }, [focused, promoterId, marketplace, state, bookingsAttempt]);
+
   async function cancelEvent(eventId: string): Promise<void> {
     if (working.current || !focused || !promoterId || cancelId !== eventId ||
       state.status !== "loaded" || state.promoterId !== promoterId || state.marketplace !== marketplace) return;
@@ -333,9 +356,10 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   if (!promoterId) return <View style={styles.content}><Text style={themeStyles.text}>Only promoters can manage events.</Text></View>;
   const current = state.promoterId === promoterId && state.marketplace === marketplace;
+  const bookingsCurrent = state.status === "loaded" && bookingsState.promoterId === promoterId &&
+    bookingsState.marketplace === marketplace && bookingsState.events === state.events;
 
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
-    <Text style={[themeStyles.text, styles.title]}>Manage events</Text>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
       onSaveFailed={onSaveFailed} focused={focused}
@@ -358,14 +382,27 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
         <Button color={colors.card} title="Retry loading events" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
+      {current && bookingsCurrent && bookingsState.status === "error" && <View style={styles.section}>
+        <Text style={themeStyles.error} accessibilityLiveRegion="polite">Could not load confirmed bands: {bookingsState.message}</Text>
+        <Button color={colors.card} title="Retry loading confirmed bands" onPress={() => setBookingsAttempt((value) => value + 1)} />
+      </View>}
       {current && state.status === "loaded" && (state.events.length === 0
         ? <Text style={themeStyles.text}>You have not published any events.</Text>
         : state.events.map((event) => <View key={event.id} style={styles.card}>
-          <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-          <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>
-          <Text style={themeStyles.text}>Status: {event.status}</Text>
+          <Text style={[themeStyles.text, styles.heading, styles.centred]}>{event.title}</Text>
+          <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
+          <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
+          <Text style={[themeStyles.text, styles.centred,
+            event.status === "open" ? themeStyles.success : event.status === "cancelled" ? themeStyles.error : undefined]}>
+            {event.status === "open" || event.status === "cancelled" ? event.status.toUpperCase() : event.status}
+          </Text>
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
-            <Text style={themeStyles.text}>{slot.status}</Text>
+            <Text style={themeStyles.text}>{slot.status === "available" ? "[TBC]"
+              : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
+                : bookingsState.status === "error" ? "Confirmed band unavailable."
+                  : bookingsState.bookings.find((booking) => booking.eventId === event.id && booking.slotId === slot.id)?.bandName
+                    || "Confirmed band unavailable."
+                : slot.status}</Text>
             <Text style={themeStyles.text}>{slot.startTime} - {slot.durationMinutes} minutes - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
           {event.status === "open" && <Button color={colors.primary} title={`Edit ${event.title}`}
@@ -387,8 +424,8 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 12 },
-  title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
+  centred: { textAlign: "center" },
   section: { gap: 12 },
   field: { gap: 4 },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },

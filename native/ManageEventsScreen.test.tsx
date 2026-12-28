@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LiveEvent, LocalAccount } from "../shared.types";
+import type { ConfirmedBooking, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { ManageEventsScreen } from "./ManageEventsScreen";
 import { Button } from "./theme";
@@ -26,8 +26,15 @@ const event: LiveEvent = {
     durationMinutes: 45, status: "available", financialTerms: { type: "fixed_fee", amountPence: 5000 },
   }],
 };
+const booking: ConfirmedBooking = {
+  id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
+  slotId: "slot-1", slotTitle: "Headliner", promoterId: promoter.id, bandId: "band",
+  bandName: "Confirmed Band", startsAt: event.startsAt, financialTerms: event.slots[0].financialTerms,
+  status: "confirmed", confirmedAt: event.startsAt,
+};
 const marketplace = {
   getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
+  getConfirmedBookings: vi.fn<() => Promise<ConfirmedBooking[]>>(),
   publish: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publish"]>(),
   edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
   cancel: vi.fn<(eventId: string) => Promise<void>>(),
@@ -40,6 +47,7 @@ beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
   marketplace.getEvents.mockResolvedValue([event]);
+  marketplace.getConfirmedBookings.mockResolvedValue([]);
   marketplace.publish.mockResolvedValue(undefined);
   marketplace.edit.mockResolvedValue(undefined);
   marketplace.cancel.mockResolvedValue(undefined);
@@ -94,7 +102,7 @@ describe("native promoter event management", () => {
     await press("Confirm cancellation of Existing event");
     expect(marketplace.cancel).toHaveBeenCalledExactlyOnceWith(event.id);
     expect(content()).toContain("Event cancelled.");
-    expect(content()).toContain('"Status: ","cancelled"');
+    expect(content()).toContain("CANCELLED");
     expect(renderer?.root.findAllByProps({ title: "Cancel event Existing event" })).toHaveLength(0);
     expect(onEventChanged).toHaveBeenCalledOnce();
   });
@@ -121,8 +129,77 @@ describe("native promoter event management", () => {
     await render({ ...promoter, accountType: role });
     expect(content()).toContain("Only promoters can manage events.");
     expect(marketplace.getEvents).not.toHaveBeenCalled();
+    expect(marketplace.getConfirmedBookings).not.toHaveBeenCalled();
     expect(renderer?.root.findAllByProps({ title: "Create event" })).toHaveLength(0);
     expect(marketplace.cancel).not.toHaveBeenCalled();
+  });
+
+  it("centres gig details and displays event and slot statuses", async () => {
+    marketplace.getEvents.mockResolvedValue([event, { ...event, id: "cancelled", title: "Cancelled event", status: "cancelled" },
+      { ...event, id: "draft", title: "Draft event", status: "draft" }]);
+    await render();
+    const texts = renderer?.root.findAllByType("Text") ?? [];
+    for (const value of ["Existing event", "19:00, Monday 01/07/30", "London", "OPEN", "CANCELLED", "draft"]) {
+      const text = texts.find((node) => node.children.join("") === value);
+      expect(text?.props.style).toContainEqual({ textAlign: "center" });
+    }
+    expect(texts.find((node) => node.children.join("") === "OPEN")?.props.style)
+      .toContainEqual({ color: "#7BD88F" });
+    expect(texts.find((node) => node.children.join("") === "CANCELLED")?.props.style)
+      .toContainEqual({ color: "#FF7777" });
+    expect(content()).not.toContain("Manage events");
+    expect(content()).not.toContain("Status: ");
+    expect(content()).toContain("[TBC]");
+    expect(marketplace.getConfirmedBookings).not.toHaveBeenCalled();
+  });
+
+  it("shows confirmed bands only for the matching owned filled slot", async () => {
+    marketplace.getEvents.mockResolvedValue([{ ...event, slots: [
+      { ...event.slots[0], status: "filled" },
+      { ...event.slots[0], id: "missing", status: "filled" },
+      { ...event.slots[0], id: "available", status: "available" },
+    ] }]);
+    marketplace.getConfirmedBookings.mockResolvedValue([
+      { ...booking, id: "foreign", promoterId: "other", bandName: "Private Band" },
+      { ...booking, id: "cancelled", status: "cancelled", bandName: "Cancelled Band" },
+      { ...booking, id: "other-event", eventId: "other", bandName: "Other Event Band" },
+      booking,
+    ]);
+    await render();
+    expect(content()).toContain("Confirmed Band");
+    expect(content()).toContain("Confirmed band unavailable.");
+    expect(content()).toContain("[TBC]");
+    expect(content()).not.toContain("Private Band");
+    expect(content()).not.toContain("Cancelled Band");
+    expect(content()).not.toContain("Other Event Band");
+  });
+
+  it("keeps gig actions available when confirmed bands fail to load and supports retry", async () => {
+    marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], status: "filled" }] }]);
+    marketplace.getConfirmedBookings.mockRejectedValueOnce(new Error("Booking service unavailable"))
+      .mockResolvedValueOnce([booking]);
+    await render();
+    expect(content()).toContain("Booking service unavailable");
+    expect(content()).toContain("Confirmed band unavailable.");
+    expect(renderer?.root.findByProps({ title: "Edit Existing event" })).toBeDefined();
+    await press("Retry loading confirmed bands");
+    expect(content()).toContain("Confirmed Band");
+  });
+
+  it("does not display a previous promoter's delayed bookings after an account switch", async () => {
+    let resolve: ((bookings: ConfirmedBooking[]) => void) | undefined;
+    const otherPromoter = { ...promoter, id: "other-promoter" };
+    const filled = { ...event, slots: [{ ...event.slots[0], status: "filled" as const }] };
+    marketplace.getEvents.mockResolvedValue([filled, { ...filled, id: "other-event", promoterId: otherPromoter.id }]);
+    marketplace.getConfirmedBookings.mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockResolvedValueOnce([]);
+    await render();
+    expect(content()).toContain("Loading confirmed band...");
+    await act(async () => { renderer?.update(<ManageEventsScreen account={otherPromoter} marketplace={marketplace}
+      onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} />); });
+    await act(async () => { resolve?.([booking]); });
+    expect(content()).not.toContain("Confirmed Band");
+    expect(content()).toContain("Confirmed band unavailable.");
   });
 
   it("shows loading, errors, and only the promoter's own events", async () => {
