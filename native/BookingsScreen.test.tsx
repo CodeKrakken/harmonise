@@ -97,6 +97,18 @@ describe("native confirmed bookings", () => {
     expect(backend.getProfileById).not.toHaveBeenCalledWith(promoter.id);
   });
 
+  it("limits promoter bookings to the selected gig and hides stale results when it changes", async () => {
+    const other = { ...booking, id: "booking-2", eventId: "event-2", eventTitle: "Other gig booking", bandId: "other-band" };
+    backend.marketplace.getConfirmedBookings.mockResolvedValue([booking, other]);
+    await act(async () => { renderer = create(<BookingsScreen account={promoter} backend={backend} eventId="event-1" />); });
+    expect(content()).toContain("Original event title");
+    expect(content()).not.toContain("Other gig booking");
+    backend.marketplace.getConfirmedBookings.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => { renderer?.update(<BookingsScreen account={promoter} backend={backend} eventId="event-2" />); });
+    expect(content()).not.toContain("Original event title");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Loading bookings" })).toBeDefined();
+  });
+
   it.each([band, promoter])("filters unrelated and cancelled bookings for $accountType", async (account) => {
     const unrelated = { ...booking, id: "other", eventTitle: "Private booking", bandId: "other-band", promoterId: "other-promoter" };
     const cancelled = { ...booking, id: "cancelled", eventTitle: "Cancelled booking", status: "cancelled" as const };

@@ -247,10 +247,14 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
   </View>;
 }
 
-function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed, active = true }: {
+function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed, active = true,
+  eventId, startCreating = false, onViewApplications, onViewBookings }: {
   account: LocalAccount | undefined; marketplace: Marketplace; onEventChanged: () => void;
   onSaveFailed: (message: string) => void;
   active?: boolean;
+  eventId?: string; startCreating?: boolean;
+  onViewApplications?: (eventId: string, view: "all" | "invitations") => void;
+  onViewBookings?: (eventId: string) => void;
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -281,8 +285,8 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     setCancelId(undefined);
     setCancelling(false);
     setNotice("");
-    setEditor(undefined);
-  }, [promoterId, marketplace]);
+    setEditor(startCreating && !eventId ? { kind: "create" } : undefined);
+  }, [promoterId, marketplace, eventId, startCreating]);
 
   useEffect(() => {
     if (!focused || !promoterId) return;
@@ -359,6 +363,8 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const current = state.promoterId === promoterId && state.marketplace === marketplace;
   const bookingsCurrent = state.status === "loaded" && bookingsState.promoterId === promoterId &&
     bookingsState.marketplace === marketplace && bookingsState.events === state.events;
+  const visibleEvents = state.status === "loaded"
+    ? state.events.filter((event) => !eventId || event.id === eventId) : [];
 
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
@@ -376,7 +382,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
       }} /> : <>
       {!!notice && <Text style={noticeIsError ? themeStyles.error : themeStyles.success}
         accessibilityLiveRegion="polite">{notice}</Text>}
-      <Button color={colors.primary} title="Create event" disabled={cancelling} onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />
+      {!eventId && <Button color={colors.primary} title="Create event" disabled={cancelling} onPress={() => { setNotice(""); setEditor({ kind: "create" }); }} />}
       {cancelling && <ActivityIndicator color={colors.primary} accessibilityLabel="Cancelling event" />}
       {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading your events" />}
       {current && state.status === "error" && <View style={styles.section}>
@@ -387,9 +393,10 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         <Text style={themeStyles.error} accessibilityLiveRegion="polite">Could not load confirmed bands: {bookingsState.message}</Text>
         <Button color={colors.card} title="Retry loading confirmed bands" onPress={() => setBookingsAttempt((value) => value + 1)} />
       </View>}
-      {current && state.status === "loaded" && (state.events.length === 0
-        ? <Text style={themeStyles.text}>You have not published any events.</Text>
-        : state.events.map((event) => <View key={event.id} style={styles.card}>
+      {current && state.status === "loaded" && (visibleEvents.length === 0
+        ? <Text style={eventId ? themeStyles.error : themeStyles.text}>{eventId
+          ? "This gig is unavailable or does not belong to your account." : "You have not published any events."}</Text>
+        : visibleEvents.map((event) => <View key={event.id} style={styles.card}>
           <Text style={[themeStyles.text, styles.heading, styles.centred]}>{event.title}</Text>
           <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
           <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
@@ -406,6 +413,11 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
                 : slot.status}</Text>
             <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatFinancialTerms(slot.financialTerms)}</Text>
           </View>)}
+          {onViewApplications && <>
+            <Button color={colors.card} title="Applications" onPress={() => onViewApplications(event.id, "all")} />
+            <Button color={colors.card} title="Invitations" onPress={() => onViewApplications(event.id, "invitations")} />
+          </>}
+          {onViewBookings && <Button color={colors.card} title="Confirmed bookings" onPress={() => onViewBookings(event.id)} />}
           {event.status === "open" && <Button color={colors.primary} title={`Edit ${event.title}`}
             disabled={cancelling}
             onPress={() => { setNotice(""); setEditor({ kind: "edit", event }); }} />}

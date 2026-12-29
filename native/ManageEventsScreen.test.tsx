@@ -84,6 +84,53 @@ async function fillEvent(): Promise<void> {
 }
 
 describe("native promoter event management", () => {
+  it("opens only the selected owned event and links its workflows", async () => {
+    const onViewApplications = vi.fn();
+    const onViewBookings = vi.fn();
+    marketplace.getEvents.mockResolvedValue([
+      event, { ...event, id: "own-other", title: "Another owned gig" },
+      { ...event, id: "private", title: "Private gig", promoterId: "other" },
+    ]);
+    await act(async () => {
+      renderer = create(<ManageEventsScreen account={promoter} marketplace={marketplace} eventId={event.id}
+        onEventChanged={onEventChanged} onSaveFailed={onSaveFailed}
+        onViewApplications={onViewApplications} onViewBookings={onViewBookings} />);
+    });
+    expect(content()).toContain("Existing event");
+    expect(content()).not.toContain("Another owned gig");
+    expect(content()).not.toContain("Private gig");
+    expect(renderer?.root.findAllByProps({ title: "Create event" })).toHaveLength(0);
+    await press("Applications");
+    await press("Invitations");
+    await press("Confirmed bookings");
+    expect(onViewApplications).toHaveBeenNthCalledWith(1, event.id, "all");
+    expect(onViewApplications).toHaveBeenNthCalledWith(2, event.id, "invitations");
+    expect(onViewBookings).toHaveBeenCalledExactlyOnceWith(event.id);
+    await press("Edit Existing event");
+    expect(content()).toContain("Edit event");
+  });
+
+  it("rejects a selected event owned by another promoter", async () => {
+    marketplace.getEvents.mockResolvedValue([{ ...event, id: "private", title: "Private gig", promoterId: "other" }]);
+    await act(async () => {
+      renderer = create(<ManageEventsScreen account={promoter} marketplace={marketplace} eventId="private"
+        onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} onViewApplications={vi.fn()} onViewBookings={vi.fn()} />);
+    });
+    expect(content()).toContain("does not belong to your account");
+    expect(content()).not.toContain("Private gig");
+    expect(renderer?.root.findAllByProps({ title: "Applications" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ title: "Confirmed bookings" })).toHaveLength(0);
+  });
+
+  it("opens the existing creation form from the feed", async () => {
+    await act(async () => {
+      renderer = create(<ManageEventsScreen account={promoter} marketplace={marketplace} startCreating
+        onEventChanged={onEventChanged} onSaveFailed={onSaveFailed} />);
+    });
+    expect(renderer?.root.findByProps({ title: "Publish event" })).toBeDefined();
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" })).toBeDefined();
+  });
+
   it("requires confirmation and cancels only an owned open or draft event", async () => {
     marketplace.getEvents.mockResolvedValue([event, { ...event, id: "other", promoterId: "other", title: "Other" },
       { ...event, id: "completed", title: "Completed", status: "completed" },

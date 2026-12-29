@@ -927,3 +927,61 @@ PROMPT
 =======
 
 Replace button label 'PROFILE' with an image of the account holder. It should take up the whole button. Clicking it takes the user to the profile screen, where the button label is now a dashboard icon, which takes the user back to the dashboard.
+
+=======
+RESPONSE
+=======
+
+The header now shows the profile image, with a fallback if unavailable. On the profile screen, a dashboard icon returns to the dashboard.
+
+56 tests and typecheck pass. Device testing remains outstanding.
+
+=======
+PROMPT
+=======
+
+Redesign the **promoter dashboard** in the native Harmonise app to follow the same gig-centred structure as the redesigned band dashboard.
+
+### 1. Main dashboard
+- Use a single unified gigs feed as the central content area.
+- Display only gigs belonging to the currently authenticated promoter.
+- Include all relevant statuses: draft, published, active, completed and cancelled, where applicable.
+- Retain the existing H account menu and reputation stars.
+- Give the gigs feed as much available screen space as possible.
+
+### 2. Gig cards
+Each card should display:
+- Gig title.
+- Date and venue.
+- Current gig status.
+- Number of band applications.
+- Number of invitations awaiting responses.
+- Confirmed bands and any unfilled slots.
+- Communication indicators, including unread messages or outstanding responses.
+
+### 3. Filters
+Provide filters for:
+- All gigs
+- Draft
+- Published / active
+- Completed
+- Cancelled
+
+### 4. Gig management
+- Tapping a gig opens its existing management/detail screen.
+- Make applications, invitations, confirmed bookings and conversations accessible from the relevant gig.
+- Allow promoters to manage slots and assign successful applicants to specific slots.
+- Preserve all existing gig creation, editing, publishing and cancellation functionality.
+
+### 5. Implementation requirements
+- Apply this redesign to promoter accounts only.
+- Keep the band dashboard unchanged.
+- Do not change venue dashboards.
+- Enforce promoter account isolation: never display another promoter's gigs or associated information.
+- Preserve existing backend operations, permissions and data structures.
+- Retain the black background, white text and red buttons.
+- Reuse shared dashboard components where appropriate.
+- Update relevant tests and run the complete native test suite and TypeScript checks.
+- Do not modify the old Vite web preview or introduce iOS changes.
+
+Complete the implementation without leaving placeholder screens or unfinished navigation. Report changed files, test results and any genuine blockers.

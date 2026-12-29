@@ -34,6 +34,7 @@ import { BookingHistoryScreen } from "./BookingHistoryScreen";
 import { VenueBookingsScreen } from "./VenueBookingsScreen";
 import { DashboardScreen } from "./DashboardScreen";
 import { BandGigsScreen } from "./BandGigsScreen";
+import { PromoterGigsScreen } from "./PromoterGigsScreen";
 import { TicketingScreen } from "./TicketingScreen";
 import { ReviewsScreen } from "./ReviewsScreen";
 import type { MainRoutes } from "./routes";
@@ -457,11 +458,10 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                       account={account} backend={backend} active={active} refreshVersion={eventsVersion}
                       onViewBookings={() => props.navigation.navigate("Bookings")}
                       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />;
-                    if (accountType === "promoter") return <ManageEventsScreen key={`${accountId}:${accountType}`}
-                      account={account} marketplace={backend.marketplace} active={active}
-                      onSaveFailed={onMutationError} onEventChanged={() => {
-                        if (isCurrentAccount()) { setEventError(""); onMarketplaceChanged(); }
-                      }} />;
+                    if (accountType === "promoter") return <PromoterGigsScreen key={`${accountId}:${accountType}`}
+                      account={account} backend={backend} active={active} refreshVersion={eventsVersion}
+                      onCreate={() => { if (isCurrentAccount()) props.navigation.navigate("ManageEvents", { create: true }); }}
+                      onOpenGig={(eventId) => { if (isCurrentAccount()) props.navigation.navigate("ManageEvents", { eventId }); }} />;
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}
                       onManageEvents={() => props.navigation.navigate("ManageEvents")}
@@ -486,15 +486,34 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
-              {() => <ManageEventsScreen key={account?.id} account={account} marketplace={backend.marketplace}
-                onSaveFailed={setEventError}
-                onEventChanged={() => { setEventError(""); setEventsVersion((value) => value + 1); }} />}
+              {({ route, navigation }) => {
+                const accountId = account?.id;
+                const role = account?.accountType;
+                const isCurrentAccount = () => sessionActive.current && !!accountId &&
+                  accountRef.current?.id === accountId && accountRef.current.accountType === role;
+                return <ManageEventsScreen key={`${accountId}:${role}:${route.params?.eventId ?? (route.params?.create ? "create" : "all")}`}
+                  account={account} marketplace={backend.marketplace}
+                  eventId={route.params?.eventId} startCreating={route.params?.create}
+                  onSaveFailed={(message) => { if (isCurrentAccount()) setEventError(message); }}
+                  onViewApplications={(eventId, view) => {
+                    if (isCurrentAccount()) navigation.navigate("Applications", { eventId, view });
+                  }}
+                  onViewBookings={(eventId) => { if (isCurrentAccount()) navigation.navigate("Bookings", { eventId }); }}
+                  onEventChanged={() => { if (isCurrentAccount()) { setEventError(""); setEventsVersion((value) => value + 1); } }} />;
+              }}
             </MainStack.Screen>
             <MainStack.Screen name="Applications">
-              {({ navigation, route }) => <ApplicationsScreen key={account?.id} account={account} marketplace={backend.marketplace}
-                view={route.params?.view}
-                onMutationError={setEventError} onMarketplaceChanged={() => setEventsVersion((value) => value + 1)}
-                onViewBookings={() => navigation.navigate("Bookings")} />}
+              {({ navigation, route }) => {
+                const accountId = account?.id;
+                const role = account?.accountType;
+                const isCurrentAccount = () => sessionActive.current && !!accountId &&
+                  accountRef.current?.id === accountId && accountRef.current.accountType === role;
+                return <ApplicationsScreen key={`${accountId}:${role}`} account={account} marketplace={backend.marketplace}
+                  view={route.params?.view} eventId={route.params?.eventId}
+                  onMutationError={(message) => { if (isCurrentAccount()) setEventError(message); }}
+                  onMarketplaceChanged={() => { if (isCurrentAccount()) setEventsVersion((value) => value + 1); }}
+                  onViewBookings={() => navigation.navigate("Bookings", route.params?.eventId ? { eventId: route.params.eventId } : undefined)} />;
+              }}
             </MainStack.Screen>
             <MainStack.Screen name="Apply" options={{ headerShown: false }}
               listeners={{ focus: () => setProfileFocused(false) }}>
@@ -504,7 +523,8 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} onCancel={() => navigation.goBack()} />}
             </MainStack.Screen>
             <MainStack.Screen name="Bookings">
-              {() => <BookingsScreen key={account?.id} account={account} backend={backend} refreshVersion={eventsVersion} />}
+              {({ route }) => <BookingsScreen key={account?.id} account={account} backend={backend}
+                eventId={route.params?.eventId} refreshVersion={eventsVersion} />}
             </MainStack.Screen>
             <MainStack.Screen name="BookingHistory" options={{ title: "Booking history" }}>
               {() => <BookingHistoryScreen key={`${account?.id}:${account?.accountType}`} account={account}

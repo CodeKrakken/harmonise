@@ -65,7 +65,8 @@ async function press(title: string): Promise<void> {
 }
 
 describe("native role dashboards", () => {
-  it.each([promoter, venue])("switches content in place for $accountType", async (account) => {
+  it("switches content in place for venues", async () => {
+    const account = venue;
     await renderDashboard(account);
     const main = renderer?.root.findByProps({ testID: "dashboard-content" });
     const navigationRow = renderer?.root.findByProps({ accessibilityLabel: "Dashboard navigation" });
@@ -90,23 +91,18 @@ describe("native role dashboards", () => {
     expect(main?.findByProps({ testID: "content-gigs" }).props.active).toBe(false);
     expect(main?.findByProps({ testID: "content-applications" }).props.active).toBe(true);
     expect(main?.findByProps({ testID: "content-gigs" }).parent?.props.style).toContainEqual({ display: "none" });
-    if (account.accountType === "venue") {
-      expect(renderer?.root.findAllByProps({ title: "Invitations" })).toHaveLength(0);
-    } else {
-      await press("Invitations");
-      expect(main?.findByProps({ testID: "content-invitations" }).props.active).toBe(true);
-    }
+    expect(renderer?.root.findAllByProps({ title: "Invitations" })).toHaveLength(0);
     await press("Gigs");
     expect(main?.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
     expect(onReviews).toHaveBeenCalledOnce();
-    for (const title of account.accountType === "venue" ? ["Gigs", "Applications"] : ["Gigs", "Applications", "Invitations"]) {
+    for (const title of ["Gigs", "Applications"]) {
       expect(renderer?.root.findByProps({ title }).props.style).toEqual(themeStyles.dashboardButton);
     }
     expect(reputation?.props.style.height).toBe(dashboardButtonHeight);
   });
 
-  it("shows the band gigs feed immediately without the old navigation", async () => {
-    await renderDashboard(band);
+  it.each([band, promoter])("shows the $accountType gig feed immediately without the old navigation", async (account) => {
+    await renderDashboard(account);
     expect(renderer?.root.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Dashboard navigation" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ title: "Applications" })).toHaveLength(0);
@@ -176,17 +172,18 @@ describe("native role dashboards", () => {
   });
 
   it("clears the selected content when the account or role changes", async () => {
-    await renderDashboard(promoter);
-    await press("Invitations");
+    await renderDashboard(venue);
+    await press("Applications");
     await act(async () => {
-      renderer?.update(<DashboardScreen account={venue} backend={backend} onReviews={onReviews} renderContent={renderContent} />);
+      renderer?.update(<DashboardScreen account={{ ...venue, id: "another-venue" }} backend={backend}
+        onReviews={onReviews} renderContent={renderContent} />);
     });
     expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);
-    await press("Applications");
     await act(async () => {
       renderer?.update(<DashboardScreen account={{ ...venue, accountType: "promoter" }} backend={backend}
         onReviews={onReviews} renderContent={renderContent} />);
     });
-    expect(renderer?.root.findByProps({ testID: "dashboard-content" }).children).toHaveLength(0);
+    expect(renderer?.root.findByProps({ testID: "content-gigs" }).props.active).toBe(true);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Dashboard navigation" })).toHaveLength(0);
   });
 });

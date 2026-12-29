@@ -138,12 +138,10 @@ vi.mock("./DashboardScreen", () => ({
       React.createElement("Text", null, "Native dashboard"),
       React.createElement("Text", null, `Dashboard version ${refreshVersion}`),
       React.createElement("View", { testID: "dashboard-content" },
-        account?.accountType === "band" ? renderContent("gigs", true) : section && renderContent(section, true)),
-      account?.accountType !== "band" && React.createElement("Button", { title: "Gigs", onPress: () => select("gigs") }),
+        account?.accountType !== "venue" ? renderContent("gigs", true) : section && renderContent(section, true)),
+      account?.accountType === "venue" && React.createElement("Button", { title: "Gigs", onPress: () => select("gigs") }),
       React.createElement("Button", { title: "Reputation", onPress: onReviews }),
-      account?.accountType !== "band" && React.createElement("Button", { title: "Applications", onPress: () => select("applications") }),
-      account?.accountType === "promoter" &&
-        React.createElement("Button", { title: "Invitations", onPress: () => select("invitations") }),
+      account?.accountType === "venue" && React.createElement("Button", { title: "Applications", onPress: () => select("applications") }),
       account && React.createElement("Button", { title: "Load reputation", onPress: () => backend.dashboard.getReputation(account.id) }));
   },
 }));
@@ -171,30 +169,47 @@ vi.mock("./BandGigsScreen", () => ({
       React.createElement("Button", { title: "View confirmed bookings", onPress: onViewBookings }));
   },
 }));
+vi.mock("./PromoterGigsScreen", () => ({
+  PromoterGigsScreen: ({ onCreate, onOpenGig }: { onCreate: () => void; onOpenGig: (eventId: string) => void }) =>
+    React.createElement(React.Fragment, null,
+      React.createElement("Text", null, "Promoter gigs feed"),
+      React.createElement("Button", { title: "Create promoter gig", onPress: onCreate }),
+      React.createElement("Button", { title: "Open promoter gig", onPress: () => onOpenGig("event-1") })),
+}));
 vi.mock("./ManageEventsScreen", () => ({
-  ManageEventsScreen: ({ onEventChanged, onSaveFailed }: {
+  ManageEventsScreen: ({ onEventChanged, onSaveFailed, eventId, startCreating, onViewApplications, onViewBookings }: {
     onEventChanged: () => void; onSaveFailed: (message: string) => void;
+    eventId?: string; startCreating?: boolean;
+    onViewApplications?: (eventId: string, view: "all" | "invitations") => void;
+    onViewBookings?: (eventId: string) => void;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Promoter management screen"),
+      React.createElement("Text", null, `Manage gig ${eventId ?? (startCreating ? "new" : "all")}`),
+      eventId && React.createElement("Button", { title: "Gig applications", onPress: () => onViewApplications?.(eventId, "all") }),
+      eventId && React.createElement("Button", { title: "Gig invitations", onPress: () => onViewApplications?.(eventId, "invitations") }),
+      eventId && React.createElement("Button", { title: "Gig bookings", onPress: () => onViewBookings?.(eventId) }),
       React.createElement("Button", { title: "Simulate event save", onPress: onEventChanged }),
       React.createElement("Button", { title: "Simulate event failure", onPress: () => onSaveFailed("Event save failed.") })),
 }));
 vi.mock("./ApplicationsScreen", () => ({
-  ApplicationsScreen: ({ onMarketplaceChanged, onMutationError, onViewBookings, view }: {
+  ApplicationsScreen: ({ onMarketplaceChanged, onMutationError, onViewBookings, view, eventId }: {
     onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
-    onViewBookings: () => void; view?: ApplicationView;
+    onViewBookings: () => void; view?: ApplicationView; eventId?: string;
   }) => {
     mocks.applicationCallbacks = { onMarketplaceChanged, onMutationError };
     return React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Applications screen"),
       React.createElement("Text", null, `Applications view ${view ?? "all"}`),
+      React.createElement("Text", null, `Applications gig ${eventId ?? "all"}`),
       React.createElement("Button", { title: "Simulate invitation", onPress: onMarketplaceChanged }),
       React.createElement("Button", { title: "View confirmed bookings", onPress: onViewBookings }));
   },
 }));
 vi.mock("./BookingsScreen", () => ({
-  BookingsScreen: () => React.createElement("Text", null, "Confirmed bookings screen"),
+  BookingsScreen: ({ eventId }: { eventId?: string }) => React.createElement(React.Fragment, null,
+    React.createElement("Text", null, "Confirmed bookings screen"),
+    React.createElement("Text", null, `Bookings gig ${eventId ?? "all"}`)),
 }));
 vi.mock("./BookingHistoryScreen", () => ({
   BookingHistoryScreen: () => React.createElement("Text", null, "Booking history screen"),
@@ -886,35 +901,41 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Reviews screen");
     });
 
-    it.each(["applications", "invitations"])("opens the dashboard %s filter", async (view) => {
+    it.each(["all", "invitations"])("opens gig-scoped %s from promoter management", async (view) => {
       mocks.auth.isSignedIn = true;
       mocks.loadAccount.mockResolvedValue({
         id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
       });
       await renderApp();
-      await press(view === "applications" ? "Applications" : "Invitations");
-      expect(JSON.stringify(renderer.root.findByProps({ testID: "dashboard-content" }).findAllByType("Text").map((node) => node.children)))
-        .toContain(`Applications view ${view}`);
+      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter gigs feed");
+      await press("Open promoter gig");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Manage gig event-1");
+      await press(view === "all" ? "Gig applications" : "Gig invitations");
+      expect(JSON.stringify(renderer.toJSON())).toContain(`Applications view ${view}`);
+      expect(JSON.stringify(renderer.toJSON())).toContain("Applications gig event-1");
+      await press("View confirmed bookings");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Bookings gig event-1");
     });
 
-    it("shows promoter event management in the dashboard content", async () => {
+    it("opens gig management, bookings and creation from the promoter feed", async () => {
       mocks.auth.isSignedIn = true;
       mocks.loadAccount.mockResolvedValue({
         id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
       });
       await renderApp();
-      await press("Gigs");
       const main = renderer.root.findByProps({ testID: "dashboard-content" });
-      expect(JSON.stringify(main.findAllByType("Text").map((node) => node.children))).toContain("Promoter management screen");
+      expect(JSON.stringify(main.findAllByType("Text").map((node) => node.children))).toContain("Promoter gigs feed");
       expect(JSON.stringify(renderer.toJSON())).not.toContain("Events discovery screen");
+      await press("Open promoter gig");
+      await press("Gig bookings");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Bookings gig event-1");
+      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       await press("Simulate event save");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter gigs feed");
       expect(JSON.stringify(renderer.toJSON())).toContain("Dashboard version 1");
-      await press("Applications");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Applications view applications");
-      await press("Gigs");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Promoter management screen");
+      await press("Create promoter gig");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Manage gig new");
     });
 
     it("surfaces and dismisses a save failure after leaving event management", async () => {

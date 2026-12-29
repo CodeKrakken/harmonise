@@ -224,6 +224,31 @@ describe("band application submission", () => {
 });
 
 describe("applications and invitations", () => {
+  it("limits promoter applications and invitations to the selected owned gig", async () => {
+    const otherEvent = { ...event, id: "other-event", title: "Other own event" };
+    const privateEvent = { ...event, id: "private-event", title: "Private event", promoterId: "other" };
+    marketplace.getEvents.mockResolvedValue([event, otherEvent, privateEvent]);
+    marketplace.getApplications.mockResolvedValue([
+      application,
+      { ...application, id: "invited", bandName: "Invited Band", bandId: "invited-band", status: "invited",
+        invitedAt: "2030-01-02T12:00:00Z" },
+      { ...application, id: "other", eventId: otherEvent.id, bandName: "Other event band" },
+      { ...application, id: "private", eventId: privateEvent.id, bandName: "Private band" },
+    ]);
+    const screen = (view: "all" | "invitations") => <ApplicationsScreen account={promoter} marketplace={marketplace}
+      eventId={event.id} view={view} onMarketplaceChanged={onMarketplaceChanged}
+      onMutationError={onMutationError} onViewBookings={onViewBookings} />;
+    await act(async () => { renderer = create(screen("all")); });
+    expect(content()).toContain("The Band");
+    expect(content()).toContain("Invited Band");
+    expect(content()).not.toContain("Other event band");
+    expect(content()).not.toContain("Private band");
+    await act(async () => { renderer?.update(screen("invitations")); });
+    expect(content()).toContain("Invited Band");
+    expect(content()).not.toContain("The Band");
+    expect(content()).not.toContain("Other event band");
+  });
+
   it("presents promoter applications without removed details and keeps invite working", async () => {
     marketplace.getApplications.mockResolvedValue([application]);
     await act(async () => { renderer = create(<ApplicationsScreen account={promoter} marketplace={marketplace} view="applications"

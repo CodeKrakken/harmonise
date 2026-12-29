@@ -14,14 +14,14 @@ type BookingsBackend = Pick<NativeBackend, "getProfileById"> & {
   marketplace: Pick<NativeBackend["marketplace"], "getConfirmedBookings" | "getEvents">;
 };
 type BookingRole = "band" | "promoter";
-type BookingsState = { accountId?: string; role?: BookingRole } & (
+type BookingsState = { accountId?: string; role?: BookingRole; eventId?: string } & (
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "loaded"; bookings: ConfirmedBooking[]; events: LiveEvent[]; profiles: Profile[] }
 );
 
-function BookingsScreen({ account, backend, refreshVersion = 0 }: {
-  account: LocalAccount | undefined; backend: BookingsBackend; refreshVersion?: number;
+function BookingsScreen({ account, backend, refreshVersion = 0, eventId }: {
+  account: LocalAccount | undefined; backend: BookingsBackend; refreshVersion?: number; eventId?: string;
 }) {
   const focused = useIsFocused();
   const role = account?.accountType === "band" || account?.accountType === "promoter"
@@ -34,12 +34,13 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
   useEffect(() => {
     if (!focused || !accountId || !role) return;
     let active = true;
-    setState({ status: "loading", accountId, role });
+    setState({ status: "loading", accountId, role, eventId });
     void (async () => {
       try {
         const received = await backend.marketplace.getConfirmedBookings();
         if (!active) return;
         const bookings = received.filter((booking) => booking.status === "confirmed" &&
+          (!eventId || booking.eventId === eventId) &&
           (role === "band" ? booking.bandId === accountId : booking.promoterId === accountId));
         const counterpartIds = [...new Set(bookings.map((booking) =>
           role === "band" ? booking.promoterId : booking.bandId))];
@@ -50,12 +51,12 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
           ])
           : [[], []];
         if (active) setState({
-          status: "loaded", accountId, role, bookings, events,
+          status: "loaded", accountId, role, eventId, bookings, events,
           profiles: profiles.filter((profile): profile is Profile => profile !== undefined),
         });
       } catch (cause) {
         if (active) setState({
-          status: "error", accountId, role,
+          status: "error", accountId, role, eventId,
           message: cause instanceof Error ? cause.message : "Could not load bookings.",
         });
       } finally {
@@ -63,11 +64,11 @@ function BookingsScreen({ account, backend, refreshVersion = 0 }: {
       }
     })();
     return () => { active = false; };
-  }, [focused, accountId, role, backend, attempt, refreshVersion]);
+  }, [focused, accountId, role, backend, attempt, refreshVersion, eventId]);
 
   if (!account) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   if (!role || !accountId) return <Text style={themeStyles.text}>Only bands and promoters can view confirmed bookings.</Text>;
-  const current = state.accountId === accountId && state.role === role;
+  const current = state.accountId === accountId && state.role === role && state.eventId === eventId;
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} refreshControl={
     <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground} enabled={focused} refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);

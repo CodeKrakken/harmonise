@@ -107,7 +107,7 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onReviews, rend
         </View>
       )}
       <View style={styles.main} testID="dashboard-content">
-        {role === "band" ? renderContent("gigs", true) : <>
+        {role !== "venue" ? renderContent("gigs", true) : <>
         {selected?.visitedGigs && <View style={[styles.pane, selected.section !== "gigs" && styles.hidden]}
           accessibilityElementsHidden={selected.section !== "gigs"} importantForAccessibility={selected.section !== "gigs" ? "no-hide-descendants" : "auto"}>
           {renderContent("gigs", selected.section === "gigs")}
@@ -118,7 +118,7 @@ function DashboardScreen({ account, backend, refreshVersion = 0, onReviews, rend
         </View>}
         </>}
       </View>
-      {role !== "band" && <View style={[styles.navigation, { paddingBottom: Math.max(insets.bottom, 24) }]} accessibilityLabel="Dashboard navigation">
+      {role === "venue" && <View style={[styles.navigation, { paddingBottom: Math.max(insets.bottom, 24) }]} accessibilityLabel="Dashboard navigation">
         <View style={styles.navigationButton}>
           <Button color={colors.primary} title="Gigs" style={themeStyles.dashboardButton} fitText
             accessibilityState={{ selected: selected?.section === "gigs" }} onPress={() => select("gigs")} />

@@ -165,7 +165,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           </> : <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>)}
           {!embedded && slot && <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>}
           {embedded && embeddedActionCount > 1 && slot && <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>}
-          {!embedded && view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
+          {!embedded && (view !== "invitations" || role === "promoter") && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
           {!embedded && !promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {!embedded && application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
           {!embedded && application.invitedAt && <Text style={themeStyles.text}>Invited: {formatDateTime(application.invitedAt)}</Text>}
