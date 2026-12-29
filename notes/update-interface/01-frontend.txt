@@ -770,3 +770,13 @@ PROMPT
 
 Band dashboard Confirmed gig card - Remove View Confirmed Bookings button
 All band dashboard cards - underneath everything else, list time and date of updates - posted, applied, invited/declined, confirmed, cancelled, each update followed by whatever message was sent (if any)
+
+========
+RESPONSE
+========
+
+Removed the confirmed-bookings button and added update histories to expanded gig cards.
+
+Posting times and some cancellation times aren’t stored, so they show as unavailable. Only application messages are currently available.
+
+80 focused tests and TypeScript checks pass.
