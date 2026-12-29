@@ -170,9 +170,8 @@ vi.mock("./BandGigsScreen", () => ({
   },
 }));
 vi.mock("./PromoterGigsScreen", () => ({
-  PromoterGigsScreen: ({ onMarketplaceChanged, onViewApplications, onViewBookings }: {
-    onMarketplaceChanged: () => void; onViewApplications: (eventId: string, view: "all" | "invitations") => void;
-    onViewBookings: (eventId: string) => void;
+  PromoterGigsScreen: ({ onMarketplaceChanged }: {
+    onMarketplaceChanged: () => void;
   }) => {
     const [creating, setCreating] = React.useState(false);
     const [expanded, setExpanded] = React.useState(false);
@@ -183,9 +182,6 @@ vi.mock("./PromoterGigsScreen", () => ({
       creating && React.createElement("Button", { title: "Simulate promoter publish", onPress: onMarketplaceChanged }),
       React.createElement("Button", { title: "Open promoter gig", onPress: () => setExpanded(true) }),
       expanded && React.createElement("Text", null, "Inline gig management"),
-      expanded && React.createElement("Button", { title: "Gig applications", onPress: () => onViewApplications("event-1", "all") }),
-      expanded && React.createElement("Button", { title: "Gig invitations", onPress: () => onViewApplications("event-1", "invitations") }),
-      expanded && React.createElement("Button", { title: "Gig bookings", onPress: () => onViewBookings("event-1") }),
       expanded && React.createElement("Button", { title: "Simulate event save", onPress: onMarketplaceChanged }));
   },
 }));
@@ -921,8 +917,8 @@ describe("native Clerk authentication", () => {
       });
       await renderApp();
       expect(JSON.stringify(renderer.toJSON())).toContain("Promoter gigs feed");
-      await press("Open promoter gig");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Inline gig management");
+      await act(async () => { mocks.navigate?.("ManageEvents", { eventId: "event-1" }); });
+      expect(JSON.stringify(renderer.toJSON())).toContain("Manage gig event-1");
       await press(view === "all" ? "Gig applications" : "Gig invitations");
       expect(JSON.stringify(renderer.toJSON())).toContain(`Applications view ${view}`);
       expect(JSON.stringify(renderer.toJSON())).toContain("Applications gig event-1");
@@ -930,7 +926,7 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Bookings gig event-1");
     });
 
-    it("opens gig management, bookings and creation from the promoter feed", async () => {
+    it("opens inline gig management and creation from the promoter feed", async () => {
       mocks.auth.isSignedIn = true;
       mocks.loadAccount.mockResolvedValue({
         id: "user-1", username: "Promoter", email: "promoter@example.com", accountType: "promoter",
@@ -940,10 +936,7 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(main.findAllByType("Text").map((node) => node.children))).toContain("Promoter gigs feed");
       expect(JSON.stringify(renderer.toJSON())).not.toContain("Events discovery screen");
       await press("Open promoter gig");
-      await press("Gig bookings");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Bookings gig event-1");
-      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
-      await press("Open promoter gig");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Inline gig management");
       await press("Simulate event save");
       expect(JSON.stringify(renderer.toJSON())).toContain("Promoter gigs feed");
       expect(JSON.stringify(renderer.toJSON())).toContain("Dashboard version 1");

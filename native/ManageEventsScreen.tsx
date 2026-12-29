@@ -454,6 +454,15 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
             </Text>
           </>}
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
+            {embedded ? <>
+              <Text style={themeStyles.text}>{formatSlotTime(slot)} - {slot.status === "available" ? "TBC"
+                : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
+                  : bookingsState.status === "error" ? "Confirmed band unavailable"
+                    : bookingsState.bookings.find((booking) => booking.eventId === event.id && booking.slotId === slot.id)?.bandName
+                      || "Confirmed band unavailable"
+                  : "Cancelled"}</Text>
+              <Text style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
+            </> : <>
             <Text style={themeStyles.text}>{slot.status === "available" ? "[TBC]"
               : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
                 : bookingsState.status === "error" ? "Confirmed band unavailable."
@@ -461,6 +470,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
                     || "Confirmed band unavailable."
                 : slot.status}</Text>
             <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatFinancialTerms(slot.financialTerms)}</Text>
+            </>}
           </View>)}
           {onViewApplications && <>
             <Button color={colors.card} title="Applications" onPress={() => onViewApplications(event.id, "all")} />

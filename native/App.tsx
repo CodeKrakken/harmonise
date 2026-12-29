@@ -461,13 +461,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                     if (accountType === "promoter") return <PromoterGigsScreen key={`${accountId}:${accountType}`}
                       account={account} backend={backend} active={active} refreshVersion={eventsVersion}
                       onMarketplaceChanged={() => { if (isCurrentAccount()) { setEventError(""); onMarketplaceChanged(); } }}
-                      onMutationError={onMutationError}
-                      onViewApplications={(eventId, view) => {
-                        if (isCurrentAccount()) props.navigation.navigate("Applications", { eventId, view });
-                      }}
-                      onViewBookings={(eventId) => {
-                        if (isCurrentAccount()) props.navigation.navigate("Bookings", { eventId });
-                      }} />;
+                      onMutationError={onMutationError} />;
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}
                       onManageEvents={() => props.navigation.navigate("ManageEvents")}

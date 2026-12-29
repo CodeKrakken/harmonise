@@ -56,13 +56,13 @@ const backend = {
     publish: vi.fn<(event: LiveEvent) => Promise<void>>(),
     edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
     cancel: vi.fn<(eventId: string) => Promise<void>>(),
+    invite: vi.fn<(applicationId: string) => Promise<void>>(),
+    respondToInvitation: vi.fn<(id: string, response: "accept" | "decline") => Promise<void>>(),
   },
 };
 const onMarketplaceChanged = vi.fn();
 const onMutationError = vi.fn();
-const onViewApplications = vi.fn();
-const onViewBookings = vi.fn();
-const props = () => ({ account: promoter, backend, onMarketplaceChanged, onMutationError, onViewApplications, onViewBookings });
+const props = () => ({ account: promoter, backend, onMarketplaceChanged, onMutationError });
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -88,6 +88,7 @@ beforeEach(() => {
   backend.marketplace.publish.mockResolvedValue(undefined);
   backend.marketplace.edit.mockResolvedValue(undefined);
   backend.marketplace.cancel.mockResolvedValue(undefined);
+  backend.marketplace.invite.mockResolvedValue(undefined);
 });
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
@@ -147,19 +148,19 @@ describe("promoter gig feed", () => {
     for (const value of ["Open gig", "Monday 01/07/30", "The Venue, London", "PUBLISHED"]) expect(summary).toContain(value);
     expect(content()).not.toContain("Applications: 2");
     await open("Open gig");
-    for (const value of [
-      "Applications: 2 | Awaiting responses: 1", "Applications awaiting review: 1",
-      "Confirmed Band", "[TBC]", "20:00 - 20:45"]) expect(content()).toContain(value);
+    for (const value of ["19:00 - 19:45 - Confirmed Band", "20:00 - 20:45 - TBC", "No guarantee"]) {
+      expect(content()).toContain(value);
+    }
+    expect(content()).not.toContain("Applications: 2");
+    expect(content()).not.toContain("Awaiting responses");
+    expect(content()).not.toContain("Applications awaiting review");
     for (const value of ["Other promoter gig", "Private applicant", "Private band", "Other event band", "Other slot band"]) {
       expect(content()).not.toContain(value);
     }
     expect(renderer?.root.findAllByProps({ title: "Manage gig" })).toHaveLength(0);
-    await press("Applications");
-    await press("Invitations");
-    await press("Confirmed bookings");
-    expect(onViewApplications).toHaveBeenNthCalledWith(1, event.id, "all");
-    expect(onViewApplications).toHaveBeenNthCalledWith(2, event.id, "invitations");
-    expect(onViewBookings).toHaveBeenCalledExactlyOnceWith(event.id);
+    for (const title of ["Applications", "Invitations", "Confirmed bookings"]) {
+      expect(renderer?.root.findAllByProps({ title })).toHaveLength(0);
+    }
     await press("New gig");
     expect(renderer?.root.findByProps({ testID: "new-gig-card" })).toBeDefined();
     expect(renderer?.root.findByType("ScrollView").children[0]).toMatchObject({ props: { testID: "new-gig-card" } });
@@ -223,6 +224,96 @@ describe("promoter gig feed", () => {
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
     expect(content()).toContain("Event updated.");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Updated gig" })).toBeDefined();
+  });
+
+  it("orders gig applicants by status and expands only their own application details", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([
+      { ...application, id: "declined", bandName: "Promoter declined", status: "declined" },
+      { ...application, id: "band-declined", bandName: "Band declined", status: "declined", invitedAt: event.startsAt },
+      { ...application, id: "cancelled", bandName: "Cancelled band", status: "cancelled" },
+      { ...application, id: "accepted", bandName: "Confirmed band", status: "accepted" },
+      { ...application, id: "invited", bandName: "Invited band", status: "invited" },
+      { ...application, id: "pending", bandName: "Pending band", message: "We would love to play" },
+      { ...application, id: "private", eventId: "private", bandName: "Private applicant", message: "Private message" },
+    ]);
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    const names = content().split("\n").filter((line) => / - (Applied|Invited|Confirmed|Cancelled|Declined|Declined invitation)$/.test(line));
+    expect(names).toEqual([
+      "Pending band - Applied", "Invited band - Invited", "Confirmed band - Confirmed", "Cancelled band - Cancelled",
+      "Band declined - Declined invitation", "Promoter declined - Declined",
+    ]);
+    expect(content()).not.toContain("We would love to play");
+    expect(content()).not.toContain("Private applicant");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Pending band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    expect(content()).toContain("Applied: 12:00, Tuesday 01/01/30");
+    expect(content()).toContain("We would love to play");
+    expect(content()).not.toContain("Private message");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Pending band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    expect(content()).not.toContain("We would love to play");
+  });
+
+  it("invites an eligible applicant from the expanded row and refreshes the gig", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([application]);
+    backend.marketplace.invite.mockImplementation(async () => {
+      backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: event.startsAt }]);
+    });
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    await press("Invite Band");
+    expect(backend.marketplace.invite).toHaveBeenCalledExactlyOnceWith(application.id);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Band - Invited");
+  });
+
+  it("prevents inviting another band for a slot with an active invitation", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    expect(content()).toContain("Another invitation is active for this slot.");
+    expect(renderer?.root.findAllByProps({ title: "Invite Band" })).toHaveLength(0);
+  });
+
+  it("reports invitation failures after a card is collapsed", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    backend.marketplace.getApplications.mockResolvedValue([application]);
+    backend.marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    await press("Invite Band");
+    await open("Open gig");
+    await act(async () => { reject?.(new Error("Invitation offline")); });
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Invitation offline"));
+  });
+
+  it("does not report a previous promoter's late invitation failure to a new account", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    backend.marketplace.getApplications.mockResolvedValue([application]);
+    backend.marketplace.invite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Band, Applied, 20:00 - 20:45" }).props.onPress();
+    });
+    await press("Invite Band");
+    await act(async () => { renderer?.update(<PromoterGigsScreen {...props()} account={{ ...promoter, id: "other" }} />); });
+    await act(async () => { reject?.(new Error("Invitation offline")); });
+    expect(onMarketplaceChanged).not.toHaveBeenCalled();
+    expect(onMutationError).not.toHaveBeenCalled();
+    expect(content()).not.toContain("Band - Applied");
   });
 
   it("confirms cancellation inside the gig card and refreshes its status", async () => {
@@ -402,12 +493,11 @@ describe("promoter gig feed", () => {
     expect(content()).toContain("Bookings offline");
     expect(content()).toContain("Profiles offline");
     await open("Open gig");
-    expect(content()).toContain("Applications unavailable");
     expect(content()).toContain("Venue unavailable");
     expect(content()).not.toContain("Applications: 0");
-    expect(renderer?.root.findByProps({ title: "Applications" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Edit Open gig" })).toBeDefined();
     await press("Retry gig details");
-    expect(content()).toContain("Applications: 2 | Awaiting responses: 1");
+    expect(content()).toContain("Band - Applied");
     expect(content()).toContain("Confirmed Band");
   });
 

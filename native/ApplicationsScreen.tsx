@@ -2,7 +2,7 @@ import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { formatFinancialTerms } from "../shared.functions";
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
@@ -20,15 +20,27 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false }: {
+function applicationCategory(application: GigApplication): { order: number; label: string } {
+  switch (application.status) {
+    case "pending": return { order: 0, label: "Applied" };
+    case "invited": return { order: 1, label: "Invited" };
+    case "accepted": return { order: 2, label: "Confirmed" };
+    case "cancelled": return { order: 3, label: "Cancelled" };
+    case "declined": return application.invitedAt
+      ? { order: 4, label: "Declined invitation" } : { order: 5, label: "Declined" };
+  }
+}
+
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false, promoterGigList = false }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
-  onViewBookings: () => void;
+  onViewBookings?: () => void;
   view?: ApplicationView;
   active?: boolean;
   eventId?: string;
   header?: ReactNode;
   embedded?: boolean;
+  promoterGigList?: boolean;
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -41,11 +53,13 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [expandedApplication, setExpandedApplication] = useState<string>();
   const working = useRef(false);
   const refreshAfterMutation = useRef(false);
   const mounted = useRef(true);
   const accountId = account?.accountType === "band" || account?.accountType === "promoter" ? account.id : undefined;
   const role = account?.accountType;
+  useEffect(() => { setExpandedApplication(undefined); }, [accountId, role, eventId, marketplace]);
 
   useEffect(() => {
     mounted.current = true;
@@ -96,6 +110,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     setBusy(true);
     setError("");
     setNotice("");
+    let failure = "";
     try {
       if (action === "invite") await marketplace.invite(current.id);
       else await marketplace.respondToInvitation(current.id, action);
@@ -104,10 +119,11 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     } catch (cause) {
       const description = cause instanceof Error ? cause.message : "Could not update the invitation.";
       const explanation = `${description} The change may have succeeded; check applications before retrying.`;
+      failure = explanation;
       if (mounted.current) setError(explanation);
-      if (!mounted.current || !focusedRef.current) onMutationError(explanation);
     } finally {
       onMarketplaceChanged();
+      if (failure && (promoterGigList || !mounted.current || !focusedRef.current)) onMutationError(failure);
       if (mounted.current) {
         refreshAfterMutation.current = true;
         setState({ status: "loading", accountId, role });
@@ -129,6 +145,9 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
       return (!eventId || application.eventId === eventId) &&
         (view === "all" || (view === "invitations" ? invited : !invited));
     }) : [];
+  const listedApplications = promoterGigList
+    ? [...visibleApplications].sort((a, b) => applicationCategory(a).order - applicationCategory(b).order)
+    : visibleApplications;
   const embeddedActionCount = embedded ? visibleApplications.filter((application) =>
     application.status === "invited").length : 0;
   const content = <>
@@ -149,13 +168,36 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     {current && state.status === "loaded" && (visibleApplications.length === 0 && !state.missingDetails
       ? !embedded && <Text style={themeStyles.secondaryText}>{view === "invitations" ? "No invitations yet."
         : promoterApplications ? "No new applications" : "No applications yet."}</Text>
-      : visibleApplications.map((application) => {
+      : listedApplications.map((application) => {
         const event = state.events.find((item) => item.id === application.eventId);
         const slot = event?.slots.find((item) => item.id === application.slotId);
         const anotherInvited = state.applications.some((item) =>
           item.slotId === application.slotId && item.id !== application.id &&
           (item.status === "invited" || item.status === "accepted"));
         const context = `${event?.title ?? application.booking?.eventTitle ?? "unavailable event"}${slot ? `, ${slot.startTime}` : ""}`;
+        if (promoterGigList) {
+          if (role !== "promoter" || !eventId || event?.promoterId !== accountId) return null;
+          const category = applicationCategory(application);
+          const expanded = expandedApplication === application.id;
+          return <View style={styles.applicationRow} key={application.id}>
+            <Pressable accessibilityRole="button"
+              accessibilityLabel={`${application.bandName}, ${category.label}${slot ? `, ${formatSlotTime(slot)}` : ""}`}
+              accessibilityState={{ expanded }} onPress={() => setExpandedApplication((previous) =>
+                previous === application.id ? undefined : application.id)}>
+              <Text style={themeStyles.text}>{application.bandName} - {category.label}</Text>
+            </Pressable>
+            {expanded && <View style={styles.applicationDetails}>
+              <Text style={themeStyles.secondaryText}>Applied: {formatDateTime(application.createdAt)}</Text>
+              {!!application.message.trim() && <Text style={themeStyles.text}>{application.message}</Text>}
+              {!slot && <Text style={themeStyles.error}>Slot details unavailable.</Text>}
+              {application.status === "pending" && event.status === "open" && slot?.status === "available" &&
+                (anotherInvited ? <Text style={themeStyles.secondaryText}>Another invitation is active for this slot.</Text>
+                  : <Button color={colors.primary} title={`Invite ${application.bandName}`}
+                    accessibilityLabel={`Invite ${application.bandName} for ${context}`} disabled={busy}
+                    onPress={() => void update(application, "invite")} />)}
+            </View>}
+          </View>;
+        }
         if (embedded && application.status !== "invited") return null;
         return <View style={styles.card} key={application.id}>
           {!embedded && <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>}
@@ -173,7 +215,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           {!embedded && (application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : !promoterApplications && slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>)}
-          {!embedded && application.status === "accepted" && application.booking?.status === "confirmed" &&
+          {!embedded && onViewBookings && application.status === "accepted" && application.booking?.status === "confirmed" &&
             <Button color={colors.card} title="View confirmed bookings"
               accessibilityLabel={`View confirmed bookings for ${context}`} onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
@@ -209,6 +251,8 @@ const styles = StyleSheet.create({
   invitationRow: { flexDirection: "row", gap: 8 },
   invitationColumn: { gap: 8 },
   invitationButton: { flex: 1 },
+  applicationRow: { gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border },
+  applicationDetails: { gap: 8 },
 });
 
 export { ApplicationsScreen };

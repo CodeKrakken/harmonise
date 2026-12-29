@@ -1063,3 +1063,20 @@ All 382 native tests and TypeScript checks pass. Device testing remains outstand
 ======
 PROMPT
 ======
+
+Remove Applications and Responses indicator.
+Slots should be formatted thus - 
+
+time - band name/TBC
+deal
+
+Remove Applications, Invitations and Confirmed bookings buttons.
+Add a list of bands that have applied, ordered with unanswered applications at the top, then invited bands who have not answered, then band who have declined their invitation, then declined bands at the bottom. Clicking a row expands it to display application time and date, and message from band if there is one.
+
+==========
+RESPONSE
+========
+
+Updated the promoter gig cards with the new slot layout and expandable, ordered applicant list. Eligible applicants can still be invited.
+
+All 387 native tests and TypeScript checks pass. Device testing remains outstanding.

@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
+import { ApplicationsScreen } from "./ApplicationsScreen";
 import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
 import { formatDate, formatShortDateTime } from "./formatDateTime";
 import { GigCardFaces } from "./GigCardFaces";
@@ -13,7 +14,7 @@ import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
+    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "invite" | "respondToInvitation">;
 };
 type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
 type Update = { key: string; label: string; at?: string; message?: string; author?: string };
@@ -70,11 +71,9 @@ function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, f
 }
 
 function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 0,
-  onMarketplaceChanged, onMutationError, onViewApplications, onViewBookings }: {
+  onMarketplaceChanged, onMutationError }: {
   account: LocalAccount | undefined; backend: Backend; active?: boolean; refreshVersion?: number;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
-  onViewApplications: (eventId: string, view: "all" | "invitations") => void;
-  onViewBookings: (eventId: string) => void;
 }) {
   const focused = useIsFocused() && active;
   const accountId = account?.accountType === "promoter" ? account.id : undefined;
@@ -195,8 +194,6 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
       {data && visible.map((event) => {
         const applications = data.applications.status === "loaded"
           ? data.applications.value.filter((application) => application.eventId === event.id) : undefined;
-        const invitations = applications?.filter((application) => application.status === "invited").length;
-        const pending = applications?.filter((application) => application.status === "pending").length;
         const bookings = data.bookings.status === "loaded"
           ? data.bookings.value.filter((booking) => booking.eventId === event.id) : undefined;
         const venue = event.venueId
@@ -205,19 +202,10 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
             : undefined) ?? "Venue unavailable"
           : undefined;
         const location = event.location.trim();
-        const slotSummaries = event.slots.map((slot) => {
-          const booking = bookings?.find((item) => item.slotId === slot.id);
-          return `${slot.title}: ${slot.status === "available" ? "Unfilled" : slot.status === "filled"
-            ? booking?.bandName ?? "Confirmed band unavailable" : "Cancelled"}`;
-        });
-        const applicationSummary = applications
-          ? `Applications: ${applications.length} | Awaiting responses: ${invitations}`
-          : "Applications unavailable";
         const venueSummary = [venue, location].filter(Boolean).join(", ") || "Venue TBC";
         const expanded = selectedId === event.id;
         const history = gigUpdates(event, applications, bookings);
-        const hint = [labels[event.status], formatDate(event.startsAt), venueSummary, applicationSummary,
-          pending ? `Applications awaiting review: ${pending}` : undefined, ...slotSummaries].filter(Boolean).join(". ");
+        const hint = [labels[event.status], formatDate(event.startsAt), venueSummary].join(". ");
         const header = (action?: { showBack: boolean; flip: () => void }) =>
           <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${event.title}`}
             accessibilityHint={action ? `${hint}. Swipe left or right for ${action.showBack ? "details" : "updates"}, or use accessibility actions.` : hint}
@@ -242,10 +230,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
           <GigCardFaces header={header} expanded={expanded}
             front={<View style={styles.details}>
               {!!event.description && <Text style={themeStyles.text}>{event.description}</Text>}
-              <Text style={themeStyles.secondaryText}>{applicationSummary}</Text>
-              {!!pending && <Text style={themeStyles.secondaryText}>{`Applications awaiting review: ${pending}`}</Text>}
               <ManageEventsScreen account={account} marketplace={backend.marketplace} eventId={event.id} embedded active={focused}
-                onViewApplications={onViewApplications} onViewBookings={onViewBookings}
                 onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
                 onEventChanged={(message) => {
                   if (!isCurrentAccount()) return;
@@ -255,6 +240,14 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
                     setAttempt((value) => value + 1);
                   }
                 }} />
+              <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={event.id}
+                embedded promoterGigList active={focused}
+                onMarketplaceChanged={() => {
+                  if (!isCurrentAccount()) return;
+                  onMarketplaceChanged();
+                  if (mounted.current) setAttempt((value) => value + 1);
+                }}
+                onMutationError={(message) => { if (isCurrentAccount()) onMutationError(message); }} />
             </View>}
             back={<View style={styles.updates}>
               {history.map((update) => <View key={update.key}>
