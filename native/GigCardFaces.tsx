@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Animated, PanResponder, StyleSheet, View } from "react-native";
+import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
 
 function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
   header: (action?: { showBack: boolean; flip: () => void }) => ReactNode; expanded: boolean;
@@ -10,25 +10,25 @@ function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
   const [backHeight, setBackHeight] = useState(0);
   const flipped = useRef(false);
   const rotation = useRef(new Animated.Value(0)).current;
+  const halfTurns = useRef(0);
   const enabled = useRef(false);
   enabled.current = expanded && hasUpdates;
 
-  function flip(next: boolean) {
+  function flip(next: boolean, direction = next ? 1 : -1) {
     if ((next && !enabled.current) || flipped.current === next) return;
     flipped.current = next;
+    halfTurns.current += direction;
     setShowBack(next);
-    Animated.timing(rotation, { toValue: next ? 1 : 0, duration: 350, useNativeDriver: true }).start();
+    Animated.timing(rotation, { toValue: halfTurns.current, duration: 350, useNativeDriver: true }).start();
   }
 
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, gesture) =>
-      enabled.current && Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5 &&
-      (flipped.current ? gesture.dx < 0 : gesture.dx > 0),
+      enabled.current && Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
     onPanResponderRelease: (_, gesture) => {
       if (!enabled.current) return;
       if (Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.5) return;
-      if (gesture.dx >= 24) flip(true);
-      else if (gesture.dx <= -24) flip(false);
+      if (Math.abs(gesture.dx) >= 24) flip(!flipped.current, gesture.dx > 0 ? 1 : -1);
     },
     onPanResponderTerminationRequest: () => true,
   }), [rotation]);
@@ -36,6 +36,7 @@ function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
   useEffect(() => {
     if (!expanded || !hasUpdates) {
       flipped.current = false;
+      halfTurns.current = 0;
       setShowBack(false);
       setBackHeight(0);
       rotation.stopAnimation();
@@ -56,16 +57,18 @@ function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
     </Animated.View>
     {expanded && hasUpdates && <Animated.View style={[styles.face, styles.back, { transform: [{ perspective: 1000 }, { rotateY: backRotation }] }]}
       pointerEvents={showBack ? "auto" : "none"} accessibilityElementsHidden={!showBack}
-      importantForAccessibility={!showBack ? "no-hide-descendants" : "auto"} testID="gig-card-back"
-      accessible={showBack} accessibilityHint="Swipe left to return to gig details, or use accessibility actions."
-      accessibilityActions={[{ name: "showDetails", label: "Show gig details" }, { name: "closeGig", label: "Close gig" }]}
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "showDetails") flip(false);
-        else if (event.nativeEvent.actionName === "closeGig") onClose();
-      }}>
-      <View style={styles.content} onLayout={(event) => setBackHeight(event.nativeEvent.layout.height)}>
-        {back}
-      </View>
+      importantForAccessibility={!showBack ? "no-hide-descendants" : "auto"} testID="gig-card-back">
+      <Pressable style={styles.backPressable} onPress={onClose} accessibilityRole="button"
+        accessibilityHint="Tap to close, or swipe left or right to return to gig details."
+        accessibilityActions={[{ name: "showDetails", label: "Show gig details" }, { name: "closeGig", label: "Close gig" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "showDetails") flip(false);
+          else if (event.nativeEvent.actionName === "closeGig") onClose();
+        }}>
+        <View style={styles.content} onLayout={(event) => setBackHeight(event.nativeEvent.layout.height)}>
+          {back}
+        </View>
+      </Pressable>
     </Animated.View>}
   </View>;
 }
@@ -73,6 +76,7 @@ function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
 const styles = StyleSheet.create({
   face: { backfaceVisibility: "hidden", gap: 8 },
   back: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
+  backPressable: { flex: 1 },
   content: { gap: 8 },
 });
 

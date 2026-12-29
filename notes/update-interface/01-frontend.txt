@@ -827,3 +827,47 @@ RESPONSE
 Done. The full front disappears when flipped, and all update text is grey.
 
 327 native tests and typecheck passed. Android visual testing remains outstanding.
+
+======
+PROMPT
+======
+
+When you tap on the 'back' of a card it should return to the preview, just like when the front is tapped.
+
+======
+RESPONSE
+=======
+
+Done. Tapping the back returns the card to its preview.
+
+51 tests and typecheck passed. Android device verification remains outstanding.
+
+=======
+PROMPT
+=======
+
+Restore 'Applied at' to applied time on back of gig cards.
+
+========
+RESTORE
+========
+
+Restored “Applied at” on gig card updates. All 51 focused tests and native typecheck pass.
+
+========
+PROMPT
+=======
+
+Make it so you can flip left or right
+
+========
+RESPONSE
+========
+
+The flip animation now follows the swipe direction. All 52 focused tests and native typecheck pass; device testing remains outstanding.
+
+=======
+PROMPT
+======
+
+When applying for a gig, clicking the apply button should expand the card downward with a message box labelled 'Add message (optional)' and the APPLY button becomes the SUBMIT button. This box should continue to be available with the label 'Message Promoter' and the APPLY/SUBMIT button now labelled SEND until a band is declined. Then the box and button disappear.

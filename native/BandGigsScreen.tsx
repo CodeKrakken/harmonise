@@ -274,7 +274,8 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     {items.map((update) => <View key={update.key}>
       {update.message && <Text style={themeStyles.secondaryText}>{`You - "${update.message}"`}</Text>}
       {update.at && Number.isFinite(Date.parse(update.at)) && <Text style={themeStyles.secondaryText}>
-        {update.message ? formatShortDateTime(update.at) : `${update.label} at ${formatShortDateTime(update.at)}`}
+        {update.message && update.label !== "Applied" ? formatShortDateTime(update.at)
+          : `${update.label} at ${formatShortDateTime(update.at)}`}
       </Text>}
     </View>)}
   </View>;
@@ -311,7 +312,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         const expanded = selectedId === gig.id;
         const history = gigUpdates(gig);
         const header = (action?: { showBack: boolean; flip: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${title(gig)}`}
-          accessibilityHint={action ? `${summaryHint(gig)}. Swipe ${action.showBack ? "left for details" : "right for updates"}, or use accessibility actions.` : summaryHint(gig)}
+          accessibilityHint={action ? `${summaryHint(gig)}. Swipe left or right for ${action.showBack ? "details" : "updates"}, or use accessibility actions.` : summaryHint(gig)}
           accessibilityActions={action ? [action.showBack
             ? { name: "showDetails", label: "Show gig details" }
             : { name: "showUpdates", label: "Show updates" }] : undefined}
