@@ -142,6 +142,25 @@ describe("native profile screen", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Two microphones");
   });
 
+  it("reports the loaded and successfully saved profile to the header", async () => {
+    const profile = createBasicProfile(account("band"));
+    const onProfileChanged = vi.fn();
+    backend.getOwnProfile.mockResolvedValue(profile);
+    await act(async () => {
+      renderer = create(<ProfileContext.Provider value={{ account: account("band"), backend, onProfileChanged }}>
+        <ProfileScreen />
+      </ProfileContext.Provider>);
+    });
+    expect(onProfileChanged).toHaveBeenCalledWith(profile);
+    await press("Edit profile");
+    await fillRequired();
+    await enter("Profile image URL", "https://example.test/new.png");
+    await press("Save profile");
+    expect(onProfileChanged).toHaveBeenLastCalledWith(expect.objectContaining({
+      id: "user-1", profileImage: "https://example.test/new.png",
+    }));
+  });
+
   it("cancels editing without saving", async () => {
     backend.getOwnProfile.mockResolvedValue(createBasicProfile(account("band")));
     await renderProfile("band");

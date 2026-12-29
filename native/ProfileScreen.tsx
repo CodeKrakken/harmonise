@@ -15,17 +15,16 @@ import {
 import { validateProfile } from "../shared.functions";
 import type { LocalAccount, Profile, SocialLink } from "../shared.types";
 import type { createNativeBackend } from "./backend";
+import { safeUrl } from "./safeUrl";
 
 type ProfileBackend = Pick<ReturnType<typeof createNativeBackend>, "getOwnProfile" | "saveOwnProfile">;
-type ProfileContextValue = { backend: ProfileBackend; account: LocalAccount | undefined };
+type ProfileContextValue = {
+  backend: ProfileBackend; account: LocalAccount | undefined; onProfileChanged?: (profile: Profile) => void;
+};
 const ProfileContext = createContext<ProfileContextValue | null>(null);
 
 function message(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-function safeUrl(value: string): boolean {
-  return /^https?:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(value);
 }
 
 function lines(value: string): string[] {
@@ -201,7 +200,7 @@ function ProfileEditor({
 function ProfileScreen() {
   const context = useContext(ProfileContext);
   if (!context) throw new Error("Profile access requires a signed-in account.");
-  const { backend, account } = context;
+  const { backend, account, onProfileChanged } = context;
   const [profile, setProfile] = useState<Profile>();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -218,14 +217,17 @@ function ProfileScreen() {
       if (result.id !== account.id || result.accountType !== account.accountType) {
         throw new Error("The profile does not match your account.");
       }
-      if (active) setProfile(result);
+      if (active) {
+        setProfile(result);
+        onProfileChanged?.(result);
+      }
     }).catch((cause: unknown) => {
       if (active) setError(message(cause, "Could not load your profile."));
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [account?.id, account?.accountType, backend, attempt]);
+  }, [account?.id, account?.accountType, backend, attempt, onProfileChanged]);
 
   if (!account) return <View style={styles.content}><Text style={themeStyles.secondaryText}>Waiting for your account to load.</Text></View>;
   if (loading) return <View style={styles.content}><ActivityIndicator color={colors.primary} accessibilityLabel="Loading profile" /></View>;
@@ -238,6 +240,7 @@ function ProfileScreen() {
   if (editing) return <ProfileEditor profile={profile} onCancel={() => setEditing(false)} onSave={async (updated) => {
     await backend.saveOwnProfile(updated);
     setProfile(updated);
+    onProfileChanged?.(updated);
     setEditing(false);
   }} />;
   return <ProfileView profile={profile} onEdit={() => setEditing(true)} />;

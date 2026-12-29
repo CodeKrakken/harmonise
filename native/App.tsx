@@ -5,7 +5,7 @@ import { DarkTheme, NavigationContainer, StackActions, useNavigation } from "@re
 import type { NavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { AccountType, LocalAccount } from "../shared.types";
+import type { AccountType, LocalAccount, Profile } from "../shared.types";
 import { createNativeBackend } from "./backend";
 import { checkResult, register, sendCode, signInWithPassword, verifyCode } from "./authFlow";
 import { createLocalStoreAccess } from "./storage";
@@ -37,6 +37,7 @@ import { BandGigsScreen } from "./BandGigsScreen";
 import { TicketingScreen } from "./TicketingScreen";
 import { ReviewsScreen } from "./ReviewsScreen";
 import type { MainRoutes } from "./routes";
+import { safeUrl } from "./safeUrl";
 import androidLogo from "./assets/android-adaptive-icon.png";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -271,10 +272,13 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
   const [eventError, setEventError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileFocused, setProfileFocused] = useState(false);
-  const [profileReturnToApply, setProfileReturnToApply] = useState(false);
+  const [headerImage, setHeaderImage] = useState<{
+    accountId: string; accountType: AccountType; url: string; failed: boolean;
+  }>();
   const getTokenRef = useRef(getToken);
   const accountRef = useRef(account);
   const sessionActive = useRef(false);
+  const profileVersion = useRef(0);
   const localStores = useMemo(
     () => createLocalStoreAccess(userId, () => sessionActive.current),
     [userId],
@@ -324,6 +328,36 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     };
   }, [backend, userId, isLoaded, user?.id, email, firstName, metadataType, metadataUsername, metadataName, attempt]);
 
+  const onProfileChanged = useCallback((profile: Profile) => {
+    if (!sessionActive.current || profile.id !== accountRef.current?.id ||
+      profile.accountType !== accountRef.current.accountType) return;
+    profileVersion.current += 1;
+    setHeaderImage({ accountId: profile.id, accountType: profile.accountType, url: profile.profileImage, failed: false });
+  }, []);
+
+  useEffect(() => {
+    if (!account) return;
+    const accountId = account.id;
+    const accountType = account.accountType;
+    const version = ++profileVersion.current;
+    let active = true;
+    setHeaderImage(undefined);
+    void backend.getOwnProfile().then((profile) => {
+      if (!active || version !== profileVersion.current) return;
+      if (!profile) throw new Error("Your profile could not be found.");
+      if (profile.id !== accountId || profile.accountType !== accountType) {
+        throw new Error("The profile does not match your account.");
+      }
+      setHeaderImage({ accountId, accountType, url: profile.profileImage, failed: false });
+    }).catch((cause: unknown) => {
+      if (active && version === profileVersion.current) {
+        console.warn("Could not load the profile image.", cause);
+        setHeaderImage({ accountId, accountType, url: "", failed: true });
+      }
+    });
+    return () => { active = false; };
+  }, [account?.id, account?.accountType, backend]);
+
   async function logout(): Promise<void> {
     sessionActive.current = false;
     setSigningOut(true);
@@ -338,9 +372,12 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     }
   }
 
+  const currentHeaderImage = headerImage && headerImage.accountId === account?.id && headerImage.accountType === account?.accountType
+    ? headerImage : undefined;
+
   return (
     <LocalStoresContext.Provider value={localStores}>
-      <ProfileContext.Provider value={{ backend, account }}>
+      <ProfileContext.Provider value={{ backend, account, onProfileChanged }}>
         <View style={styles.app}>
           <View style={[styles.accountHeader, { paddingTop: topBuffer }]} accessibilityLabel="Account header">
             <View style={styles.accountRow}>
@@ -358,17 +395,33 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                 </Text>}
               </View>
               <View style={styles.accountSide}>
-                <Button color={colors.card} title={profileFocused ? "Dashboard" : "Profile"} disabled={!account}
-                  style={[themeStyles.dashboardButton, styles.headerButton]} fitText onPress={() => {
+                <Pressable accessibilityRole="button" accessibilityLabel={profileFocused ? "Dashboard" : "Profile"}
+                  accessibilityHint={profileFocused ? "Go to dashboard." :
+                    currentHeaderImage?.failed || (currentHeaderImage?.url && !safeUrl(currentHeaderImage.url))
+                      ? "Profile image unavailable. Open your profile." : "Open your profile."}
+                  accessibilityState={{ disabled: !account }} disabled={!account} style={styles.headerButton} onPress={() => {
                     setMenuOpen(false);
                     if (profileFocused) {
-                      if (profileReturnToApply && navigation.canGoBack()) navigation.goBack();
-                      else navigation.dispatch(StackActions.popTo("Dashboard"));
+                      navigation.dispatch(StackActions.popTo("Dashboard"));
                     } else {
-                      setProfileReturnToApply(navigation.getCurrentRoute()?.name === "Apply");
                       navigation.navigate("Profiles");
                     }
-                  }} />
+                  }}>
+                  {profileFocused ? <View style={styles.dashboardIcon} testID="dashboard-icon">
+                    {[0, 1, 2, 3].map((cell) => <View key={cell} style={styles.dashboardIconCell} />)}
+                  </View> : currentHeaderImage && !currentHeaderImage.failed && safeUrl(currentHeaderImage.url)
+                    ? <Image source={{ uri: currentHeaderImage.url }} style={styles.headerImage} resizeMode="cover"
+                      testID="header-profile-image" onError={() => {
+                        console.warn("Could not load the profile image.");
+                        setHeaderImage((current) => current?.accountId === currentHeaderImage.accountId &&
+                          current.accountType === currentHeaderImage.accountType && current.url === currentHeaderImage.url
+                          ? { ...current, failed: true } : current);
+                      }} />
+                    : <View style={styles.profilePlaceholder} testID="profile-placeholder">
+                      <View style={styles.profilePlaceholderHead} />
+                      <View style={styles.profilePlaceholderBody} />
+                    </View>}
+                </Pressable>
               </View>
             </View>
             {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
@@ -536,7 +589,15 @@ const styles = StyleSheet.create({
   accountSide: { width: dashboardButtonHeight },
   accountCentre: { flex: 1, minWidth: 0, alignItems: "center" },
   accountIconButton: { width: dashboardButtonHeight, height: dashboardButtonHeight, alignItems: "center", justifyContent: "center" },
-  headerButton: { width: dashboardButtonHeight, paddingHorizontal: 1 },
+  headerButton: { width: dashboardButtonHeight, height: dashboardButtonHeight, backgroundColor: colors.card,
+    borderRadius: 4, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  headerImage: { width: "100%", height: "100%" },
+  profilePlaceholder: { alignItems: "center", justifyContent: "center", gap: 3 },
+  profilePlaceholderHead: { width: 13, height: 13, borderRadius: 7, backgroundColor: colors.secondaryText },
+  profilePlaceholderBody: { width: 24, height: 13, borderTopLeftRadius: 12, borderTopRightRadius: 12,
+    backgroundColor: colors.secondaryText },
+  dashboardIcon: { width: 23, height: 23, flexDirection: "row", flexWrap: "wrap", gap: 3 },
+  dashboardIconCell: { width: 10, height: 10, backgroundColor: colors.text, borderRadius: 1 },
   accountIcon: { width: 40, height: 40 },
   accountName: { textAlign: "center" },
   menuOverlay: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 1 },

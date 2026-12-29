@@ -1,7 +1,8 @@
 import React, { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalAccount } from "../shared.types";
+import { createBasicProfile } from "../backend/components/profileStore/profileStore";
+import type { LocalAccount, Profile } from "../shared.types";
 import type { ApplicationView } from "./routes";
 import type { DashboardSection } from "./DashboardScreen";
 import type { LocalStoreAccess } from "./storage";
@@ -45,6 +46,8 @@ const mocks = vi.hoisted(() => {
       unsafeMetadata: { username: "Artist", accountType: "band" },
     },
     loadAccount: vi.fn(),
+    getOwnProfile: vi.fn(),
+    updatedProfile: undefined as Profile | undefined,
     storageProbe: null as React.ComponentType | null,
     dashboardSection: undefined as DashboardSection | undefined,
     applicationCallbacks: undefined as { onMutationError: (message: string) => void; onMarketplaceChanged: () => void } | undefined,
@@ -98,15 +101,29 @@ vi.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   useSafeAreaInsets: () => ({ top: 24, bottom: 20, left: 0, right: 0 }),
 }));
+const mockProfileContext = React.createContext<{ onProfileChanged?: (profile: Profile) => void } | null>(null);
 vi.mock("./ProfileScreen", () => ({
-  ProfileContext: React.createContext(null),
+  ProfileContext: mockProfileContext,
   ProfileScreen: () => {
+    const context = React.useContext(mockProfileContext);
     const [editing, setEditing] = React.useState(false);
     return React.createElement(React.Fragment, null,
       React.createElement("Text", null, editing ? "Edit profile screen" : "Own profile screen"),
-      !editing && React.createElement("Button", { title: "Edit profile", onPress: () => setEditing(true) }));
+      !editing && React.createElement("Button", { title: "Edit profile", onPress: () => setEditing(true) }),
+      React.createElement("Button", { title: "Simulate profile update", onPress: () => {
+        if (mocks.updatedProfile) context?.onProfileChanged?.(mocks.updatedProfile);
+      } }));
   },
 }));
+vi.mock("./backend", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./backend")>();
+  return {
+    ...original,
+    createNativeBackend: (...args: Parameters<typeof original.createNativeBackend>) => ({
+      ...original.createNativeBackend(...args), getOwnProfile: mocks.getOwnProfile,
+    }),
+  };
+});
 vi.mock("./DashboardScreen", () => ({
   DashboardScreen: ({ account, backend, onReviews, renderContent, refreshVersion }: {
     account: LocalAccount | undefined;
@@ -284,6 +301,11 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getOwnProfile.mockReset().mockImplementation(async () => {
+    const account = await mocks.loadAccount.mock.results.at(-1)?.value;
+    return account ? createBasicProfile(account) : undefined;
+  });
+  mocks.updatedProfile = undefined;
   mocks.auth.isSignedIn = false;
   mocks.auth.isLoaded = true;
   mocks.auth.userId = "user-1";
@@ -327,6 +349,10 @@ async function renderApp(): Promise<void> {
 
 async function press(title: string): Promise<void> {
   await act(async () => { await renderer.root.findByProps({ title }).props.onPress(); });
+}
+
+async function pressHeader(label: "Profile" | "Dashboard"): Promise<void> {
+  await act(async () => { renderer.root.findByProps({ accessibilityLabel: label }).props.onPress(); });
 }
 
 async function openAccountMenu(): Promise<void> {
@@ -647,22 +673,129 @@ describe("native Clerk authentication", () => {
       expect(mocks.loadAccount).toHaveBeenCalledOnce();
     });
 
+    it("fills the profile button with the saved image and updates it after a profile change", async () => {
+      const profile = createBasicProfile({
+        id: "user-1", username: "Artist", email: "artist@example.com", accountType: "band",
+      });
+      mocks.getOwnProfile.mockResolvedValue({ ...profile, profileImage: "https://example.test/first.png" });
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      const button = renderer.root.findByProps({ accessibilityLabel: "Profile" });
+      const image = button.findByProps({ testID: "header-profile-image" });
+      expect(image.props.source).toEqual({ uri: "https://example.test/first.png" });
+      expect(image.props.style).toEqual({ width: "100%", height: "100%" });
+      expect(image.props.resizeMode).toBe("cover");
+      expect(button.findAllByType("Text")).toHaveLength(0);
+      await pressHeader("Profile");
+      mocks.updatedProfile = { ...profile, profileImage: "https://example.test/new.png" };
+      await press("Simulate profile update");
+      await pressHeader("Dashboard");
+      expect(renderer.root.findByProps({ testID: "header-profile-image" }).props.source)
+        .toEqual({ uri: "https://example.test/new.png" });
+    });
+
+    it("falls back to a profile icon when the image is missing, invalid or fails to load", async () => {
+      const profile = createBasicProfile({
+        id: "user-1", username: "Artist", email: "artist@example.com", accountType: "band",
+      });
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      expect(renderer.root.findByProps({ testID: "profile-placeholder" })).toBeDefined();
+      await pressHeader("Profile");
+      mocks.updatedProfile = { ...profile, profileImage: "file:///untrusted.png" };
+      await press("Simulate profile update");
+      await pressHeader("Dashboard");
+      expect(renderer.root.findByProps({ testID: "profile-placeholder" })).toBeDefined();
+      expect(renderer.root.findByProps({ accessibilityLabel: "Profile" }).props.accessibilityHint)
+        .toContain("Profile image unavailable");
+      await pressHeader("Profile");
+      mocks.updatedProfile = { ...profile, profileImage: "https://example.test/image.png" };
+      await press("Simulate profile update");
+      await pressHeader("Dashboard");
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await act(async () => { renderer.root.findByProps({ testID: "header-profile-image" }).props.onError(); });
+        expect(renderer.root.findByProps({ testID: "profile-placeholder" })).toBeDefined();
+        expect(renderer.root.findByProps({ accessibilityLabel: "Profile" }).props.accessibilityHint)
+          .toContain("Profile image unavailable");
+        expect(warning).toHaveBeenCalled();
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
+    it("keeps a newer profile image when the initial request finishes late", async () => {
+      const profile = createBasicProfile({
+        id: "user-1", username: "Artist", email: "artist@example.com", accountType: "band",
+      });
+      let resolve: ((profile: Profile) => void) | undefined;
+      mocks.getOwnProfile.mockReturnValue(new Promise((done) => { resolve = done; }));
+      mocks.auth.isSignedIn = true;
+      await renderApp();
+      await pressHeader("Profile");
+      mocks.updatedProfile = { ...profile, profileImage: "https://example.test/new.png" };
+      await press("Simulate profile update");
+      await pressHeader("Dashboard");
+      await act(async () => { resolve?.({ ...profile, profileImage: "https://example.test/old.png" }); });
+      expect(renderer.root.findByProps({ testID: "header-profile-image" }).props.source)
+        .toEqual({ uri: "https://example.test/new.png" });
+    });
+
+    it("reports a profile image lookup failure and keeps the profile button usable", async () => {
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        mocks.getOwnProfile.mockRejectedValue(new Error("Profile unavailable"));
+        mocks.auth.isSignedIn = true;
+        await renderApp();
+        expect(renderer.root.findByProps({ testID: "profile-placeholder" })).toBeDefined();
+        expect(renderer.root.findByProps({ accessibilityLabel: "Profile" }).props.accessibilityHint)
+          .toContain("Profile image unavailable");
+        expect(warning).toHaveBeenCalled();
+        await pressHeader("Profile");
+        expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
+    it("does not display images from a different account", async () => {
+      const otherProfile = createBasicProfile({
+        id: "other-user", username: "Other", email: "other@example.test", accountType: "band",
+      });
+      otherProfile.profileImage = "https://example.test/other.png";
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        mocks.getOwnProfile.mockResolvedValue(otherProfile);
+        mocks.auth.isSignedIn = true;
+        await renderApp();
+        expect(renderer.root.findAllByProps({ testID: "header-profile-image" })).toHaveLength(0);
+        expect(warning).toHaveBeenCalled();
+        await pressHeader("Profile");
+        mocks.updatedProfile = otherProfile;
+        await press("Simulate profile update");
+        await pressHeader("Dashboard");
+        expect(renderer.root.findAllByProps({ testID: "header-profile-image" })).toHaveLength(0);
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
     it("navigates to the profile screen and back", async () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
-      await press("Profile");
+      await pressHeader("Profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
-      expect(renderer.root.findAllByProps({ title: "Profile" })).toHaveLength(0);
-      const dashboardButton = renderer.root.findByProps({ title: "Dashboard" });
-      expect(dashboardButton.props.style).toContainEqual(expect.objectContaining({ width: 48 }));
-      expect(dashboardButton.props.style).toContainEqual(expect.objectContaining({ height: 48 }));
+      expect(renderer.root.findAllByProps({ accessibilityLabel: "Profile" })).toHaveLength(0);
+      const dashboardButton = renderer.root.findByProps({ accessibilityLabel: "Dashboard" });
+      expect(dashboardButton.props.style).toMatchObject({ width: 48, height: 48 });
+      expect(dashboardButton.findByProps({ testID: "dashboard-icon" })).toBeDefined();
       await press("Edit profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Edit profile screen");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
-      await press("Dashboard");
+      await pressHeader("Dashboard");
       expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
-      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
+      expect(renderer.root.findByProps({ accessibilityLabel: "Profile" })).toBeDefined();
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
     });
@@ -671,31 +804,27 @@ describe("native Clerk authentication", () => {
       mocks.auth.isSignedIn = true;
       mocks.skipProfileBlur = true;
       await renderApp();
-      await press("Profile");
-      expect(renderer.root.findByProps({ title: "Dashboard" })).toBeDefined();
-      await press("Dashboard");
-      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
-      expect(renderer.root.findAllByProps({ title: "Dashboard" })).toHaveLength(0);
-      await press("Profile");
+      await pressHeader("Profile");
+      expect(renderer.root.findByProps({ accessibilityLabel: "Dashboard" })).toBeDefined();
+      await pressHeader("Dashboard");
+      expect(renderer.root.findByProps({ accessibilityLabel: "Profile" })).toBeDefined();
+      expect(renderer.root.findAllByProps({ accessibilityLabel: "Dashboard" })).toHaveLength(0);
+      await pressHeader("Profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
-      expect(renderer.root.findByProps({ title: "Dashboard" })).toBeDefined();
+      expect(renderer.root.findByProps({ accessibilityLabel: "Dashboard" })).toBeDefined();
     });
 
-    it("returns from Profile to the active application and cancels back to gigs", async () => {
+    it("returns from Profile to the dashboard even when opened from an application", async () => {
       mocks.auth.isSignedIn = true;
       mocks.skipProfileBlur = true;
       await renderApp();
       await act(async () => { mocks.navigate?.("Events"); });
       await press("Apply for slot");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
-      await press("Profile");
-      await press("Dashboard");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
-      expect(renderer.root.findByProps({ title: "Profile" })).toBeDefined();
-      await press("Cancel");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Events discovery screen");
-      await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
+      await pressHeader("Profile");
+      await pressHeader("Dashboard");
       expect(JSON.stringify(renderer.toJSON())).toContain("Band gigs feed");
+      expect(renderer.root.findByProps({ accessibilityLabel: "Profile" })).toBeDefined();
     });
 
     it("centres the account name and puts Profile opposite the account menu", async () => {
@@ -707,15 +836,14 @@ describe("native Clerk authentication", () => {
       expect(renderer.root.findByProps({ accessibilityLabel: "Account header" }).props.style)
         .toContainEqual({ paddingTop: 32 });
       const icon = renderer.root.findByProps({ accessibilityLabel: "Account menu" });
-      const profile = renderer.root.findByProps({ title: "Profile" });
+      const profile = renderer.root.findByProps({ accessibilityLabel: "Profile" });
       const row = icon.parent?.parent;
       expect(row?.children).toHaveLength(3);
       expect(profile.parent?.parent).toBe(row);
       expect(row?.children[0]).toBe(icon.parent);
       expect(row?.children[2]).toBe(profile.parent);
       expect((row?.children[1] as ReactTestRenderer["root"]).props.style).toMatchObject({ flex: 1, alignItems: "center" });
-      expect(profile.props.style).toContainEqual(themeStyles.dashboardButton);
-      expect(profile.props.style).toContainEqual(expect.objectContaining({ width: icon.props.style.width }));
+      expect(profile.props.style).toMatchObject({ width: icon.props.style.width, height: themeStyles.dashboardButton.height });
       expect(icon.props.style.height).toBe(themeStyles.dashboardButton.height);
       expect(icon.parent?.props.style.width).toBe(profile.parent?.props.style.width);
       expect(profile.parent?.props.style.width).toBe(icon.props.style.width);
@@ -728,7 +856,7 @@ describe("native Clerk authentication", () => {
       expect(renderer.root.findAllByProps({ title: "View profile" })).toHaveLength(0);
       await act(async () => { renderer.root.findByProps({ accessibilityLabel: "Close account menu" }).props.onPress(); });
       expect(renderer.root.findAllByProps({ title: "Sign out" })).toHaveLength(0);
-      await press("Profile");
+      await pressHeader("Profile");
       expect(JSON.stringify(renderer.toJSON())).toContain("Own profile screen");
       expect(renderer.root.findByProps({ accessibilityLabel: "Account menu" }).props.accessibilityState.expanded).toBe(false);
     });

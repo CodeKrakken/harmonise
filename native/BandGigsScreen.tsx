@@ -1,6 +1,7 @@
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import type { ReactNode } from "react";
+import { ActivityIndicator, BackHandler, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { filterAvailableEvents } from "../shared.functions";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
@@ -244,15 +245,29 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     }
   }
 
-  if (!accountId) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
+  const renderWithNotice = (content: ReactNode) => <View style={styles.container}>
+    {content}
+    {!!applicationNotice && focused && state.accountId === accountId && state.backend === backend &&
+      <Modal transparent statusBarTranslucent onRequestClose={() => setApplicationNotice("")}>
+        <Pressable style={styles.noticeBackdrop} onTouchStart={() => setApplicationNotice("")}
+          onPress={() => setApplicationNotice("")} accessibilityRole="button"
+          accessibilityLabel={`${applicationNotice} Tap anywhere to dismiss.`}>
+          <View style={styles.notice}>
+            <Text style={themeStyles.success} accessibilityLiveRegion="polite">{applicationNotice}</Text>
+          </View>
+        </Pressable>
+      </Modal>}
+  </View>;
+
+  if (!accountId) return renderWithNotice(<ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />);
   const current = state.accountId === accountId && state.backend === backend;
-  if (!current || state.status === "loading") return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading gigs" />;
-  if (state.status === "error") return <View style={styles.content}>
-    {!!applicationNotice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{applicationNotice}</Text>}
+  if (!current || state.status === "loading") return renderWithNotice(
+    <ActivityIndicator color={colors.primary} accessibilityLabel="Loading gigs" />);
+  if (state.status === "error") return renderWithNotice(<View style={styles.content}>
     {!!applicationError && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{applicationError}</Text>}
     <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
     <Button color={colors.card} title="Retry gigs" onPress={() => setAttempt((value) => value + 1)} />
-  </View>;
+  </View>);
 
   const gigs = buildGigs(state.data, accountId);
   const profileName = (id: string | undefined, type: Profile["accountType"]) =>
@@ -376,8 +391,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   // Historical gigs may not match any individual status filter.
   const visible = selectedFilters.length === filters.length ? gigs
     : gigs.filter((gig) => selectedFilters.some((filter) => gig.filters.includes(filter)));
-  return <View style={styles.container}>
-    {!!applicationNotice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{applicationNotice}</Text>}
+  return renderWithNotice(<>
     {!!applicationError && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{applicationError}</Text>}
     <View style={styles.filters} accessibilityLabel="Gig filters"
       onLayout={(event) => setFilterWidth(Math.max(0, (event.nativeEvent.layout.width - 24) / 4 - 8))}>
@@ -425,11 +439,13 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         </View>;
       })}
     </ScrollView>
-  </View>;
+  </>);
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0 },
+  noticeBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(0, 0, 0, 0.65)" },
+  notice: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 20 },
   filters: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 4 },
   filterCell: { width: "25%", padding: 4 },
   filterButton: { width: "100%", paddingHorizontal: 1 },

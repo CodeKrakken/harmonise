@@ -899,3 +899,31 @@ PROMPT
 =======
 
 If there are no gigs to display in a specific filter, the content area should be blank, but with a tumbleweed rolling by every few seconds. It should not say 'No gigs in this filter.'
+
+========
+RESPONSE
+========
+
+Empty filters now show a rolling tumbleweed instead of text. Reduced-motion settings are respected.
+
+67 tests, typecheck and Android export pass. Device testing remains outstanding.
+
+=========
+PROMPT
+=======
+
+After a band submits an application, it says "Application submitted." in green above all the filter buttons. It should instead display in a pop up until the user interacts with the screen, at which point it should close.
+
+=======
+RESPONSE
+=======
+
+The confirmation now appears in a pop-up that closes on touch or Android Back.
+
+68 tests and native typecheck pass.
+
+=======
+PROMPT
+=======
+
+Replace button label 'PROFILE' with an image of the account holder. It should take up the whole button. Clicking it takes the user to the profile screen, where the button label is now a dashboard icon, which takes the user back to the dashboard.

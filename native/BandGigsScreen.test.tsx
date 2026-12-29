@@ -12,7 +12,7 @@ const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
 vi.mock("./EmptyGigTumbleweed", () => ({ EmptyGigTumbleweed: "EmptyGigTumbleweed" }));
 vi.mock("react-native", () => ({
-  Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", ScrollView: "ScrollView", Image: "Image",
+  Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", ScrollView: "ScrollView", Image: "Image", Modal: "Modal",
   RefreshControl: "RefreshControl", Text: "Text", TextInput: "TextInput", View: "View", BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
   Animated: {
     View: "AnimatedView",
@@ -281,11 +281,54 @@ describe("band gig feed", () => {
     await press("Submit");
     expect(backend.marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot", message.trim());
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
-    expect(text()).toContain("Application submitted.");
+    expect(renderer?.root.findByType("Modal").findByType("Text").children.join("")).toBe("Application submitted.");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" })
       .findAllByType("Text").some((node) => node.children.join("") === "APPLIED")).toBe(true);
     expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
+  });
+
+  it.each(["touch", "accessibility action", "Android back"] as const)(
+    "keeps the confirmation visible during refresh until dismissed by %s", async (interaction) => {
+      let resolveReload: ((items: GigApplication[]) => void) | undefined;
+      backend.marketplace.apply.mockImplementation(async () => {
+        backend.marketplace.getApplications.mockReturnValue(new Promise((resolve) => { resolveReload = resolve; }));
+      });
+      await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+      await open("Available gig");
+      await press("Apply");
+      expect(renderer?.root.findAllByType("Modal")).toHaveLength(0);
+      await press("Submit");
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Loading gigs" })).toBeDefined();
+      const modal = renderer?.root.findByType("Modal");
+      expect(modal?.findByType("Text").children.join("")).toBe("Application submitted.");
+      const backdrop = modal?.findByProps({ accessibilityRole: "button" });
+      expect(backdrop?.props.accessibilityLabel).toContain("Tap anywhere to dismiss");
+      await act(async () => {
+        if (interaction === "touch") backdrop?.props.onTouchStart();
+        else if (interaction === "accessibility action") backdrop?.props.onPress();
+        else modal?.props.onRequestClose();
+      });
+      expect(renderer?.root.findAllByType("Modal")).toHaveLength(0);
+      await act(async () => { resolveReload?.([{ ...application, eventId: event.id }]); });
+      expect(renderer?.root.findAllByType("Modal")).toHaveLength(0);
+      expect(text()).not.toContain("Application submitted.");
+    },
+  );
+
+  it("keeps the confirmation in a pop-up if refreshing the feed fails", async () => {
+    backend.marketplace.apply.mockImplementation(async () => {
+      backend.marketplace.getEvents.mockRejectedValue(new Error("Refresh failed"));
+    });
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    await press("Submit");
+    expect(renderer?.root.findByType("Modal").findByType("Text").children.join("")).toBe("Application submitted.");
+    expect(text()).toContain("Refresh failed");
+    await act(async () => { renderer?.root.findByType("Modal").props.onRequestClose(); });
+    expect(text()).not.toContain("Application submitted.");
+    expect(text()).toContain("Refresh failed");
   });
 
   it("prevents duplicate submissions and retains the draft after an application error", async () => {
@@ -310,6 +353,7 @@ describe("band gig feed", () => {
     await act(async () => { resolveReload?.([]); });
     expect(text()).toContain("Connection lost");
     expect(text()).toContain("may have succeeded");
+    expect(renderer?.root.findAllByType("Modal")).toHaveLength(0);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("Draft message");
     expect(renderer?.root.findByProps({ title: "Submit" }).props.disabled).toBe(false);
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
