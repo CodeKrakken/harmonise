@@ -20,7 +20,7 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings: () => void;
@@ -28,6 +28,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   active?: boolean;
   eventId?: string;
   header?: ReactNode;
+  embedded?: boolean;
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -128,7 +129,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
       return (!eventId || application.eventId === eventId) &&
         (view === "all" || (view === "invitations" ? invited : !invited));
     }) : [];
-  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+  const content = <>
     {header}
     {view === "all" && !eventId && <Text style={[themeStyles.text, styles.title]}>
       {role === "band" ? "Your applications and invitations" : "Applications to your events"}
@@ -188,11 +189,14 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           {(!event || !slot) && <Text style={themeStyles.text}>Some event or slot details are unavailable.</Text>}
         </View>;
       }))}
-  </ScrollView>;
+  </>;
+  return embedded ? <View style={styles.embedded}>{content}</View>
+    : <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
 }
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 12 },
+  embedded: { gap: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   heading: { fontSize: 18, fontWeight: "bold" },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },

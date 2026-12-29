@@ -72,12 +72,12 @@ as those fields do not exist on promoter or venue profiles.
 
 The dashboard header provides profile access and an account menu with sign-out.
 When Profile is opened from an application form, Dashboard returns to that form.
-Its reputation button opens Reviews when the account has reviews. Gigs displays
-event management for promoters and Events for other roles in the dashboard; for bands and promoters, Applications and Invitations
-display filtered views of the existing combined workflow, including
-invitation history. For venues, Applications opens promoter booking requests;
-venue-to-promoter invitations are not supported and are not shown. The dashboard
-content area starts empty until a section is selected.
+Its reputation button opens Reviews when the account has reviews. Bands have a
+filterable gigs feed with expandable cards containing slot and application
+details. Promoters can open event management, Applications or Invitations in
+the dashboard; venues can open Events or booking requests. Venue-to-promoter
+invitations are not supported and are not shown. Promoter and venue dashboard
+content starts empty until a section is selected.
 
 `useLocalStores` in `storageContext.ts` provides the existing account-scoped
 local stores to signed-in screens. Legacy event, application and venue-booking

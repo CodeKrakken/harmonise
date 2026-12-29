@@ -700,3 +700,27 @@ RESPONSE
 Added Declined and a disabled grey Paid button in two rows of four.
 
 All 296 native tests and TypeScript checks passed.
+
+========
+PROMPT
+=======
+
+Band dashboard gig card
+
+Initially a card should be much shorter, just showing date, venue, title and promoter. When clicked, it expands to show full details. It does not redirect to a different page.
+
+=======
+RESPONSE
+========
+
+Updated the preview alignment and changed the label to “Venue TBC”.
+
+All 300 native tests and TypeScript checks passed.
+
+=========
+PROMPT
+========
+
+Band dashboard expanded gig card
+
+Remove time, day and date underneath title

@@ -3,15 +3,16 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { filterAvailableEvents, formatFinancialTerms } from "../shared.functions";
-import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
+import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import type { createNativeBackend } from "./backend";
-import { formatDateTime } from "./formatDateTime";
+import { formatDate, formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 import { formatSlotTime } from "./formatSlotTime";
 import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
+  reviews: Pick<ReturnType<typeof createNativeBackend>["reviews"], "getReputationFor">;
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
     "getEvents" | "getApplications" | "getBookingHistory" | "invite" | "respondToInvitation">;
 };
@@ -29,8 +30,14 @@ type State = { accountId?: string; backend?: Backend } & (
   | { status: "error"; message: string }
   | { status: "loaded"; data: Data }
 );
+type Rating = { status: "loaded"; reputation: Reputation } | { status: "error"; message: string };
+type RatingsState = { accountId: string; backend: Backend; data: Data; ratings: Record<string, Rating> };
 
 const filters: Filter[] = ["Open", "Applied", "Invited", "Declined", "Confirmed", "Completed", "Cancelled"];
+const statusColors: Record<Filter | "Paid", string> = {
+  Open: "#FFBF47", Applied: "#FFBF47", Invited: colors.success, Declined: colors.error,
+  Confirmed: colors.success, Completed: colors.background, Cancelled: colors.error, Paid: "#FFD700",
+};
 
 function buildGigs(data: Data, accountId: string): Gig[] {
   const applications = data.applications.filter((item) => item.bandId === accountId);
@@ -49,8 +56,9 @@ function buildGigs(data: Data, accountId: string): Gig[] {
     if (ownApplications.some((item) => item.status === "declined")) categories.push("Declined");
     if (event?.status !== "completed" && ownBookings.some((item) => item.status === "confirmed")) categories.push("Confirmed");
     if (event?.status === "completed" && (ownApplications.length > 0 || ownBookings.length > 0)) categories.push("Completed");
-    if (event?.status === "cancelled" || ownApplications.some((item) => item.status === "cancelled") ||
-      ownBookings.some((item) => item.status === "cancelled")) categories.push("Cancelled");
+    if (!categories.includes("Declined") && (event?.status === "cancelled" ||
+      ownApplications.some((item) => item.status === "cancelled") ||
+      ownBookings.some((item) => item.status === "cancelled"))) categories.push("Cancelled");
     return { id, event, applications: ownApplications, bookings: ownBookings, filters: categories };
   }).filter((gig) => gig.filters.length > 0 || gig.applications.length > 0 || gig.bookings.length > 0)
     .sort((a, b) => (a.event?.startsAt ?? a.bookings[0]?.startsAt ?? "")
@@ -66,6 +74,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const focused = useIsFocused() && active;
   const accountId = account?.accountType === "band" ? account.id : undefined;
   const [state, setState] = useState<State>({ status: "loading" });
+  const [ratingsState, setRatingsState] = useState<RatingsState>();
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
@@ -98,6 +107,29 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     return () => { activeRequest = false; };
   }, [focused, accountId, backend, attempt, refreshVersion]);
 
+  useEffect(() => {
+    if (!focused || !accountId || state.status !== "loaded" || state.accountId !== accountId || state.backend !== backend) return;
+    let activeRequest = true;
+    const data = state.data;
+    const promoterIds = [...new Set(buildGigs(data, accountId)
+      .map((gig) => gig.event?.promoterId ?? gig.bookings[0]?.promoterId)
+      .filter((id): id is string => !!id))];
+    setRatingsState({ accountId, backend, data, ratings: {} });
+    for (const id of promoterIds) {
+      void backend.reviews.getReputationFor(id).then((reputation) => {
+        if (activeRequest) setRatingsState((current) => current?.data === data && current.accountId === accountId &&
+          current.backend === backend
+          ? { ...current, ratings: { ...current.ratings, [id]: { status: "loaded", reputation } } } : current);
+      }).catch((cause: unknown) => {
+        if (activeRequest) setRatingsState((current) => current?.data === data && current.accountId === accountId &&
+          current.backend === backend
+          ? { ...current, ratings: { ...current.ratings, [id]: { status: "error",
+            message: cause instanceof Error && cause.message ? cause.message : "Could not load promoter rating." } } } : current);
+      });
+    }
+    return () => { activeRequest = false; };
+  }, [focused, accountId, backend, state]);
+
   if (!accountId) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   const current = state.accountId === accountId && state.backend === backend;
   if (!current || state.status === "loading") return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading gigs" />;
@@ -107,19 +139,72 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   </View>;
 
   const gigs = buildGigs(state.data, accountId);
-  const selected = gigs.find((gig) => gig.id === selectedId);
   const profileName = (id: string | undefined, type: Profile["accountType"]) =>
     state.data.profiles.find((profile) => profile.id === id && profile.accountType === type)?.name;
   const title = (gig: Gig) => gig.event?.title ?? gig.bookings[0]?.eventTitle ??
     gig.applications.find((item) => item.booking)?.booking?.eventTitle ?? "Event details unavailable";
+  const ratingFor = (gig: Gig) => {
+    const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
+    return promoterId && ratingsState?.accountId === accountId && ratingsState.backend === backend &&
+      ratingsState.data === state.data ? ratingsState.ratings[promoterId] : undefined;
+  };
+  const summaryHint = (gig: Gig) => {
+    const startsAt = gig.event?.startsAt ?? gig.bookings[0]?.startsAt;
+    const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
+    const venueId = gig.event?.venueId ?? gig.bookings[0]?.venueId;
+    const rating = ratingFor(gig);
+    const reputation = rating?.status === "loaded" && rating.reputation.reviewCount > 0 ? rating.reputation : undefined;
+    return [
+      gig.filters.length ? `Status: ${gig.filters.join(", ")}` : undefined,
+      startsAt ? formatDate(startsAt) : "Date unavailable",
+      venueId ? profileName(venueId, "venue") ?? "Venue unavailable" : "Venue TBC",
+      profileName(promoterId, "promoter") ?? "Promoter unavailable",
+      reputation ? `Promoter reputation ${reputation.average.toFixed(1)} out of 5`
+        : rating?.status === "error" ? `Promoter rating unavailable: ${rating.message}` : undefined,
+    ].filter(Boolean).join(". ");
+  };
   const summary = (gig: Gig) => {
     const startsAt = gig.event?.startsAt ?? gig.bookings[0]?.startsAt;
     const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
     const venueId = gig.event?.venueId ?? gig.bookings[0]?.venueId;
+    const rating = ratingFor(gig);
+    const reputation = rating?.status === "loaded" && rating.reputation.reviewCount > 0 ? rating.reputation : undefined;
+    const stars = reputation ? Math.max(0, Math.min(5, Math.round(reputation.average))) : 0;
     return <>
-      <Text style={[themeStyles.text, styles.heading]}>{title(gig)}</Text>
-      <Text style={themeStyles.text}>Promoter: {profileName(promoterId, "promoter") ?? "Profile unavailable"}</Text>
-      <Text style={themeStyles.text}>Venue: {venueId ? profileName(venueId, "venue") ?? "Profile unavailable" : "Not specified"}</Text>
+      {gig.filters.length > 0 && <View style={styles.statusRow}>
+        {gig.filters.map((status) => <Text key={status} style={[styles.status,
+          { color: statusColors[status] }, status === "Completed" && styles.completedStatus]}>
+          {status.toUpperCase()}
+        </Text>)}
+      </View>}
+      <View style={styles.summaryRow}>
+        <Text style={[themeStyles.text, styles.summaryText]} numberOfLines={1}>
+          {startsAt ? formatDate(startsAt) : "Date unavailable"}
+        </Text>
+        <Text style={[themeStyles.text, styles.summaryRightText]} numberOfLines={1}>
+          {venueId ? profileName(venueId, "venue") ?? "Venue unavailable" : "Venue TBC"}
+        </Text>
+      </View>
+      <View style={styles.summaryRow}>
+        <Text style={[themeStyles.text, styles.heading, styles.summaryText]} numberOfLines={1}>{title(gig)}</Text>
+        <View style={styles.summaryRight}>
+          <Text style={[themeStyles.text, styles.summaryRightText]} numberOfLines={1}>
+            {profileName(promoterId, "promoter") ?? "Promoter unavailable"}
+          </Text>
+          {reputation && <Text style={themeStyles.text}
+            accessibilityLabel={`Promoter reputation: ${reputation.average.toFixed(1)} out of 5`}>
+            {`${"★".repeat(stars)}${"☆".repeat(5 - stars)}`}
+          </Text>}
+          {rating?.status === "error" && <Text style={[themeStyles.error, styles.summaryRightText]} numberOfLines={1}
+            accessibilityLabel={`Promoter rating unavailable: ${rating.message}`}>Rating unavailable</Text>}
+        </View>
+      </View>
+    </>;
+  };
+  const details = (gig: Gig) => {
+    const event = gig.event;
+    const startsAt = event?.startsAt ?? gig.bookings[0]?.startsAt;
+    return <>
       {startsAt && <Text style={themeStyles.text}>{formatDateTime(startsAt)}</Text>}
       {gig.event ? <Text style={themeStyles.text}>{gig.event.location}</Text>
         : <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
@@ -132,32 +217,22 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
       </Text>)}
       {gig.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>Booking {booking.status}</Text>)}
       {gig.applications.length === 0 && gig.bookings.length === 0 && <Text style={themeStyles.text}>Open</Text>}
+      {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
+      {event?.slots.map((slot) => <View style={styles.slot} key={slot.id}>
+        <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatSlotFee(slot.financialTerms)}</Text>
+        <Text style={themeStyles.secondaryText}>{slot.status}</Text>
+        {event.status === "open" && slot.status === "available" &&
+          !gig.applications.some((item) => item.slotId === slot.id) &&
+          <Button color={colors.primary} title="Apply" accessibilityLabel={`Apply for ${title(gig)}, ${formatSlotTime(slot)}`}
+            onPress={() => onApply(event.id, slot.id)} />}
+      </View>)}
+      {gig.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>
+        Agreed terms: {formatFinancialTerms(booking.financialTerms)}
+      </Text>)}
+      <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={gig.id} embedded
+        onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />
     </>;
   };
-
-  if (selected) {
-    const event = selected.event;
-    return <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={selected.id}
-      onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings}
-      header={<>
-        <Button color={colors.card} title="Back to gigs" onPress={() => setSelectedId(undefined)} />
-        <View style={styles.card}>
-          {summary(selected)}
-          {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
-          {event?.slots.map((slot) => <View style={styles.slot} key={slot.id}>
-            <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatSlotFee(slot.financialTerms)}</Text>
-            <Text style={themeStyles.secondaryText}>{slot.status}</Text>
-            {event.status === "open" && slot.status === "available" &&
-              !selected.applications.some((item) => item.slotId === slot.id) &&
-              <Button color={colors.primary} title="Apply" accessibilityLabel={`Apply for ${title(selected)}, ${formatSlotTime(slot)}`}
-                onPress={() => onApply(event.id, slot.id)} />}
-          </View>)}
-          {selected.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>
-            Agreed terms: {formatFinancialTerms(booking.financialTerms)}
-          </Text>)}
-        </View>
-      </>} />;
-  }
 
   // Historical gigs may not match any individual status filter.
   const visible = selectedFilters.length === filters.length ? gigs
@@ -167,8 +242,11 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
       {filters.map((item) => <View key={item} style={styles.filterCell}>
         <Button color={selectedFilters.includes(item) ? colors.primary : colors.card}
           title={item} style={styles.filterButton} textStyle={styles.filterLabel} accessibilityState={{ selected: selectedFilters.includes(item) }}
-          onPress={() => setSelectedFilters((previous) => previous.includes(item)
-            ? previous.filter((filter) => filter !== item) : [...previous, item])} />
+          onPress={() => {
+            setSelectedId(undefined);
+            setSelectedFilters((previous) => previous.includes(item)
+              ? previous.filter((filter) => filter !== item) : [...previous, item]);
+          }} />
       </View>)}
       <View style={styles.filterCell}>
         <Button color={colors.card} title="Paid" style={styles.filterButton} textStyle={styles.filterLabel} disabled
@@ -183,10 +261,16 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         }} />
     }>
       {selectedFilters.length > 0 && visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
-      {visible.map((gig) => <Pressable key={gig.id} accessibilityRole="button"
-        accessibilityLabel={`Open gig ${title(gig)}`} onPress={() => setSelectedId(gig.id)} style={styles.card}>
-        {summary(gig)}
-      </Pressable>)}
+      {visible.map((gig) => <View key={gig.id} style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${title(gig)}`}
+          accessibilityHint={summaryHint(gig)}
+          accessibilityState={{ expanded: selectedId === gig.id }}
+          onPress={() => setSelectedId((previous) => previous === gig.id ? undefined : gig.id)}
+          style={styles.summary}>
+          {summary(gig)}
+        </Pressable>
+        {selectedId === gig.id && <View style={styles.details}>{details(gig)}</View>}
+      </View>)}
     </ScrollView>
   </View>;
 }
@@ -200,6 +284,15 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
+  summary: { gap: 4 },
+  statusRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  status: { fontWeight: "bold" },
+  completedStatus: { backgroundColor: colors.secondaryText, paddingHorizontal: 4, borderRadius: 2 },
+  summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  summaryText: { flexShrink: 1 },
+  summaryRight: { flexDirection: "row", alignItems: "center", marginLeft: "auto", flexShrink: 1, gap: 4 },
+  summaryRightText: { flexShrink: 1, textAlign: "right" },
+  details: { gap: 8 },
   heading: { fontSize: 18, fontWeight: "bold" },
   slot: { padding: 8, gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
 });
