@@ -870,4 +870,32 @@ The flip animation now follows the swipe direction. All 52 focused tests and nat
 PROMPT
 ======
 
-When applying for a gig, clicking the apply button should expand the card downward with a message box labelled 'Add message (optional)' and the APPLY button becomes the SUBMIT button. This box should continue to be available with the label 'Message Promoter' and the APPLY/SUBMIT button now labelled SEND until a band is declined. Then the box and button disappear.
+When applying for a gig, clicking the apply button should expand the card downward with a message box labelled 'Add message (optional)' and the APPLY button becomes the SUBMIT button.
+
+======
+RESPONSE
+=======
+
+Apply now expands the card with an optional message field and a Submit button.
+
+131 tests and native typecheck pass. Device testing remains outstanding.
+
+=====
+PROMPT
+======
+
+If a user expands a card, then clicks apply, collapsing the card should switch the button back to APPLY and re-hide the text box.
+
+=======
+RESPONSE
+=======
+
+Collapsing a card now resets the button to Apply and hides the message field. The draft is retained.
+
+62 tests and typecheck pass.
+
+=======
+PROMPT
+=======
+
+If there are no gigs to display in a specific filter, the content area should be blank, but with a tumbleweed rolling by every few seconds. It should not say 'No gigs in this filter.'

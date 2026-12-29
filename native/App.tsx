@@ -402,7 +402,6 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                   if (section === "gigs") {
                     if (accountType === "band") return <BandGigsScreen key={`${accountId}:${accountType}`}
                       account={account} backend={backend} active={active} refreshVersion={eventsVersion}
-                      onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })}
                       onViewBookings={() => props.navigation.navigate("Bookings")}
                       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />;
                     if (accountType === "promoter") return <ManageEventsScreen key={`${accountId}:${accountType}`}

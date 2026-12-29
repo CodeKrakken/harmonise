@@ -1,10 +1,11 @@
 import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { filterAvailableEvents } from "../shared.functions";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
+import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
 import { GigCardFaces } from "./GigCardFaces";
 import type { createNativeBackend } from "./backend";
 import { formatDate, formatShortDateTime } from "./formatDateTime";
@@ -15,7 +16,7 @@ import { Button, colors, themeStyles } from "./theme";
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   reviews: Pick<ReturnType<typeof createNativeBackend>["reviews"], "getReputationFor">;
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getBookingHistory" | "invite" | "respondToInvitation">;
+    "getEvents" | "getApplications" | "getBookingHistory" | "apply" | "invite" | "respondToInvitation">;
 };
 type Filter = "Open" | "Applied" | "Invited" | "Declined" | "Confirmed" | "Completed" | "Cancelled";
 type Gig = {
@@ -107,10 +108,10 @@ function gigUpdates(gig: Gig): GigUpdate[] {
   return visible;
 }
 
-function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, onApply, onViewBookings,
+function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, onViewBookings,
   onMarketplaceChanged, onMutationError }: {
   account: LocalAccount | undefined; backend: Backend; active?: boolean; refreshVersion?: number;
-  onApply: (eventId: string, slotId: string) => void; onViewBookings: () => void;
+  onViewBookings: () => void;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
 }) {
   const focused = useIsFocused() && active;
@@ -122,8 +123,33 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
   const [filterWidth, setFilterWidth] = useState<number>();
+  const [draft, setDraft] = useState<{ gigId: string; slotId: string; message: string }>();
+  const [applicationOpenFor, setApplicationOpenFor] = useState<string>();
+  const [applicationBusy, setApplicationBusy] = useState(false);
+  const [applicationError, setApplicationError] = useState("");
+  const [applicationNotice, setApplicationNotice] = useState("");
+  const working = useRef(false);
+  const refreshAfterMutation = useRef(false);
+  const mounted = useRef(true);
+  const latest = useRef({ accountId, backend, focused, selectedId, state, draft, applicationOpenFor });
+  latest.current = { accountId, backend, focused, selectedId, state, draft, applicationOpenFor };
 
-  useEffect(() => { setSelectedFilters(filters); setSelectedId(undefined); }, [accountId, backend]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    setSelectedFilters(filters);
+    setSelectedId(undefined);
+    setDraft(undefined);
+    setApplicationOpenFor(undefined);
+    setApplicationBusy(false);
+    setApplicationError("");
+    setApplicationNotice("");
+    working.current = false;
+    refreshAfterMutation.current = false;
+  }, [accountId, backend]);
+  useEffect(() => { setApplicationOpenFor(undefined); }, [selectedId]);
   useEffect(() => {
     if (!focused || !selectedId) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -135,15 +161,22 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   useEffect(() => {
     if (!focused || !accountId) return;
     let activeRequest = true;
+    const releasesMutation = refreshAfterMutation.current;
     setState({ status: "loading", accountId, backend });
     void Promise.all([
       backend.marketplace.getEvents(), backend.marketplace.getApplications(),
       backend.marketplace.getBookingHistory(), backend.getAllProfiles(),
     ]).then(([events, applications, bookings, profiles]) => {
-      if (activeRequest) setState({ status: "loaded", accountId, backend, data: { events, applications, bookings, profiles } });
+      if (activeRequest) {
+        setState({ status: "loaded", accountId, backend, data: { events, applications, bookings, profiles } });
+        if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; setApplicationBusy(false); }
+      }
     }).catch((cause: unknown) => {
-      if (activeRequest) setState({ status: "error", accountId, backend,
-        message: cause instanceof Error && cause.message ? cause.message : "Could not load gigs." });
+      if (activeRequest) {
+        setState({ status: "error", accountId, backend,
+          message: cause instanceof Error && cause.message ? cause.message : "Could not load gigs." });
+        if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; setApplicationBusy(false); }
+      }
     }).finally(() => {
       if (activeRequest) setRefreshing(false);
     });
@@ -173,10 +206,50 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     return () => { activeRequest = false; };
   }, [focused, accountId, backend, state]);
 
+  async function submitApplication(): Promise<void> {
+    const current = latest.current;
+    const application = current.draft;
+    if (working.current || !current.focused || !current.accountId || !application ||
+      current.selectedId !== application.gigId || current.applicationOpenFor !== application.gigId ||
+      current.state.status !== "loaded" ||
+      current.state.accountId !== current.accountId || current.state.backend !== current.backend) return;
+    const event = current.state.data.events.find((item) => item.id === application.gigId);
+    const slot = event?.slots.find((item) => item.id === application.slotId);
+    if (!event || event.status !== "open" || !slot || slot.status !== "available" ||
+      current.state.data.applications.some((item) => item.eventId === event.id && item.bandId === current.accountId)) return;
+    working.current = true;
+    setApplicationBusy(true);
+    setApplicationError("");
+    setApplicationNotice("");
+    try {
+      await current.backend.marketplace.apply(crypto.randomUUID(), slot.id, application.message.trim());
+      if (mounted.current && latest.current.accountId === current.accountId && latest.current.backend === current.backend) {
+        setDraft(undefined);
+        setApplicationOpenFor(undefined);
+        setApplicationNotice("Application submitted.");
+      }
+    } catch (cause) {
+      const description = cause instanceof Error ? cause.message : "Could not submit the application.";
+      const explanation = `${description} The application may have succeeded; check your applications before retrying.`;
+      if (mounted.current && latest.current.accountId === current.accountId && latest.current.backend === current.backend &&
+        latest.current.focused && latest.current.selectedId === application.gigId) setApplicationError(explanation);
+      else onMutationError(explanation);
+    } finally {
+      onMarketplaceChanged();
+      if (mounted.current && latest.current.accountId === current.accountId && latest.current.backend === current.backend) {
+        refreshAfterMutation.current = true;
+        setState({ status: "loading", accountId: current.accountId, backend: current.backend });
+        setAttempt((value) => value + 1);
+      }
+    }
+  }
+
   if (!accountId) return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />;
   const current = state.accountId === accountId && state.backend === backend;
   if (!current || state.status === "loading") return <ActivityIndicator color={colors.primary} accessibilityLabel="Loading gigs" />;
   if (state.status === "error") return <View style={styles.content}>
+    {!!applicationNotice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{applicationNotice}</Text>}
+    {!!applicationError && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{applicationError}</Text>}
     <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
     <Button color={colors.card} title="Retry gigs" onPress={() => setAttempt((value) => value + 1)} />
   </View>;
@@ -256,16 +329,36 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     const applicationSlot = event?.slots.find((slot) => gig.applications.some((item) => item.slotId === slot.id));
     const terms = availableSlot?.financialTerms ?? gig.bookings[0]?.financialTerms ??
       applicationSlot?.financialTerms ?? event?.slots[0]?.financialTerms;
+    const editingApplication = applicationOpenFor === gig.id && !!availableSlot &&
+      draft?.gigId === gig.id && draft.slotId === availableSlot.id;
     return <>
       {!event && <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
       {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
       <View style={styles.termsRow}>
         <Text style={[themeStyles.text, styles.termsText]}>{terms ? formatSlotFee(terms).replace(/^Fixed fee /, "") : "Terms unavailable"}</Text>
-        {event && availableSlot && <Button color={colors.primary} title="Apply"
+        {event && availableSlot && <Button color={colors.primary} title={editingApplication ? "Submit" : "Apply"}
           style={[styles.applyButton, { width: filterWidth ?? "25%" }]} textStyle={styles.applyLabel}
-          accessibilityLabel={`Apply for ${title(gig)}, ${formatSlotTime(availableSlot)}`}
-          onPress={() => onApply(event.id, availableSlot.id)} />}
+          accessibilityLabel={`${editingApplication ? "Submit application" : "Apply"} for ${title(gig)}, ${formatSlotTime(availableSlot)}`}
+          disabled={applicationBusy}
+          onPress={() => {
+            if (editingApplication) void submitApplication();
+            else {
+              setApplicationError("");
+              setApplicationNotice("");
+              setDraft((current) => current?.gigId === gig.id && current.slotId === availableSlot.id
+                ? current : { gigId: gig.id, slotId: availableSlot.id, message: "" });
+              setApplicationOpenFor(gig.id);
+            }
+          }} />}
       </View>
+      {editingApplication && <>
+        <Text style={themeStyles.text}>Add message (optional)</Text>
+        <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
+          accessibilityLabel="Add message (optional)" value={draft.message} editable={!applicationBusy} multiline
+          style={themeStyles.input} onChangeText={(message) => setDraft((current) =>
+            current?.gigId === gig.id && current.slotId === availableSlot.id ? { ...current, message } : current)} />
+        {applicationBusy && <ActivityIndicator color={colors.primary} accessibilityLabel="Submitting application" />}
+      </>}
       <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={gig.id} embedded
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />
     </>;
@@ -284,6 +377,8 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const visible = selectedFilters.length === filters.length ? gigs
     : gigs.filter((gig) => selectedFilters.some((filter) => gig.filters.includes(filter)));
   return <View style={styles.container}>
+    {!!applicationNotice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{applicationNotice}</Text>}
+    {!!applicationError && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{applicationError}</Text>}
     <View style={styles.filters} accessibilityLabel="Gig filters"
       onLayout={(event) => setFilterWidth(Math.max(0, (event.nativeEvent.layout.width - 24) / 4 - 8))}>
       {filters.map((item) => <View key={item} style={styles.filterCell}>
@@ -300,14 +395,14 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
           accessibilityState={{ selected: false }} onPress={() => {}} />
       </View>
     </View>
-    <ScrollView style={styles.list} contentContainerStyle={styles.content} refreshControl={
+    <ScrollView style={styles.list} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={
       <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
         refreshing={refreshing} enabled={focused} onRefresh={() => {
           setRefreshing(true);
           setAttempt((value) => value + 1);
         }} />
     }>
-      {selectedFilters.length > 0 && visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
+      {selectedFilters.length > 0 && visible.length === 0 && <EmptyGigTumbleweed active={focused} />}
       {visible.map((gig) => {
         const expanded = selectedId === gig.id;
         const history = gigUpdates(gig);

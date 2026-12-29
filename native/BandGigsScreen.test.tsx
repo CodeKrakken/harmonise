@@ -10,9 +10,10 @@ import { Button, colors, themeStyles } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
+vi.mock("./EmptyGigTumbleweed", () => ({ EmptyGigTumbleweed: "EmptyGigTumbleweed" }));
 vi.mock("react-native", () => ({
   Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", ScrollView: "ScrollView", Image: "Image",
-  RefreshControl: "RefreshControl", Text: "Text", View: "View", BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
+  RefreshControl: "RefreshControl", Text: "Text", TextInput: "TextInput", View: "View", BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
   Animated: {
     View: "AnimatedView",
     Value: class {
@@ -51,17 +52,17 @@ const backend = {
     getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
     getApplications: vi.fn<() => Promise<GigApplication[]>>(),
     getBookingHistory: vi.fn<() => Promise<ConfirmedBooking[]>>(),
+    apply: vi.fn<(id: string, slotId: string, message: string) => Promise<void>>(),
     invite: vi.fn<(id: string) => Promise<void>>(),
     respondToInvitation: vi.fn<(id: string, response: "accept" | "decline") => Promise<void>>(),
   },
 };
-const onApply = vi.fn();
 const onMarketplaceChanged = vi.fn();
 const onMutationError = vi.fn();
 const onViewBookings = vi.fn();
 let renderer: ReactTestRenderer | undefined;
 
-const props = () => ({ account: band, backend, onApply, onMarketplaceChanged, onMutationError, onViewBookings });
+const props = () => ({ account: band, backend, onMarketplaceChanged, onMutationError, onViewBookings });
 const text = () => renderer?.root.findAllByType("Text").filter((node) => {
   let parent = node.parent;
   while (parent) {
@@ -88,6 +89,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   navigation.focused = true;
   backend.getAllProfiles.mockResolvedValue([createBasicProfile(promoter), createBasicProfile(venue)]);
+  backend.marketplace.apply.mockResolvedValue(undefined);
   backend.reviews.getReputationFor.mockResolvedValue({ average: 4.2, reviewCount: 2 });
   backend.marketplace.getEvents.mockResolvedValue([
     event, { ...event, id: "applied", title: "Applied gig" },
@@ -233,7 +235,139 @@ describe("band gig feed", () => {
     expect(apply?.parent?.findAllByType("Text").some((node) => node.children.join("") === "£100")).toBe(true);
     expect(text()).not.toContain("19:00 - 19:45");
     await press("Apply");
-    expect(onApply).toHaveBeenCalledWith(event.id, "applied");
+    expect(renderer?.root.findByProps({ title: "Submit" }).parent).toBe(apply?.parent);
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("");
+    expect(backend.marketplace.apply).not.toHaveBeenCalled();
+  });
+
+  it.each(["header", "another card", "filter"] as const)(
+    "resets the application controls when collapsed by %s", async (collapse) => {
+      await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+      await open("Available gig");
+      await press("Apply");
+      await act(async () => {
+        renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.onChangeText("Saved draft");
+      });
+      const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
+      if (collapse === "header") await open("Available gig");
+      else if (collapse === "another card") await open("Applied gig");
+      else await press("Invited");
+      expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
+      await open("Available gig");
+      expect(renderer?.root.findByProps({ title: "Apply" })).toBeDefined();
+      expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
+      expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
+      await act(async () => { submit(); });
+      expect(backend.marketplace.apply).not.toHaveBeenCalled();
+      await press("Apply");
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("Saved draft");
+    },
+  );
+
+  it.each(["  We play jazz  ", ""])("submits an inline application with message %j", async (message) => {
+    backend.marketplace.apply.mockImplementation(async () => {
+      backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id, message: message.trim() }]);
+    });
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    const header = renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" });
+    await press("Apply");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" })).toBe(header);
+    expect(text()).toContain("Add message (optional)");
+    expect(renderer?.root.findAllByProps({ title: "Apply" })).toHaveLength(0);
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.onChangeText(message);
+    });
+    await press("Submit");
+    expect(backend.marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot", message.trim());
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(text()).toContain("Application submitted.");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" })
+      .findAllByType("Text").some((node) => node.children.join("") === "APPLIED")).toBe(true);
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
+  });
+
+  it("prevents duplicate submissions and retains the draft after an application error", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    let resolveReload: ((items: GigApplication[]) => void) | undefined;
+    backend.marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.onChangeText("Draft message");
+    });
+    const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
+    await act(async () => { submit(); submit(); });
+    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+    expect(renderer?.root.findByProps({ title: "Submit" }).props.disabled).toBe(true);
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Submitting application" })).toBeDefined();
+    backend.marketplace.getApplications.mockReturnValue(new Promise((resolve) => { resolveReload = resolve; }));
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    await act(async () => { submit(); });
+    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+    await act(async () => { resolveReload?.([]); });
+    expect(text()).toContain("Connection lost");
+    expect(text()).toContain("may have succeeded");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("Draft message");
+    expect(renderer?.root.findByProps({ title: "Submit" }).props.disabled).toBe(false);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("reports an application failure after closing its card", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    backend.marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    await press("Submit");
+    await open("Available gig");
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+  });
+
+  it("does not allow retrying if a failed submission is found on refresh", async () => {
+    backend.marketplace.apply.mockImplementation(async () => {
+      backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id }]);
+      throw new Error("Connection lost");
+    });
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
+    await press("Submit");
+    expect(text()).toContain("may have succeeded");
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
+    await act(async () => { submit(); });
+    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the submission error visible if refreshing the feed also fails", async () => {
+    backend.marketplace.apply.mockImplementation(async () => {
+      backend.marketplace.getEvents.mockRejectedValue(new Error("Refresh failed"));
+      throw new Error("Connection lost");
+    });
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    await press("Submit");
+    expect(text()).toContain("Connection lost");
+    expect(text()).toContain("may have succeeded");
+    expect(text()).toContain("Refresh failed");
+  });
+
+  it("does not submit a draft after refreshed data makes the slot unavailable", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await press("Apply");
+    const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], status: "filled" }] }]);
+    await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
+    await act(async () => { submit(); });
+    expect(backend.marketplace.apply).not.toHaveBeenCalled();
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
   });
 
   it.each(["pending", "invited", "accepted", "declined", "cancelled"] as const)(
@@ -679,6 +813,7 @@ describe("band gig feed", () => {
     for (const filter of filters) await press(filter);
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Available gig" })).toHaveLength(0);
     expect(text()).not.toContain("No gigs in this filter.");
+    expect(renderer?.root.findAllByType("EmptyGigTumbleweed")).toHaveLength(0);
     await press("Open");
     await press("Applied");
     expect(text()).toContain("Available gig");
@@ -692,6 +827,30 @@ describe("band gig feed", () => {
     await press("Applied");
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Available gig" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig Applied gig" })).toHaveLength(0);
+    expect(text()).not.toContain("No gigs in this filter.");
+    expect(renderer?.root.findAllByType("EmptyGigTumbleweed")).toHaveLength(0);
+  });
+
+  it("shows a tumbleweed only while selected filters have no gigs", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    expect(renderer?.root.findAllByType("EmptyGigTumbleweed")).toHaveLength(0);
+    await selectOnly("Cancelled");
+    expect(renderer?.root.findByType("EmptyGigTumbleweed").props.active).toBe(true);
+    expect(text()).not.toContain("No gigs in this filter.");
+    await act(async () => { renderer?.update(<BandGigsScreen {...props()} active={false} />); });
+    expect(renderer?.root.findByType("EmptyGigTumbleweed").props.active).toBe(false);
+    await act(async () => { renderer?.update(<BandGigsScreen {...props()} active />); });
+    await press("Applied");
+    expect(renderer?.root.findAllByType("EmptyGigTumbleweed")).toHaveLength(0);
+    expect(text()).toContain("Applied gig");
+  });
+
+  it("shows a tumbleweed when all selected filters are empty", async () => {
+    backend.marketplace.getEvents.mockResolvedValue([]);
+    backend.marketplace.getApplications.mockResolvedValue([]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    expect(renderer?.root.findAllByType("EmptyGigTumbleweed")).toHaveLength(1);
     expect(text()).not.toContain("No gigs in this filter.");
   });
 
@@ -786,7 +945,7 @@ describe("band gig feed", () => {
     expect(text()).toContain("Invited gig");
     expect(renderer?.root.findAllByProps({ title: "Back to gigs" })).toHaveLength(0);
     await press("Apply");
-    expect(onApply).toHaveBeenCalledWith("available", "slot");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" })).toBeDefined();
     await open("Invited gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" }).props.accessibilityState.expanded).toBe(false);
     expect(text()).not.toContain("awaiting your response");
