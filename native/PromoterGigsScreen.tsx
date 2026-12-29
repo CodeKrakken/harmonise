@@ -151,7 +151,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     <View style={styles.createRow}>
       <View style={styles.filterCell}>
         <Button color={colors.primary} title="New gig" style={[styles.filterButton, styles.createButton]}
-          textStyle={styles.filterLabel} fitText onPress={() => {
+          textStyle={styles.createLabel} fitText onPress={() => {
             setSelectedId(undefined);
             setNotice("");
             setCreation((previous) => previous?.accountId === accountId && previous.backend === backend
@@ -165,7 +165,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         enabled={focused} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setAttempt((value) => value + 1); }} />
     }>
       {creating && <View style={styles.card} testID="new-gig-card">
-        <EventEditor account={account} marketplace={backend.marketplace} focused={focused}
+        <EventEditor account={account} marketplace={backend.marketplace} focused={focused} inline
           onCancel={() => setCreation(undefined)}
           onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
           onSaved={(message) => {
@@ -269,7 +269,8 @@ const styles = StyleSheet.create({
   filterButton: { width: "100%", paddingHorizontal: 1 },
   filterLabel: { fontSize: 11, alignSelf: "stretch" },
   createRow: { flexDirection: "row", justifyContent: "center", paddingHorizontal: 12, paddingBottom: 4 },
-  createButton: { backgroundColor: "#187642", borderColor: "#187642" },
+  createButton: { backgroundColor: "#187642", borderColor: "#0B4928", borderWidth: 2 },
+  createLabel: { fontSize: 14, alignSelf: "stretch" },
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   errors: { gap: 8 },

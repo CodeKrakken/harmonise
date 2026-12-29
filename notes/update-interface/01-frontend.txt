@@ -1022,3 +1022,11 @@ Remove Publishing as Donald.
 Move text input labels into textboxes as placeholder test.
 Change London date and time input from textbox to small separate inputs for date, month, year, hour and minute (with current date and time as placeholders).
 Numerical inputs should be restricted to numbers - nothing else should appear when typed.
+
+=======
+RESPONSE
+========
+
+Updated the promoter creation form and New Gig button. Money and percentages now accept whole numbers only.
+
+377 native tests and TypeScript checks passed. Not device-tested.

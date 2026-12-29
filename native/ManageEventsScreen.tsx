@@ -23,6 +23,7 @@ type SlotDraft = {
   minimum: string;
   percentage: string;
 };
+type DateParts = { day: string; month: string; year: string; hour: string; minute: string };
 type LoadState = { promoterId?: string; marketplace?: Marketplace } & (
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -91,14 +92,17 @@ function comparableEvent(event: LiveEvent): string {
   return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
 }
 
-function Field({ label, value, onChange, busy, numeric = false, multiline = false }: {
+function Field({ label, value, onChange, busy, numeric = false, multiline = false, inline = false }: {
   label: string; value: string; onChange: (value: string) => void; busy: boolean;
-  numeric?: boolean; multiline?: boolean;
+  numeric?: boolean; multiline?: boolean; inline?: boolean;
 }) {
   return <View style={styles.field}>
-    <Text style={themeStyles.text}>{label}</Text>
-    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel={label} value={value} onChangeText={onChange} editable={!busy}
-      keyboardType={numeric ? "decimal-pad" : "default"} multiline={multiline} style={[themeStyles.input, styles.input]} />
+    {!inline && <Text style={themeStyles.text}>{label}</Text>}
+    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
+      accessibilityLabel={label} placeholder={inline ? label : undefined} value={value}
+      onChangeText={(text) => { if (!inline || !numeric || /^\d*$/.test(text)) onChange(text); }} editable={!busy}
+      keyboardType={numeric ? inline ? "number-pad" : "decimal-pad" : "default"} multiline={multiline}
+      style={[themeStyles.input, styles.input]} />
   </View>;
 }
 
@@ -110,15 +114,22 @@ const arrangements: { type: FinancialTerms["type"]; label: string }[] = [
   { type: "no_guarantee", label: "No guarantee" },
 ];
 
-function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused }: {
+function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused, inline = false }: {
   account: LocalAccount; marketplace: EditorMarketplace; initialEvent?: LiveEvent;
   onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
-  focused: boolean;
+  focused: boolean; inline?: boolean;
 }) {
   const [eventId] = useState(() => initialEvent?.id ?? crypto.randomUUID());
   const [title, setTitle] = useState(initialEvent?.title ?? "");
   const [description, setDescription] = useState(initialEvent?.description ?? "");
   const [startsAt, setStartsAt] = useState(initialEvent ? londonInput(initialEvent.startsAt).replace("T", " ") : "");
+  const [dateParts, setDateParts] = useState<DateParts>({ day: "", month: "", year: "", hour: "", minute: "" });
+  const [datePlaceholders] = useState(() => {
+    const [date, time] = londonInput(new Date(Date.now()).toISOString()).split("T");
+    const [year, month, day] = date.split("-");
+    const [hour, minute] = time.split(":");
+    return { day, month, year, hour, minute };
+  });
   const [location, setLocation] = useState(initialEvent?.location ?? "");
   const [price, setPrice] = useState(initialEvent ? (initialEvent.ticketPricePence / 100).toFixed(2) : "");
   const [capacity, setCapacity] = useState(initialEvent ? String(initialEvent.capacity) : "");
@@ -140,15 +151,21 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     setSlots((current) => current.map((slot) => slot.id === id ? { ...slot, ...changes } : slot));
   }
 
+  const dateInput = inline
+    ? Object.values(dateParts).every(Boolean)
+      ? `${dateParts.year}-${dateParts.month.padStart(2, "0")}-${dateParts.day.padStart(2, "0")}T${dateParts.hour.padStart(2, "0")}:${dateParts.minute.padStart(2, "0")}`
+      : ""
+    : startsAt.trim().replace(" ", "T");
+
   async function save(): Promise<void> {
     if (saving.current || account.accountType !== "promoter") return;
     setError("");
     let event: LiveEvent;
     try {
-      const time = londonWallTime(startsAt.trim().replace(" ", "T"));
+      const time = londonWallTime(dateInput);
       if (time.status === "invalid") throw new Error("Enter a valid London date and time as YYYY-MM-DD HH:MM.");
       if (time.status === "skipped") throw new Error("This London time does not exist when the clocks go forward.");
-      const originalTime = initialEvent && londonInput(initialEvent.startsAt) === startsAt.trim().replace(" ", "T")
+      const originalTime = initialEvent && londonInput(initialEvent.startsAt) === dateInput
         ? initialEvent.startsAt : undefined;
       const originalMinute = originalTime
         ? new Date(Math.floor(Date.parse(originalTime) / 60000) * 60000).toISOString() : "";
@@ -167,7 +184,9 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
           id: slot.id, status: slot.status, title: slot.title.trim(), genre: slot.genre.trim(),
-          startTime: slot.startTime.trim(), durationMinutes: positiveInteger(slot.duration, "Slot duration"),
+          startTime: inline && slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
+            ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
+          durationMinutes: positiveInteger(slot.duration, "Slot duration"),
           financialTerms: slotTerms(slot),
         })),
       };
@@ -203,41 +222,66 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     }
   }
 
-  const time = londonWallTime(startsAt.trim().replace(" ", "T"));
+  const time = londonWallTime(dateInput);
   return <View style={styles.section}>
-    <Text style={[themeStyles.text, styles.heading]}>{initialEvent ? "Edit event" : "Create event"}</Text>
-    <Text style={themeStyles.text}>Publishing as {account.username}</Text>
-    <Field label="Event title" value={title} onChange={setTitle} busy={busy} />
-    <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline />
-    <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
-      onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />
+    {!inline && <>
+      <Text style={[themeStyles.text, styles.heading]}>{initialEvent ? "Edit event" : "Create event"}</Text>
+      <Text style={themeStyles.text}>Publishing as {account.username}</Text>
+    </>}
+    <Field label="Event title" value={title} onChange={setTitle} busy={busy} inline={inline} />
+    <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline inline={inline} />
+    {inline ? <View style={styles.dateRow}>
+      {(["day", "month", "year", "hour", "minute"] as const).map((part, index) => <View key={part} style={styles.dateItem}>
+        {index > 0 && <Text style={themeStyles.text}>{index < 3 ? "/" : index === 4 ? ":" : " "}</Text>}
+        <TextInput accessibilityLabel={`Event ${part} (London time)`} placeholder={datePlaceholders[part]}
+          placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
+          value={dateParts[part]} editable={!busy} keyboardType="number-pad" maxLength={part === "year" ? 4 : 2}
+          onChangeText={(value) => {
+            if (!/^\d*$/.test(value) || value.length > (part === "year" ? 4 : 2)) return;
+            setDateParts((previous) => ({ ...previous, [part]: value }));
+            setOccurrence("");
+          }} style={[themeStyles.input, styles.dateInput, part === "year" && styles.yearInput]} />
+      </View>)}
+    </View> : <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
+      onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />}
     {time.status === "ambiguous" && time.instants.map((instant, index) =>
       <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
-    <Field label="Location" value={location} onChange={setLocation} busy={busy} />
-    <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric />
-    <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric />
+    <Field label="Location" value={location} onChange={setLocation} busy={busy} inline={inline} />
+    <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} />
+    <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
       return <View key={slot.id} style={styles.card}>
         <Text style={[themeStyles.text, styles.heading]}>{prefix} ({slot.status})</Text>
-        <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
-          onChange={(value) => updateSlot(slot.id, { startTime: value })} />
-        <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric
+        {inline ? <View style={styles.slotTimeRow}>
+          {(["hour", "minute"] as const).map((part, partIndex) => <TextInput key={part}
+            accessibilityLabel={`${prefix} start ${part}`} placeholder={`${prefix} start ${part}`}
+            placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
+            value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
+            onChangeText={(value) => {
+              if (!/^\d*$/.test(value) || value.length > 2) return;
+              const parts = slot.startTime.split(":");
+              parts[partIndex] = value;
+              updateSlot(slot.id, { startTime: `${parts[0] ?? ""}:${parts[1] ?? ""}` });
+            }} style={[themeStyles.input, styles.input, styles.slotTimeInput]} />)}
+        </View> : <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
+          onChange={(value) => updateSlot(slot.id, { startTime: value })} />}
+        <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric inline={inline}
           onChange={(value) => updateSlot(slot.id, { duration: value })} />
         <Text style={themeStyles.text}>Financial arrangement: {arrangements.find((item) => item.type === slot.arrangement)?.label}</Text>
         {arrangements.map((item) => <Button color={colors.card} key={item.type} title={`${prefix}: ${item.label}`} disabled={busy}
           accessibilityState={{ selected: slot.arrangement === item.type }}
           onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
         {slot.arrangement === "fixed_fee" && <Field label={`${prefix} fixed fee (GBP)`} value={slot.fee}
-          busy={busy} numeric onChange={(value) => updateSlot(slot.id, { fee: value })} />}
+          busy={busy} numeric inline={inline} onChange={(value) => updateSlot(slot.id, { fee: value })} />}
         {slot.arrangement === "guaranteed_minimum_plus_percentage" &&
           <Field label={`${prefix} guaranteed minimum (GBP)`} value={slot.minimum} busy={busy} numeric
-            onChange={(value) => updateSlot(slot.id, { minimum: value })} />}
+            inline={inline} onChange={(value) => updateSlot(slot.id, { minimum: value })} />}
         {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
           <Field label={`${prefix} percentage`} value={slot.percentage} busy={busy} numeric
-            onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
+            inline={inline} onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
       </View>;
     })}
     <Button color={colors.primary} title="Add performance slot" disabled={busy} onPress={() => setSlots((current) => [...current, slotDraft()])} />
@@ -443,6 +487,12 @@ const styles = StyleSheet.create({
   section: { gap: 12 },
   field: { gap: 4 },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
+  dateRow: { flexDirection: "row", alignItems: "center" },
+  dateItem: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 },
+  dateInput: { flex: 1, minWidth: 0, paddingHorizontal: 2, textAlign: "center" },
+  yearInput: { minWidth: 42 },
+  slotTimeRow: { flexDirection: "row", gap: 8 },
+  slotTimeInput: { flex: 1, minWidth: 0 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
