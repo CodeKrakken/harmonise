@@ -15,6 +15,8 @@ export const colors = {
   border: "#383838",
   error: "#FF7777",
   success: "#7BD88F",
+  successButton: "#187642",
+  successButtonBorder: "#0B4928",
 } as const;
 
 export const themeStyles = StyleSheet.create({
@@ -46,7 +48,7 @@ export const themeStyles = StyleSheet.create({
 
 type ThemedButtonProps = Pick<ButtonProps,
   "title" | "onPress" | "disabled" | "accessibilityLabel" | "accessibilityState"
-> & { color: typeof colors.primary | typeof colors.card | typeof colors.filter; style?: StyleProp<ViewStyle>;
+> & { color: typeof colors.primary | typeof colors.card | typeof colors.filter | typeof colors.successButton; style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>; fitText?: boolean };
 
 export function Button({ title, onPress, disabled, accessibilityLabel, accessibilityState, color, style, textStyle, fitText }: ThemedButtonProps) {
@@ -64,6 +66,7 @@ export function Button({ title, onPress, disabled, accessibilityLabel, accessibi
           backgroundColor: disabled ? colors.secondaryBackground :
             secondary && accessibilityState?.selected ? colors.border : color,
           borderColor: color === colors.filter && !disabled ? colors.filterBorder :
+            color === colors.successButton && !disabled ? colors.successButtonBorder :
             accessibilityState?.selected ? colors.text :
             secondary || disabled ? colors.border : colors.primary,
         },

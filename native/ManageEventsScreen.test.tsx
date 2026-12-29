@@ -141,7 +141,7 @@ describe("native promoter event management", () => {
     expect(renderer?.root.findByProps({ title: "Cancel event Draft" })).toBeDefined();
     await press("Cancel event Existing event");
     expect(marketplace.cancel).not.toHaveBeenCalled();
-    expect(content()).toContain("Related confirmed bookings");
+    expect(content()).toContain("Are you sure? Bookings, applications and requests will also be cancelled.");
     await press("Keep event");
     expect(marketplace.cancel).not.toHaveBeenCalled();
     await press("Cancel event Existing event");

@@ -101,7 +101,7 @@ async function fillEvent() {
   await enter("Description", "A night of music");
   await enter("Event day (London time)", "01");
   await enter("Event month (London time)", "07");
-  await enter("Event year (London time)", "2030");
+  await enter("Event year (London time)", "30");
   await enter("Event hour (London time)", "19");
   await enter("Event minute (London time)", "00");
   await enter("Location", "Manchester");
@@ -138,8 +138,28 @@ describe("promoter gig feed", () => {
     expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.filter, borderColor: colors.filterBorder });
     await press("Draft");
     expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.card, borderColor: colors.border });
-    expect(renderer!.root.findByProps({ title: "New gig" }).props.style)
-      .toContainEqual({ backgroundColor: "#187642", borderColor: "#0B4928", borderWidth: 2 });
+    expect(renderer!.root.findByProps({ title: "New gig" }).findByType("Pressable").props.style[1])
+      .toMatchObject({ backgroundColor: colors.successButton, borderColor: colors.successButtonBorder });
+  });
+
+  it("uses the unapplied filter colours while creation disables all filters", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("Draft");
+    const filterStyle = (title: string) => Object.assign({},
+      ...renderer!.root.findByProps({ title }).findByType("Pressable").props.style.flat(Infinity).filter(Boolean));
+    const filterLabelColor = (title: string) => Object.assign({},
+      ...renderer!.root.findByProps({ title }).findByType("Text").props.style.flat(Infinity).filter(Boolean)).color;
+    const unapplied = filterStyle("Draft");
+    const labelColors = filters.map(filterLabelColor);
+    await press("New gig");
+    for (const [index, title] of filters.entries()) {
+      expect(filterStyle(title)).toMatchObject({ backgroundColor: unapplied.backgroundColor, borderColor: unapplied.borderColor });
+      expect(filterLabelColor(title)).toBe(labelColors[index]);
+      expect(renderer!.root.findByProps({ title }).props.disabled).toBe(true);
+    }
+    await press("Cancel");
+    expect(renderer!.root.findByProps({ title: "Draft" }).props.accessibilityState.selected).toBe(false);
+    expect(renderer!.root.findByProps({ title: "Published" }).props.accessibilityState.selected).toBe(true);
   });
 
   it("shows owned gig summaries and opens the selected gig or creation", async () => {
@@ -165,17 +185,20 @@ describe("promoter gig feed", () => {
     await press("New gig");
     expect(renderer?.root.findByProps({ testID: "new-gig-card" })).toBeDefined();
     expect(renderer?.root.findByType("ScrollView").children[0]).toMatchObject({ props: { testID: "new-gig-card" } });
-    expect(renderer?.root.findByProps({ title: "New gig" }).props.style)
-      .toContainEqual({ backgroundColor: "#187642", borderColor: "#0B4928", borderWidth: 2 });
-    expect(renderer?.root.findByProps({ title: "New gig" }).props.textStyle.fontSize).toBeGreaterThan(
+    expect(renderer?.root.findByProps({ title: "Cancel" }).findByType("Pressable").props.style[1])
+      .toMatchObject({ backgroundColor: colors.primary });
+    expect(renderer?.root.findByProps({ title: "Cancel" }).props.textStyle.fontSize).toBeGreaterThan(
       renderer?.root.findByProps({ title: "Draft" }).props.textStyle.fontSize);
     const filterRow = renderer?.root.findByProps({ accessibilityLabel: "Gig filters" });
     expect(filterRow?.findAllByType("View").slice(1).map((cell) => cell.props.style.width)).toEqual(["25%", "25%", "25%", "25%"]);
     expect(filterRow?.findAllByType(Button).map((button) => button.props.title)).toEqual(filters);
-    const newGig = renderer?.root.findByProps({ title: "New gig" });
+    expect(filterRow?.findAllByType(Button).every((button) => button.props.disabled)).toBe(true);
+    expect(renderer?.root.findByProps({ title: "Draft" }).props.style)
+      .toContainEqual({ backgroundColor: colors.card, borderColor: colors.border });
+    const newGig = renderer?.root.findByProps({ title: "Cancel" });
     expect(newGig?.parent?.props.style).toEqual({ width: "25%", padding: 4 });
     expect(newGig?.parent?.parent?.props.style.justifyContent).toBe("center");
-    expect(newGig?.props.style[0]).toEqual(renderer?.root.findByProps({ title: "Draft" }).props.style);
+    expect(renderer?.root.findByProps({ title: "Draft" }).props.style[0]).toEqual(newGig?.props.style);
     expect(filterRow?.findAllByProps({ title: "New gig" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ title: "All gigs" })).toHaveLength(0);
   });
@@ -190,13 +213,17 @@ describe("promoter gig feed", () => {
     const scroll = renderer?.root.findByType("ScrollView");
     expect(scroll?.findAllByProps({ testID: "new-gig-card" })).toHaveLength(1);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" })).toBeDefined();
-    await press("Publish event");
+    await press("Publish");
     expect(content()).toContain("valid London date and time");
     expect(backend.marketplace.publish).not.toHaveBeenCalled();
     await fillEvent();
-    await press("New gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
-    await press("Publish event");
+    expect(renderer?.root.findByProps({ title: "Publish" }).props.color).toBe(colors.successButton);
+    await enter("Event year (London time)", "3");
+    await press("Publish");
+    expect(backend.marketplace.publish).not.toHaveBeenCalled();
+    await enter("Event year (London time)", "30");
+    await press("Publish");
     expect(backend.marketplace.publish).toHaveBeenCalledOnce();
     expect(backend.marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       promoterId: promoter.id, title: "New event", status: "open", ticketPricePence: 1200,
@@ -218,13 +245,82 @@ describe("promoter gig feed", () => {
     });
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await open("Open gig");
-    await press("Edit Open gig");
+    await press("Edit");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event year (London time)" }).props.value).toBe("30");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Description" }).props.value).toBe("Music");
     await enter("Event title", "Updated gig");
     await press("Save event");
     expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({ id: event.id, title: "Updated gig" }));
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
     expect(content()).toContain("Event updated.");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Updated gig" })).toBeDefined();
+  });
+
+  it("uses the same field layout for creating and editing a gig", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-29T14:11:00Z"));
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    const labels = ["Event title", "Description", "Event day (London time)", "Event month (London time)",
+      "Event year (London time)", "Event hour (London time)", "Event minute (London time)", "Location",
+      "Ticket price (GBP)", "Capacity", "Slot 1 start hour", "Slot 1 start minute", "Slot 1 duration (minutes)"];
+    const fields = () => labels.map((label) => {
+      const input = renderer!.root.findByProps({ accessibilityLabel: label });
+      return { label, placeholder: input.props.placeholder, style: input.props.style };
+    });
+    const creationFields = fields();
+    await press("Cancel");
+    await open("Open gig");
+    await press("Edit");
+    expect(fields()).toEqual(creationFields);
+    now.mockRestore();
+  });
+
+  it("preserves fractional values and the original instant of an ambiguous London time", async () => {
+    const original: LiveEvent = {
+      ...event, startsAt: "2030-10-27T01:30:45.000Z", ticketPricePence: 1234,
+      slots: [{ ...event.slots[0], financialTerms: { type: "fixed_fee", amountPence: 7550 } }],
+    };
+    backend.marketplace.getEvents.mockResolvedValue([original]);
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await press("Edit");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" }).props.value).toBe("12.34");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" }).props.value).toBe("75.50");
+    await press("Save event");
+    expect(backend.marketplace.edit).toHaveBeenCalledWith(original);
+  });
+
+  it("uses the creation form for editing and preserves existing slot details", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    const buttons = renderer?.root.findByProps({ title: "Edit" }).parent;
+    expect(buttons?.props.style).toMatchObject({ flexDirection: "row" });
+    expect(buttons?.findByProps({ title: "Cancel" })).toBeDefined();
+    await press("Edit");
+    for (const [label, value] of Object.entries({
+      "Event title": "Open gig", "Description": "Music", "Location": "London",
+      "Event day (London time)": "01", "Event month (London time)": "07",
+      "Event year (London time)": "30", "Event hour (London time)": "19", "Event minute (London time)": "00",
+      "Slot 1 start hour": "19", "Slot 1 start minute": "00",
+    })) {
+      expect(renderer?.root.findByProps({ accessibilityLabel: label }).props.value).toBe(value);
+    }
+    await enter("Event day (London time)", "99");
+    await press("Save event");
+    expect(content()).toContain("Enter a valid London date and time as DD/MM/YY HH:MM");
+    expect(backend.marketplace.edit).not.toHaveBeenCalled();
+    await enter("Event day (London time)", "02");
+    await enter("Location", "Bristol");
+    await enter("Description", "New description");
+    await enter("Slot 1 start minute", "15");
+    await press("Slot 2: Fixed fee");
+    await enter("Slot 2 fixed fee (GBP)", "75.50");
+    await press("Save event");
+    expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
+      startsAt: "2030-07-02T18:00:00.000Z", location: "Bristol", description: "New description",
+      slots: [expect.objectContaining({ id: "filled", title: "Headline", genre: "Jazz", status: "filled", startTime: "19:15" }),
+        expect.objectContaining({ financialTerms: { type: "fixed_fee", amountPence: 7550 } })],
+    }));
   });
 
   it("orders gig applicants by status and expands only their own application details", async () => {
@@ -264,11 +360,12 @@ describe("promoter gig feed", () => {
     });
     expect(content()).toContain("Applied at 12:00, 01/01/30");
     expect(content()).toContain("We would love to play");
+    const message = renderer?.root.findAllByType("Text").find((node) =>
+      node.children.some((child) => typeof child === "string" && child.includes("We would love to play")));
+    expect(message?.findAllByType("Text").some((node) => node.children.join("") === "-\u00a0Pending\u00a0band")).toBe(true);
     expect(content()).not.toContain("Private message");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Open gig" }).props.accessibilityState.expanded).toBe(true);
-    await act(async () => {
-      renderer?.root.findByProps({ accessibilityLabel: "Pending band, Applied, 20:00 - 20:45" }).props.onPress();
-    });
+    await act(async () => { renderer?.root.findByProps({ testID: "application-row-background-pending" }).props.onPress(); });
     expect(content()).not.toContain("We would love to play");
     expect(content()).toContain("Activity");
     expect(renderer?.root.findByProps({ testID: "gig-card-front" }).props.accessibilityElementsHidden).toBe(true);
@@ -345,9 +442,11 @@ describe("promoter gig feed", () => {
     });
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await open("Open gig");
-    await press("Cancel event Open gig");
+    await press("Cancel");
     expect(backend.marketplace.cancel).not.toHaveBeenCalled();
-    await press("Confirm cancellation of Open gig");
+    expect(content()).toContain("Are you sure? Bookings, applications and requests will also be cancelled.");
+    expect(renderer?.root.findByProps({ title: "Keep" })).toBeDefined();
+    await press("Confirm");
     expect(backend.marketplace.cancel).toHaveBeenCalledExactlyOnceWith(event.id);
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
     expect(content()).toContain("Event cancelled.");
@@ -359,8 +458,8 @@ describe("promoter gig feed", () => {
     backend.marketplace.cancel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await open("Open gig");
-    await press("Cancel event Open gig");
-    await press("Confirm cancellation of Open gig");
+    await press("Cancel");
+    await press("Confirm");
     await open("Open gig");
     await act(async () => { reject?.(new Error("Connection lost")); });
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
@@ -379,11 +478,26 @@ describe("promoter gig feed", () => {
     }
     expect(content()).not.toContain("Create event");
     expect(content()).not.toContain("Publishing as");
-    for (const [part, placeholder] of Object.entries({ day: "29", month: "07", year: "2026", hour: "15", minute: "11" })) {
+    for (const [part, placeholder] of Object.entries({ day: "29", month: "07", year: "26", hour: "15", minute: "11" })) {
       const input = card?.findByProps({ accessibilityLabel: `Event ${part} (London time)` });
       expect(input?.props.placeholder).toBe(placeholder);
       expect(input?.props.value).toBe("");
+      expect(input?.props.maxLength).toBe(2);
+      expect(input?.props.style).toContainEqual({ width: 44, minWidth: 0, paddingVertical: 8, paddingHorizontal: 0, textAlign: "center" });
     }
+    await act(async () => {
+      card?.findByProps({ accessibilityLabel: "Event day (London time)" }).props.onLayout({ nativeEvent: { layout: { height: 38 } } });
+    });
+    for (const part of ["day", "month", "year", "hour", "minute"]) {
+      expect(card?.findByProps({ accessibilityLabel: `Event ${part} (London time)` }).props.style)
+        .toContainEqual({ width: 38 });
+    }
+    const separators = card?.findAllByType("Text").filter((text) => text.children.join("") === "/" || text.children.join("") === ":");
+    expect(separators).toHaveLength(3);
+    for (const separator of separators ?? []) expect(separator.props.style).toContainEqual({ marginHorizontal: 5.5 });
+    const row = card?.findByProps({ accessibilityLabel: "Event day (London time)" }).parent?.parent?.parent;
+    expect(row?.props.style.justifyContent).toBe("space-between");
+    expect(row?.props.style.flexWrap).toBe("wrap");
   });
 
   it("rejects non-digits in numeric fields and preserves whole-pound amounts", async () => {
@@ -392,7 +506,7 @@ describe("promoter gig feed", () => {
     for (const [label, valid, invalid] of [
       ["Event day (London time)", "01", "0a"],
       ["Event month (London time)", "07", "07/"],
-      ["Event year (London time)", "2030", "20300"],
+      ["Event year (London time)", "30", "2030"],
       ["Event hour (London time)", "19", "1a"],
       ["Event minute (London time)", "00", "0-"],
       ["Ticket price (GBP)", "12", "12.5"],
@@ -426,15 +540,15 @@ describe("promoter gig feed", () => {
     await enter("Event month (London time)", "03");
     await enter("Event hour (London time)", "01");
     await enter("Event minute (London time)", "30");
-    await press("Publish event");
+    await press("Publish");
     expect(content()).toContain("does not exist");
     await enter("Event day (London time)", "27");
     await enter("Event month (London time)", "10");
-    await press("Publish event");
+    await press("Publish");
     expect(content()).toContain("Choose an occurrence");
     const first = renderer?.root.findAllByType(Button).find((button) => String(button.props.title).startsWith("First occurrence"));
     await act(async () => { first?.props.onPress(); });
-    await press("Publish event");
+    await press("Publish");
     expect(backend.marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({ startsAt: "2030-10-27T00:30:00.000Z" }));
   });
 
@@ -448,10 +562,10 @@ describe("promoter gig feed", () => {
     expect(content()).toContain("Events offline");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
     backend.marketplace.publish.mockRejectedValueOnce(new Error("Publish offline"));
-    await press("Publish event");
+    await press("Publish");
     expect(content()).toContain("Publish offline");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
-    await press("Cancel editing");
+    await press("Cancel");
     expect(renderer?.root.findAllByProps({ testID: "new-gig-card" })).toHaveLength(0);
   });
 
@@ -461,7 +575,7 @@ describe("promoter gig feed", () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await press("New gig");
     await fillEvent();
-    await press("Publish event");
+    await press("Publish");
     await act(async () => {
       renderer?.update(<PromoterGigsScreen {...props()} account={{ ...promoter, id: "other" }} />);
     });
@@ -518,7 +632,7 @@ describe("promoter gig feed", () => {
     await open("Open gig");
     expect(content()).toContain("Venue unavailable");
     expect(content()).not.toContain("Applications: 0");
-    expect(renderer?.root.findByProps({ title: "Edit Open gig" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Edit" })).toBeDefined();
     await press("Retry gig details");
     await swipe(30);
     expect(content()).toContain("Band - Applied");
@@ -659,6 +773,8 @@ describe("promoter gig feed", () => {
       "Pending band - Applied", "Invited band - Invited", "Confirmed band - Confirmed",
       "Unknown band - Status unavailable", "Declined band - Declined",
     ]);
+    const confirmed = renderer?.root.findByProps({ accessibilityLabel: "Confirmed band, Confirmed, 20:00 - 20:45" });
+    expect(confirmed?.findByType("Text").props.style).toEqual({ color: colors.secondaryText });
     expect(content()).toContain("Gig cancelled at 12:00, 05/01/30");
     await act(async () => {
       renderer?.root.findByProps({ accessibilityLabel: "Pending band, Applied, 20:00 - 20:45" }).props.onPress();

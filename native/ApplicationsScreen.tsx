@@ -34,7 +34,7 @@ function applicationCategory(application: GigApplication, event?: LiveEvent): { 
   }
 }
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false, promoterGigList = false, bookings }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false, promoterGigList = false, bookings, eventCancelled = false }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings?: () => void;
@@ -45,6 +45,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   embedded?: boolean;
   promoterGigList?: boolean;
   bookings?: ConfirmedBooking[];
+  eventCancelled?: boolean;
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -164,9 +165,11 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     const key = `booking-${booking.id}`;
     const expanded = expandedApplication === key;
     return <View key={key} style={styles.applicationRow} pointerEvents="box-none">
+      <Pressable style={styles.detailsBackdrop} accessible={false} testID={`application-row-background-${key}`}
+        onPress={() => setExpandedApplication((previous) => previous === key ? undefined : key)} />
       <Pressable accessibilityRole="button" accessibilityLabel={`${booking.bandName}, Confirmed`}
         accessibilityState={{ expanded }} onPress={() => setExpandedApplication((previous) => previous === key ? undefined : key)}>
-        <Text style={themeStyles.text}>{booking.bandName} - Confirmed</Text>
+        <Text style={eventCancelled ? themeStyles.secondaryText : themeStyles.text}>{booking.bandName} - Confirmed</Text>
       </Pressable>
       {expanded && Number.isFinite(Date.parse(booking.confirmedAt)) &&
         <Text pointerEvents="none" style={themeStyles.secondaryText}>Confirmed at {formatShortDateTime(booking.confirmedAt)}</Text>}
@@ -211,14 +214,19 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
             (application.status === "cancelled" && application.statusBeforeCancellation === "accepted"))
             ? application.respondedAt : undefined);
           return <View style={styles.applicationRow} key={application.id} pointerEvents="box-none">
+            <Pressable style={styles.detailsBackdrop} accessible={false}
+              testID={`application-row-background-${application.id}`} onPress={() => setExpandedApplication((previous) =>
+                previous === application.id ? undefined : application.id)} />
             <Pressable accessibilityRole="button"
               accessibilityLabel={`${application.bandName}, ${category.label}${slot ? `, ${formatSlotTime(slot)}` : ""}`}
               accessibilityState={{ expanded }} onPress={() => setExpandedApplication((previous) =>
                 previous === application.id ? undefined : application.id)}>
-              <Text style={themeStyles.text}>{application.bandName} - {category.label}</Text>
+              <Text style={eventCancelled ? themeStyles.secondaryText : themeStyles.text}>{application.bandName} - {category.label}</Text>
             </Pressable>
             {expanded && <View style={styles.applicationDetails} pointerEvents="box-none">
-              {!!application.message.trim() && <Text pointerEvents="none" style={themeStyles.secondaryText}>{`"${application.message}"`}</Text>}
+              {!!application.message.trim() && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                {`"${application.message}" `}<Text>{`-\u00a0${application.bandName.trim().replace(/\s+/g, "\u00a0")}`}</Text>
+              </Text>}
               {Number.isFinite(Date.parse(application.createdAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
                 Applied at {formatShortDateTime(application.createdAt)}
               </Text>}
@@ -296,6 +304,7 @@ const styles = StyleSheet.create({
   invitationButton: { flex: 1 },
   applicationRow: { gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border },
   applicationDetails: { gap: 8 },
+  detailsBackdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
 });
 
 export { ApplicationsScreen };

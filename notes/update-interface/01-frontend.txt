@@ -1104,3 +1104,59 @@ Moved applications and band updates to the back of promoter gig cards. Cancellat
 
 389 native tests and TypeScript checks pass. Device testing remains outstanding.
 
+=========
+PROMPT
+=======
+
+If a gig is cancelled, grey out text such as 'Dawn of the Squid - confirmed'.
+Tapping anywhere on band's expanded activity area retracts their area.
+Add hyphen and band name after message. Put hyphen and band name on following line if neccessary to avoid splitting them between lines.
+On Published event, change buttons to EDIT and CANCEL and put them side by side.
+EDIT button should gracefully make all fields editable without changing the position of the current text in any way.
+Change cancellation confirmation text to 'Are you sure? Bookings, applications and requests will also be cancelled.'
+Change CONFIRM CANCELLATION ... button label to CONFIRM.
+Change KEEP EVENT to KEEP.
+New Gig - when editing new gig, filters should be set to grey and disabled. NEW GIG button should go red and become cancel editing button, labelled CANCEL.
+Change PUBLISH EVENT button to PUBLISH and make button green.
+Add amber SAVE DRAFT button next to PUBLISH and make it save the current state of the gig. It should appear under the DRAFTS filter for later editing by the user.
+Make the date and time boxes less padded, to allow more space between them.
+
+==========
+RESPONSE
+========
+
+Updated the promoter activity, editing and creation controls. Draft saving remains deferred as agreed.
+
+Changed: `ApplicationsScreen.tsx`, `ManageEventsScreen.tsx`, `PromoterGigsScreen.tsx`, `theme.tsx`, and their related tests.
+
+All 394 native tests and TypeScript checks pass. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Reduce padding within date, month, year, hour and minute boxes on New Gig form. Currently there is enough room for two numbers either side of the two digit value. There should be none.
+The year box should be two digits only.
+When EDIT is clicked on a published event, the display should match the new gig form.
+
+========
+RESPONSE
+========
+
+Updated the date boxes and made published-gig editing use the new-gig form. Two-digit years for new gigs mean 20xx.
+
+All 397 native tests and TypeScript checks pass. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Editing a gig
+
+NEW GIG button should become CANCEL button.
+Remove existing CANCEL EDITING button.
+Change SAVE EVENT to SAVE and style button like NEW GIG button. 
+Filters should be inactive, just as when creating a new gig.
+Add small unobtrusive labels to fields on New Gig and Edit Gig form.
+Change ADD PERFORMANCE SLOT to ADD SLOT.
+Style ADD SLOT like NEW GIG button.
