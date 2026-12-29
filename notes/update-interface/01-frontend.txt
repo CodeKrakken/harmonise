@@ -780,3 +780,50 @@ Removed the confirmed-bookings button and added update histories to expanded gig
 Posting times and some cancellation times aren’t stored, so they show as unavailable. Only application messages are currently available.
 
 80 focused tests and TypeScript checks pass.
+
+======
+PROMPT
+======
+
+Remove list of updates from Band dashboard gig cards. Instead, when user swipes right on expanded card, it appears to spin 180 degrees to the right and the updates are written on the 'back'. Status remains in place. When expanded, 'front' of card should be tall enough to accomodate the list of updates, so that it will not have to increase in height when swiped.
+
+=======
+RESPONSE
+=======
+
+Implemented the swipe-to-flip card: updates appear on the back, the status stays fixed, and the card reserves space for the updates.
+
+**Verified:** 323 native tests, typecheck and Android export passed. Visual device testing remains outstanding.
+
+=========
+PROMPT
+========
+
+When a card is expanded, persisted details should not move.
+If there is no date and time for an update event, the line should be omitted - e.g. "Posted: date and time unavailable" should just not appear.
+If there is no data, flip should be disabled.
+Formatting for time data should be e.g. "Applied at 11:09, 28/12/26". If there was a message, it should instead say -
+You - message content in quotes
+time, date
+
+======
+RESPONSE
+========
+
+Updated the cards: summary details stay fixed, undated event lines are omitted, and empty histories cannot flip. Updates now use the requested format.
+
+**327 native tests and typecheck passed.** Android visual testing remains outstanding.
+
+=======
+PROMPT
+=======
+
+I don't want any of the content to remain when the card is flipped. And all text should be in the same grey, including messages.
+
+======
+RESPONSE
+========
+
+Done. The full front disappears when flipped, and all update text is grey.
+
+327 native tests and typecheck passed. Android visual testing remains outstanding.

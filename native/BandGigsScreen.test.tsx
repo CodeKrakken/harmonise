@@ -12,6 +12,16 @@ vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focu
 vi.mock("react-native", () => ({
   Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", ScrollView: "ScrollView", Image: "Image",
   RefreshControl: "RefreshControl", Text: "Text", View: "View", BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
+  Animated: {
+    View: "AnimatedView",
+    Value: class {
+      interpolate(config: object) { return config; }
+      setValue() {}
+      stopAnimation() {}
+    },
+    timing: vi.fn(() => ({ start: vi.fn() })),
+  },
+  PanResponder: { create: (handlers: object) => ({ panHandlers: handlers }) },
   StyleSheet: { create: (styles: object) => styles },
 }));
 
@@ -51,7 +61,14 @@ const onViewBookings = vi.fn();
 let renderer: ReactTestRenderer | undefined;
 
 const props = () => ({ account: band, backend, onApply, onMarketplaceChanged, onMutationError, onViewBookings });
-const text = () => renderer?.root.findAllByType("Text").map((node) => node.children.join("")).join("\n") ?? "";
+const text = () => renderer?.root.findAllByType("Text").filter((node) => {
+  let parent = node.parent;
+  while (parent) {
+    if (parent.props.accessibilityElementsHidden) return false;
+    parent = parent.parent;
+  }
+  return true;
+}).map((node) => node.children.join("")).join("\n") ?? "";
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
 const filters = ["Open", "Applied", "Invited", "Declined", "Confirmed", "Completed", "Cancelled"];
 async function selectOnly(...selected: string[]) {
@@ -59,6 +76,10 @@ async function selectOnly(...selected: string[]) {
 }
 async function open(title: string) {
   await act(async () => { renderer?.root.findByProps({ accessibilityLabel: `Open gig ${title}` }).props.onPress(); });
+}
+async function swipe(dx: number, dy = 0) {
+  const faces = renderer?.root.findByProps({ testID: "gig-card-faces" });
+  await act(async () => { faces?.props.onPanResponderRelease(null, { dx, dy }); });
 }
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -116,7 +137,7 @@ describe("band gig feed", () => {
     await open("Applied gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(true);
     expect(text().split("\n")).toContain("£100");
-    expect(text()).toContain("Other gig note");
+    expect(text()).not.toContain("Other gig note");
     expect(text()).not.toContain("19:00, Monday 01/07/30");
     expect(text()).not.toContain("Application status:");
     expect(text()).not.toContain("awaiting promoter response");
@@ -175,7 +196,7 @@ describe("band gig feed", () => {
     expect(displayed).not.toContain("London");
     expect(displayed).not.toContain("available");
     expect(text()).not.toContain("Application status:");
-    expect(text()).toContain("Invited: 19:00, Monday 01/07/30");
+    expect(text()).not.toContain("Invited: 19:00, Monday 01/07/30");
     expect(text()).not.toContain("Responded:");
     expect(text().split("\n")).toContain("£100");
     const accept = renderer?.root.findByProps({ title: "Accept" });
@@ -285,19 +306,84 @@ describe("band gig feed", () => {
     backend.marketplace.getBookingHistory.mockResolvedValue([confirmedBooking]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Confirmed gig");
+    expect(text()).not.toContain("Posted:");
+    await swipe(26);
     const displayed = text().split("\n");
     const updates = [
-      "Posted: date and time unavailable",
-      "Applied: 12:00, Tuesday 01/01/30",
-      "Application note",
-      "Invited: 12:00, Wednesday 02/01/30",
-      "Confirmed: 12:00, Thursday 03/01/30",
-      "Cancelled: 12:00, Friday 04/01/30",
+      'You - "Application note"',
+      "12:00, 01/01/30",
+      "Invited at 12:00, 02/01/30",
+      "Confirmed at 12:00, 03/01/30",
+      "Cancelled at 12:00, 04/01/30",
     ];
     expect(displayed.slice(-updates.length)).toEqual(updates);
-    expect(displayed.filter((item) => item.startsWith("Confirmed:"))).toHaveLength(1);
+    expect(displayed.filter((item) => item.startsWith("Confirmed at"))).toHaveLength(1);
+    const back = renderer?.root.findByProps({ testID: "gig-card-back" });
+    for (const line of back?.findAllByType("Text") ?? []) {
+      expect(line.props.style).toEqual(themeStyles.secondaryText);
+    }
+    expect(text()).not.toContain("date and time unavailable");
     expect(text()).not.toContain("Private message");
     expect(renderer?.root.findAllByProps({ title: "View confirmed bookings" })).toHaveLength(0);
+  });
+
+  it("flips the entire card on horizontal swipes and accommodates the taller back", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    const header = renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" });
+    const summaryBefore = header?.findAllByType("Text").map((node) => node.children.join(""));
+    await open("Applied gig");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" })).toBe(header);
+    const faces = renderer?.root.findByProps({ testID: "gig-card-faces" });
+    const front = renderer?.root.findByProps({ testID: "gig-card-front" });
+    const back = renderer?.root.findByProps({ testID: "gig-card-back" });
+    expect(text()).toContain("APPLIED");
+    expect(back?.props.accessibilityElementsHidden).toBe(true);
+    expect(text()).not.toContain("Other gig note");
+    await act(async () => {
+      back?.findByType("View").props.onLayout({ nativeEvent: { layout: { height: 320 } } });
+    });
+    expect(front?.props.style).toContainEqual(expect.objectContaining({ minHeight: 320 }));
+    for (const title of ["Show updates", "Close gig", "Show gig details"]) {
+      expect(renderer?.root.findAllByProps({ title })).toHaveLength(0);
+    }
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 5 })).toBe(true);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 22, dy: 60 })).toBe(false);
+    await swipe(15);
+    expect(text()).not.toContain("Other gig note");
+    await swipe(26, 5);
+    expect(text()).toContain("Other gig note");
+    expect(text()).not.toContain("APPLIED");
+    expect(text()).not.toContain("Applied gig");
+    expect(text()).not.toContain("Live music");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" })).toBe(header);
+    expect(header?.findAllByType("Text").map((node) => node.children.join(""))).toEqual(summaryBefore);
+    expect(front?.props.accessibilityElementsHidden).toBe(true);
+    expect(back?.props.accessibilityElementsHidden).toBe(false);
+    expect(front?.props.style).toContainEqual(expect.objectContaining({ minHeight: 320 }));
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -12, dy: 5 })).toBe(true);
+    await swipe(-26, 5);
+    expect(text()).not.toContain("Other gig note");
+    expect(front?.props.accessibilityElementsHidden).toBe(false);
+    expect(text()).toContain("Applied gig");
+    expect(front?.props.style).toContainEqual(expect.objectContaining({ minHeight: 320 }));
+  });
+
+  it("offers screen-reader actions to flip and close without visible controls", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Applied gig");
+    const header = renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" });
+    expect(header?.props.accessibilityActions).toContainEqual({ name: "showUpdates", label: "Show updates" });
+    await act(async () => { header?.props.onAccessibilityAction({ nativeEvent: { actionName: "showUpdates" } }); });
+    expect(text()).toContain("Other gig note");
+    expect(header?.props.accessibilityActions).toContainEqual({ name: "showDetails", label: "Show gig details" });
+    expect(header?.props.accessibilityHint).toContain("Swipe left");
+    const back = renderer?.root.findByProps({ testID: "gig-card-back" });
+    expect(back?.props.accessibilityActions).toContainEqual({ name: "showDetails", label: "Show gig details" });
+    await act(async () => { back?.props.onAccessibilityAction({ nativeEvent: { actionName: "showDetails" } }); });
+    expect(text()).not.toContain("Other gig note");
+    await swipe(26);
+    await act(async () => { back?.props.onAccessibilityAction({ nativeEvent: { actionName: "closeGig" } }); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(false);
   });
 
   it("does not show the confirmed bookings button on an accepted gig", async () => {
@@ -308,11 +394,12 @@ describe("band gig feed", () => {
     backend.marketplace.getBookingHistory.mockResolvedValue([booking]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Confirmed gig");
-    expect(text()).toContain("Confirmed:");
+    await swipe(26);
+    expect(text()).toContain("Confirmed at");
     expect(renderer?.root.findAllByProps({ title: "View confirmed bookings" })).toHaveLength(0);
   });
 
-  it("shows declined and unavailable cancellation times without inventing messages", async () => {
+  it("omits unavailable timestamps and formats dated events without inventing messages", async () => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, status: "open" }]);
     backend.marketplace.getApplications.mockResolvedValue([
       { ...application, eventId: event.id, status: "declined", message: "",
@@ -323,9 +410,48 @@ describe("band gig feed", () => {
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Available gig");
-    expect(text()).toContain("Declined: 12:00, Thursday 03/01/30");
-    expect(text()).toContain("Cancelled: date and time unavailable");
+    await swipe(26);
+    expect(text()).toContain("Declined at 12:00, 03/01/30");
+    expect(text()).not.toContain("Cancelled at");
+    expect(text()).not.toContain("date and time unavailable");
     expect(text()).not.toContain("Application note");
+  });
+
+  it("does not flip a gig with no update data", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    const header = renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" });
+    const faces = renderer?.root.findByProps({ testID: "gig-card-faces" });
+    expect(header?.props.accessibilityActions).toBeUndefined();
+    expect(header?.props.accessibilityHint).not.toContain("Swipe right");
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 26, dy: 0 })).toBe(false);
+    await swipe(26);
+    expect(text()).toContain("Live music");
+    expect(renderer?.root.findAllByProps({ testID: "gig-card-back" })).toHaveLength(0);
+  });
+
+  it("shows a message without inventing an absent timestamp", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id, createdAt: "" }]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await swipe(26);
+    expect(text()).toContain('You - "Application note"');
+    expect(text()).not.toContain("date and time unavailable");
+    expect(text()).not.toContain("Applied at");
+  });
+
+  it("formats update timestamps without weekdays and observes London daylight saving time", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([{
+      ...application, eventId: event.id, message: "", createdAt: "2026-12-28T11:09:00Z",
+      status: "invited", invitedAt: "2030-07-01T18:00:00Z",
+    }]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    await swipe(26);
+    expect(text().split("\n")).toContain("Applied at 11:09, 28/12/26");
+    expect(text().split("\n")).toContain("Invited at 19:00, 01/07/30");
   });
 
   it("shows each existing filter status above the date in its requested colour", async () => {
@@ -623,9 +749,9 @@ describe("band gig feed", () => {
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" }).props.accessibilityState.expanded).toBe(false);
     expect(text()).not.toContain("awaiting your response");
     expect(text()).not.toContain("Application status:");
-    expect(text()).toContain("Invited:");
+    expect(text()).not.toContain("Invited:");
     expect(text()).not.toContain("Other gig note");
-    expect(text()).toContain("Application note");
+    expect(text()).not.toContain("Application note");
     await press("Accept");
     expect(backend.marketplace.respondToInvitation).toHaveBeenCalledWith("invited-app", "accept");
     expect(onMarketplaceChanged).toHaveBeenCalled();

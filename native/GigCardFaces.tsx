@@ -1,0 +1,79 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { Animated, PanResponder, StyleSheet, View } from "react-native";
+
+function GigCardFaces({ header, expanded, front, back, hasUpdates, onClose }: {
+  header: (action?: { showBack: boolean; flip: () => void }) => ReactNode; expanded: boolean;
+  front: ReactNode; back: ReactNode; hasUpdates: boolean; onClose: () => void;
+}) {
+  const [showBack, setShowBack] = useState(false);
+  const [backHeight, setBackHeight] = useState(0);
+  const flipped = useRef(false);
+  const rotation = useRef(new Animated.Value(0)).current;
+  const enabled = useRef(false);
+  enabled.current = expanded && hasUpdates;
+
+  function flip(next: boolean) {
+    if ((next && !enabled.current) || flipped.current === next) return;
+    flipped.current = next;
+    setShowBack(next);
+    Animated.timing(rotation, { toValue: next ? 1 : 0, duration: 350, useNativeDriver: true }).start();
+  }
+
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, gesture) =>
+      enabled.current && Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5 &&
+      (flipped.current ? gesture.dx < 0 : gesture.dx > 0),
+    onPanResponderRelease: (_, gesture) => {
+      if (!enabled.current) return;
+      if (Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.5) return;
+      if (gesture.dx >= 24) flip(true);
+      else if (gesture.dx <= -24) flip(false);
+    },
+    onPanResponderTerminationRequest: () => true,
+  }), [rotation]);
+
+  useEffect(() => {
+    if (!expanded || !hasUpdates) {
+      flipped.current = false;
+      setShowBack(false);
+      setBackHeight(0);
+      rotation.stopAnimation();
+      rotation.setValue(0);
+    }
+  }, [expanded, hasUpdates, rotation]);
+  useEffect(() => () => rotation.stopAnimation(), [rotation]);
+
+  const frontRotation = rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
+  const backRotation = rotation.interpolate({ inputRange: [0, 1], outputRange: ["-180deg", "0deg"] });
+  return <View {...pan.panHandlers} testID={expanded ? "gig-card-faces" : undefined}>
+    <Animated.View style={[styles.face, { minHeight: expanded && hasUpdates ? backHeight : 0,
+      transform: [{ perspective: 1000 }, { rotateY: frontRotation }] }]}
+      pointerEvents={showBack ? "none" : "auto"} accessibilityElementsHidden={showBack}
+      importantForAccessibility={showBack ? "no-hide-descendants" : "auto"} testID={expanded ? "gig-card-front" : undefined}>
+      {header(expanded && hasUpdates ? { showBack, flip: () => flip(!showBack) } : undefined)}
+      {expanded && front}
+    </Animated.View>
+    {expanded && hasUpdates && <Animated.View style={[styles.face, styles.back, { transform: [{ perspective: 1000 }, { rotateY: backRotation }] }]}
+      pointerEvents={showBack ? "auto" : "none"} accessibilityElementsHidden={!showBack}
+      importantForAccessibility={!showBack ? "no-hide-descendants" : "auto"} testID="gig-card-back"
+      accessible={showBack} accessibilityHint="Swipe left to return to gig details, or use accessibility actions."
+      accessibilityActions={[{ name: "showDetails", label: "Show gig details" }, { name: "closeGig", label: "Close gig" }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "showDetails") flip(false);
+        else if (event.nativeEvent.actionName === "closeGig") onClose();
+      }}>
+      <View style={styles.content} onLayout={(event) => setBackHeight(event.nativeEvent.layout.height)}>
+        {back}
+      </View>
+    </Animated.View>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  face: { backfaceVisibility: "hidden", gap: 8 },
+  back: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
+  content: { gap: 8 },
+});
+
+export { GigCardFaces };

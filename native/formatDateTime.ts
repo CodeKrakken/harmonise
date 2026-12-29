@@ -4,6 +4,9 @@ const timeFormatter = new Intl.DateTimeFormat("en-GB", {
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London", weekday: "long", day: "2-digit", month: "2-digit", year: "2-digit",
 });
+const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London", day: "2-digit", month: "2-digit", year: "2-digit",
+});
 
 export function formatDate(value: string): string {
   const date = new Date(value);
@@ -13,4 +16,9 @@ export function formatDate(value: string): string {
 
 export function formatDateTime(value: string): string {
   return `${timeFormatter.format(new Date(value))}, ${formatDate(value)}`;
+}
+
+export function formatShortDateTime(value: string): string {
+  const date = new Date(value);
+  return `${timeFormatter.format(date)}, ${shortDateFormatter.format(date)}`;
 }

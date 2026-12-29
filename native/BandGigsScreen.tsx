@@ -5,8 +5,9 @@ import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, 
 import { filterAvailableEvents } from "../shared.functions";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
+import { GigCardFaces } from "./GigCardFaces";
 import type { createNativeBackend } from "./backend";
-import { formatDate, formatDateTime } from "./formatDateTime";
+import { formatDate, formatShortDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 import { formatSlotTime } from "./formatSlotTime";
 import { Button, colors, themeStyles } from "./theme";
@@ -97,12 +98,13 @@ function gigUpdates(gig: Gig): GigUpdate[] {
     [...bookings.values()].some((item) => item.status === "cancelled")) {
     updates.push({ key: "cancelled", label: "Cancelled", at: gig.event?.cancelledAt });
   }
-  updates.sort((a, b) => {
+  const visible = updates.filter((item) => item.message || (item.at && Number.isFinite(Date.parse(item.at))));
+  visible.sort((a, b) => {
     const aTime = a.at ? Date.parse(a.at) : NaN;
     const bTime = b.at ? Date.parse(b.at) : NaN;
     return (Number.isFinite(aTime) ? aTime : Infinity) - (Number.isFinite(bTime) ? bTime : Infinity);
   });
-  return [{ key: "posted", label: "Posted" }, ...updates];
+  return visible;
 }
 
 function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, onApply, onViewBookings,
@@ -209,6 +211,12 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         : rating?.status === "error" ? `Promoter rating unavailable: ${rating.message}` : undefined,
     ].filter(Boolean).join(". ");
   };
+  const status = (gig: Gig) => gig.filters.length > 0 && <View style={styles.statusRow}>
+    {gig.filters.map((item) => <Text key={item} style={[styles.status,
+      { color: statusColors[item] }, item === "Completed" && styles.completedStatus]}>
+      {item.toUpperCase()}
+    </Text>)}
+  </View>;
   const summary = (gig: Gig) => {
     const startsAt = gig.event?.startsAt ?? gig.bookings[0]?.startsAt;
     const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
@@ -216,12 +224,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     const reputation = rating?.status === "loaded" && rating.reputation.reviewCount > 0 ? rating.reputation : undefined;
     const stars = reputation ? Math.max(0, Math.min(5, Math.round(reputation.average))) : 0;
     return <>
-      {gig.filters.length > 0 && <View style={styles.statusRow}>
-        {gig.filters.map((status) => <Text key={status} style={[styles.status,
-          { color: statusColors[status] }, status === "Completed" && styles.completedStatus]}>
-          {status.toUpperCase()}
-        </Text>)}
-      </View>}
+      {status(gig)}
       <View style={styles.summaryRow}>
         <Text style={[themeStyles.text, styles.summaryText]} numberOfLines={1}>
           {startsAt ? formatDate(startsAt) : "Date unavailable"}
@@ -265,17 +268,16 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
       </View>
       <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={gig.id} embedded
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />
-      <View style={styles.updates}>
-        {gigUpdates(gig).map((update) => <View key={update.key}>
-          <Text style={themeStyles.secondaryText}>
-            {update.label}: {update.at && Number.isFinite(Date.parse(update.at))
-              ? formatDateTime(update.at) : "date and time unavailable"}
-          </Text>
-          {!!update.message && <Text style={themeStyles.text}>{update.message}</Text>}
-        </View>)}
-      </View>
     </>;
   };
+  const updates = (items: GigUpdate[]) => <View style={styles.updates}>
+    {items.map((update) => <View key={update.key}>
+      {update.message && <Text style={themeStyles.secondaryText}>{`You - "${update.message}"`}</Text>}
+      {update.at && Number.isFinite(Date.parse(update.at)) && <Text style={themeStyles.secondaryText}>
+        {update.message ? formatShortDateTime(update.at) : `${update.label} at ${formatShortDateTime(update.at)}`}
+      </Text>}
+    </View>)}
+  </View>;
 
   // Historical gigs may not match any individual status filter.
   const visible = selectedFilters.length === filters.length ? gigs
@@ -305,16 +307,27 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         }} />
     }>
       {selectedFilters.length > 0 && visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
-      {visible.map((gig) => <View key={gig.id} style={styles.card}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${title(gig)}`}
-          accessibilityHint={summaryHint(gig)}
-          accessibilityState={{ expanded: selectedId === gig.id }}
-          onPress={() => setSelectedId((previous) => previous === gig.id ? undefined : gig.id)}
-          style={styles.summary}>
+      {visible.map((gig) => {
+        const expanded = selectedId === gig.id;
+        const history = gigUpdates(gig);
+        const header = (action?: { showBack: boolean; flip: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${title(gig)}`}
+          accessibilityHint={action ? `${summaryHint(gig)}. Swipe ${action.showBack ? "left for details" : "right for updates"}, or use accessibility actions.` : summaryHint(gig)}
+          accessibilityActions={action ? [action.showBack
+            ? { name: "showDetails", label: "Show gig details" }
+            : { name: "showUpdates", label: "Show updates" }] : undefined}
+          onAccessibilityAction={action ? (event) => {
+            if (event.nativeEvent.actionName === (action.showBack ? "showDetails" : "showUpdates")) action.flip();
+          } : undefined} accessibilityState={{ expanded }}
+          onPress={() => setSelectedId((previous) => previous === gig.id ? undefined : gig.id)} style={styles.summary}>
           {summary(gig)}
-        </Pressable>
-        {selectedId === gig.id && <View style={styles.details}>{details(gig)}</View>}
-      </View>)}
+        </Pressable>;
+        return <View key={gig.id} style={styles.card}>
+          <GigCardFaces header={header} expanded={expanded}
+            front={expanded ? <View style={styles.details}>{details(gig)}</View> : null}
+            back={expanded ? updates(history) : null} hasUpdates={history.length > 0}
+            onClose={() => setSelectedId(undefined)} />
+        </View>;
+      })}
     </ScrollView>
   </View>;
 }
