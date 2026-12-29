@@ -724,3 +724,49 @@ PROMPT
 Band dashboard expanded gig card
 
 Underneath title, remove time, day, data, location and all statuses
+
+=========
+RESPONSE
+========
+
+Removed the repeated event date, time, location and statuses from expanded cards. Slot times and actions remain.
+
+All 66 focused tests and TypeScript checks pass.
+
+========
+PROMPT
+=======
+
+Band dashboard gig card
+
+Replace content underneath the description with -
+(aligned left) Terms   (aligned right) Apply button resized to match filter buttons, but with larger font so that padding matches
+
+=========
+RESPONSE
+===========
+
+Updated the expanded card with terms on the left and Apply on the right. Apply targets the first eligible slot; invitation actions remain available.
+
+69 focused tests and TypeScript checks pass.
+
+=======
+PROMPT
+=======
+
+Band dashboard Invited gig card - remove 'Invitation' from buttons and put buttons on same row
+
+======
+RESPONSE
+=======
+
+The invited gig card now shows **Accept** and **Decline** side by side.
+
+77 focused tests and TypeScript checks pass.
+
+=======
+PROMPT
+======
+
+Band dashboard Confirmed gig card - Remove View Confirmed Bookings button
+All band dashboard cards - underneath everything else, list time and date of updates - posted, applied, invited/declined, confirmed, cancelled, each update followed by whatever message was sent (if any)

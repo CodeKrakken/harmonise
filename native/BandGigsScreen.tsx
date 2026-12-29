@@ -2,11 +2,11 @@ import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { filterAvailableEvents, formatFinancialTerms } from "../shared.functions";
+import { filterAvailableEvents } from "../shared.functions";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import type { createNativeBackend } from "./backend";
-import { formatDate } from "./formatDateTime";
+import { formatDate, formatDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 import { formatSlotTime } from "./formatSlotTime";
 import { Button, colors, themeStyles } from "./theme";
@@ -32,6 +32,7 @@ type State = { accountId?: string; backend?: Backend } & (
 );
 type Rating = { status: "loaded"; reputation: Reputation } | { status: "error"; message: string };
 type RatingsState = { accountId: string; backend: Backend; data: Data; ratings: Record<string, Rating> };
+type GigUpdate = { key: string; label: string; at?: string; message?: string };
 
 const filters: Filter[] = ["Open", "Applied", "Invited", "Declined", "Confirmed", "Completed", "Cancelled"];
 const statusColors: Record<Filter | "Paid", string> = {
@@ -65,6 +66,45 @@ function buildGigs(data: Data, accountId: string): Gig[] {
       .localeCompare(b.event?.startsAt ?? b.bookings[0]?.startsAt ?? ""));
 }
 
+function gigUpdates(gig: Gig): GigUpdate[] {
+  const updates: GigUpdate[] = [];
+  for (const application of gig.applications) {
+    updates.push({ key: `applied-${application.id}`, label: "Applied", at: application.createdAt,
+      message: application.message.trim() || undefined });
+    if (application.invitedAt || application.status === "invited" || application.status === "accepted" ||
+      (application.status === "cancelled" &&
+        (application.statusBeforeCancellation === "invited" || application.statusBeforeCancellation === "accepted"))) {
+      updates.push({ key: `invited-${application.id}`, label: "Invited", at: application.invitedAt });
+    }
+    if (application.status === "declined") {
+      updates.push({ key: `declined-${application.id}`, label: "Declined", at: application.respondedAt });
+    }
+  }
+  const bookings = new Map<string, ConfirmedBooking>();
+  for (const booking of [...gig.bookings, ...gig.applications.flatMap((application) =>
+    application.booking ? [application.booking] : [])]) bookings.set(booking.id, booking);
+  for (const booking of bookings.values()) {
+    updates.push({ key: `confirmed-${booking.id}`, label: "Confirmed", at: booking.confirmedAt });
+  }
+  for (const application of gig.applications) {
+    if ((application.status === "accepted" ||
+      (application.status === "cancelled" && application.statusBeforeCancellation === "accepted")) &&
+      ![...bookings.values()].some((booking) => booking.applicationId === application.id)) {
+      updates.push({ key: `confirmed-application-${application.id}`, label: "Confirmed", at: application.respondedAt });
+    }
+  }
+  if (gig.event?.status === "cancelled" || gig.applications.some((item) => item.status === "cancelled") ||
+    [...bookings.values()].some((item) => item.status === "cancelled")) {
+    updates.push({ key: "cancelled", label: "Cancelled", at: gig.event?.cancelledAt });
+  }
+  updates.sort((a, b) => {
+    const aTime = a.at ? Date.parse(a.at) : NaN;
+    const bTime = b.at ? Date.parse(b.at) : NaN;
+    return (Number.isFinite(aTime) ? aTime : Infinity) - (Number.isFinite(bTime) ? bTime : Infinity);
+  });
+  return [{ key: "posted", label: "Posted" }, ...updates];
+}
+
 function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, onApply, onViewBookings,
   onMarketplaceChanged, onMutationError }: {
   account: LocalAccount | undefined; backend: Backend; active?: boolean; refreshVersion?: number;
@@ -79,6 +119,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const [refreshing, setRefreshing] = useState(false);
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
+  const [filterWidth, setFilterWidth] = useState<number>();
 
   useEffect(() => { setSelectedFilters(filters); setSelectedId(undefined); }, [accountId, backend]);
   useEffect(() => {
@@ -207,21 +248,32 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   };
   const details = (gig: Gig) => {
     const event = gig.event;
+    const availableSlot = event?.status === "open" && gig.applications.length === 0
+      ? event.slots.find((slot) => slot.status === "available") : undefined;
+    const applicationSlot = event?.slots.find((slot) => gig.applications.some((item) => item.slotId === slot.id));
+    const terms = availableSlot?.financialTerms ?? gig.bookings[0]?.financialTerms ??
+      applicationSlot?.financialTerms ?? event?.slots[0]?.financialTerms;
     return <>
       {!event && <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
       {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
-      {event?.slots.map((slot) => <View style={styles.slot} key={slot.id}>
-        <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatSlotFee(slot.financialTerms)}</Text>
-        {event.status === "open" && slot.status === "available" &&
-          !gig.applications.some((item) => item.slotId === slot.id) &&
-          <Button color={colors.primary} title="Apply" accessibilityLabel={`Apply for ${title(gig)}, ${formatSlotTime(slot)}`}
-            onPress={() => onApply(event.id, slot.id)} />}
-      </View>)}
-      {gig.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>
-        Agreed terms: {formatFinancialTerms(booking.financialTerms)}
-      </Text>)}
+      <View style={styles.termsRow}>
+        <Text style={[themeStyles.text, styles.termsText]}>{terms ? formatSlotFee(terms).replace(/^Fixed fee /, "") : "Terms unavailable"}</Text>
+        {event && availableSlot && <Button color={colors.primary} title="Apply"
+          style={[styles.applyButton, { width: filterWidth ?? "25%" }]} textStyle={styles.applyLabel}
+          accessibilityLabel={`Apply for ${title(gig)}, ${formatSlotTime(availableSlot)}`}
+          onPress={() => onApply(event.id, availableSlot.id)} />}
+      </View>
       <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={gig.id} embedded
         onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} onViewBookings={onViewBookings} />
+      <View style={styles.updates}>
+        {gigUpdates(gig).map((update) => <View key={update.key}>
+          <Text style={themeStyles.secondaryText}>
+            {update.label}: {update.at && Number.isFinite(Date.parse(update.at))
+              ? formatDateTime(update.at) : "date and time unavailable"}
+          </Text>
+          {!!update.message && <Text style={themeStyles.text}>{update.message}</Text>}
+        </View>)}
+      </View>
     </>;
   };
 
@@ -229,7 +281,8 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const visible = selectedFilters.length === filters.length ? gigs
     : gigs.filter((gig) => selectedFilters.some((filter) => gig.filters.includes(filter)));
   return <View style={styles.container}>
-    <View style={styles.filters} accessibilityLabel="Gig filters">
+    <View style={styles.filters} accessibilityLabel="Gig filters"
+      onLayout={(event) => setFilterWidth(Math.max(0, (event.nativeEvent.layout.width - 24) / 4 - 8))}>
       {filters.map((item) => <View key={item} style={styles.filterCell}>
         <Button color={selectedFilters.includes(item) ? colors.primary : colors.card}
           title={item} style={styles.filterButton} textStyle={styles.filterLabel} accessibilityState={{ selected: selectedFilters.includes(item) }}
@@ -285,7 +338,11 @@ const styles = StyleSheet.create({
   summaryRightText: { flexShrink: 1, textAlign: "right" },
   details: { gap: 8 },
   heading: { fontSize: 18, fontWeight: "bold" },
-  slot: { padding: 8, gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
+  termsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  termsText: { flex: 1 },
+  applyButton: { paddingHorizontal: 1 },
+  applyLabel: { fontSize: 14 },
+  updates: { gap: 6 },
 });
 
 export { BandGigsScreen };

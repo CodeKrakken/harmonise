@@ -73,7 +73,7 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
     const event = current.event;
     const slot = event?.slots.find((item) => item.id === slotId);
     if (!event || event.status !== "open" || !slot || slot.status !== "available" ||
-        current.applications.some((item) => item.slotId === slotId)) return;
+        current.applications.some((item) => item.eventId === eventId)) return;
     working.current = true;
     setBusy(true);
     setNotice("");
@@ -106,7 +106,7 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
   const event = current && state.status === "loaded" ? state.event : undefined;
   const slot = event?.slots.find((item) => item.id === slotId);
   const existing = current && state.status === "loaded"
-    ? state.applications.find((item) => item.slotId === slotId) : undefined;
+    ? state.applications.find((item) => item.eventId === eventId) : undefined;
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
     {!account ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />
       : !bandId ? <Text style={themeStyles.text}>Only bands can apply for slots.</Text>

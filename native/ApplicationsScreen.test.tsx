@@ -140,6 +140,25 @@ describe("band application submission", () => {
     },
   );
 
+  it("prevents applying to a different slot in the same gig", async () => {
+    marketplace.getApplications.mockResolvedValue([{ ...application, slotId: "another-slot" }]);
+    await renderApply();
+    expect(content()).toContain("Already applied.");
+    expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
+    expect(marketplace.apply).not.toHaveBeenCalled();
+  });
+
+  it("allows applying when existing applications belong to another gig or band", async () => {
+    marketplace.getApplications.mockResolvedValue([
+      { ...application, eventId: "another-event" },
+      { ...application, id: "other-band", bandId: "other-band" },
+    ]);
+    await renderApply();
+    expect(renderer?.root.findByProps({ title: "Submit" })).toBeDefined();
+    await press("Submit");
+    expect(marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot-1", "");
+  });
+
   it.each([promoter, venue])("blocks $accountType access without requesting data", async (account) => {
     await renderApply(account);
     expect(content()).toContain("Only bands can apply");
