@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createBasicProfile } from "../backend/components/profileStore/profileStore";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import { PromoterGigsScreen } from "./PromoterGigsScreen";
-import { Button } from "./theme";
+import { Button, colors } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
@@ -127,6 +127,16 @@ async function swipe(dx: number) {
 const filters = ["Draft", "Published", "Cancelled", "Completed"];
 
 describe("promoter gig feed", () => {
+  it("uses blue for selected filters and dark styling when unselected", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    const filter = () => renderer!.root.findByProps({ title: "Draft" }).findByType("Pressable");
+    expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.filter, borderColor: colors.filterBorder });
+    await press("Draft");
+    expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.card, borderColor: colors.border });
+    expect(renderer!.root.findByProps({ title: "New gig" }).props.style)
+      .toContainEqual({ backgroundColor: "#187642", borderColor: "#0B4928", borderWidth: 2 });
+  });
+
   it("shows owned gig summaries and opens the selected gig or creation", async () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     const card = renderer?.root.findByProps({ accessibilityLabel: "Open gig Open gig" });

@@ -849,7 +849,7 @@ PROMPT
 Restore 'Applied at' to applied time on back of gig cards.
 
 ========
-RESTORE
+RESPONSE
 ========
 
 Restored “Applied at” on gig card updates. All 51 focused tests and native typecheck pass.
@@ -1030,3 +1030,25 @@ RESPONSE
 Updated the promoter creation form and New Gig button. Money and percentages now accept whole numbers only.
 
 377 native tests and TypeScript checks passed. Not device-tested.
+
+======
+PROMPT
+======
+
+Change colour of filter button on both band and promoter dashboards to blue. Change the outer border from white to dark blue.
+
+========
+RESPONSE
+========
+
+Selected filters are now blue with dark-blue borders on both dashboards.
+
+90 tests and TypeScript checks pass.
+
+======
+PROMPT
+======
+
+
+
+Move ManageEvent content onto event card and remove MANAGE GIG button.

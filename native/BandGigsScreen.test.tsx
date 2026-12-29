@@ -113,6 +113,17 @@ beforeEach(() => {
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 
 describe("band gig feed", () => {
+  it("uses blue for selected filters and dark styling for unselected and disabled filters", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    const filter = () => renderer!.root.findByProps({ title: "Open" }).findByType("Pressable");
+    expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.filter, borderColor: colors.filterBorder });
+    await press("Open");
+    expect(filter().props.style[1]).toMatchObject({ backgroundColor: colors.card, borderColor: colors.border });
+    const paid = renderer!.root.findByProps({ title: "Paid" }).findByType("Pressable");
+    expect(paid.props.disabled).toBe(true);
+    expect(paid.props.style[1]).toMatchObject({ backgroundColor: colors.secondaryBackground, borderColor: colors.border });
+  });
+
   it("shows compact gig summaries and expands details in place", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     for (const filter of filters) {

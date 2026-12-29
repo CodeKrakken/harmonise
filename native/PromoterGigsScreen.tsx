@@ -139,7 +139,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   return <View style={styles.container}>
     <View style={styles.filters} accessibilityLabel="Gig filters">
       {filters.map((item) => <View key={item} style={styles.filterCell}>
-        <Button color={selectedFilters.includes(item) ? colors.primary : colors.card} title={item} style={styles.filterButton}
+        <Button color={selectedFilters.includes(item) ? colors.filter : colors.card} title={item} style={styles.filterButton}
           textStyle={styles.filterLabel} fitText accessibilityState={{ selected: selectedFilters.includes(item) }}
           onPress={() => {
             setSelectedId(undefined);

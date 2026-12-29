@@ -396,7 +396,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     <View style={styles.filters} accessibilityLabel="Gig filters"
       onLayout={(event) => setFilterWidth(Math.max(0, (event.nativeEvent.layout.width - 24) / 4 - 8))}>
       {filters.map((item) => <View key={item} style={styles.filterCell}>
-        <Button color={selectedFilters.includes(item) ? colors.primary : colors.card}
+        <Button color={selectedFilters.includes(item) ? colors.filter : colors.card}
           title={item} style={styles.filterButton} textStyle={styles.filterLabel} accessibilityState={{ selected: selectedFilters.includes(item) }}
           onPress={() => {
             setSelectedId(undefined);
