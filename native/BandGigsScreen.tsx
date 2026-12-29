@@ -6,7 +6,7 @@ import { filterAvailableEvents, formatFinancialTerms } from "../shared.functions
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import type { createNativeBackend } from "./backend";
-import { formatDate, formatDateTime } from "./formatDateTime";
+import { formatDate } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
 import { formatSlotTime } from "./formatSlotTime";
 import { Button, colors, themeStyles } from "./theme";
@@ -143,6 +143,12 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     state.data.profiles.find((profile) => profile.id === id && profile.accountType === type)?.name;
   const title = (gig: Gig) => gig.event?.title ?? gig.bookings[0]?.eventTitle ??
     gig.applications.find((item) => item.booking)?.booking?.eventTitle ?? "Event details unavailable";
+  const venueSummary = (gig: Gig) => {
+    const venueId = gig.event?.venueId ?? gig.bookings[0]?.venueId;
+    const location = gig.event?.location?.trim();
+    if (!venueId) return location || "Venue TBC";
+    return [profileName(venueId, "venue") ?? "Venue unavailable", location].filter(Boolean).join(", ");
+  };
   const ratingFor = (gig: Gig) => {
     const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
     return promoterId && ratingsState?.accountId === accountId && ratingsState.backend === backend &&
@@ -151,13 +157,12 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const summaryHint = (gig: Gig) => {
     const startsAt = gig.event?.startsAt ?? gig.bookings[0]?.startsAt;
     const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
-    const venueId = gig.event?.venueId ?? gig.bookings[0]?.venueId;
     const rating = ratingFor(gig);
     const reputation = rating?.status === "loaded" && rating.reputation.reviewCount > 0 ? rating.reputation : undefined;
     return [
       gig.filters.length ? `Status: ${gig.filters.join(", ")}` : undefined,
       startsAt ? formatDate(startsAt) : "Date unavailable",
-      venueId ? profileName(venueId, "venue") ?? "Venue unavailable" : "Venue TBC",
+      venueSummary(gig),
       profileName(promoterId, "promoter") ?? "Promoter unavailable",
       reputation ? `Promoter reputation ${reputation.average.toFixed(1)} out of 5`
         : rating?.status === "error" ? `Promoter rating unavailable: ${rating.message}` : undefined,
@@ -166,7 +171,6 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const summary = (gig: Gig) => {
     const startsAt = gig.event?.startsAt ?? gig.bookings[0]?.startsAt;
     const promoterId = gig.event?.promoterId ?? gig.bookings[0]?.promoterId;
-    const venueId = gig.event?.venueId ?? gig.bookings[0]?.venueId;
     const rating = ratingFor(gig);
     const reputation = rating?.status === "loaded" && rating.reputation.reviewCount > 0 ? rating.reputation : undefined;
     const stars = reputation ? Math.max(0, Math.min(5, Math.round(reputation.average))) : 0;
@@ -182,7 +186,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
           {startsAt ? formatDate(startsAt) : "Date unavailable"}
         </Text>
         <Text style={[themeStyles.text, styles.summaryRightText]} numberOfLines={1}>
-          {venueId ? profileName(venueId, "venue") ?? "Venue unavailable" : "Venue TBC"}
+          {venueSummary(gig)}
         </Text>
       </View>
       <View style={styles.summaryRow}>
@@ -203,24 +207,11 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   };
   const details = (gig: Gig) => {
     const event = gig.event;
-    const startsAt = event?.startsAt ?? gig.bookings[0]?.startsAt;
     return <>
-      {startsAt && <Text style={themeStyles.text}>{formatDateTime(startsAt)}</Text>}
-      {gig.event ? <Text style={themeStyles.text}>{gig.event.location}</Text>
-        : <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
-      {gig.event?.status === "cancelled" && <Text style={themeStyles.error}>Event cancelled</Text>}
-      {gig.event?.status === "completed" && <Text style={themeStyles.text}>Event completed</Text>}
-      {gig.applications.map((application) => <Text style={themeStyles.text} key={application.id}>
-        {application.status === "pending" ? "Application pending - awaiting promoter response"
-          : application.status === "invited" ? "Invitation - awaiting your response"
-          : `Application ${application.status}`}
-      </Text>)}
-      {gig.bookings.map((booking) => <Text style={themeStyles.text} key={booking.id}>Booking {booking.status}</Text>)}
-      {gig.applications.length === 0 && gig.bookings.length === 0 && <Text style={themeStyles.text}>Open</Text>}
+      {!event && <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
       {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
       {event?.slots.map((slot) => <View style={styles.slot} key={slot.id}>
         <Text style={themeStyles.text}>{formatSlotTime(slot)} - {formatSlotFee(slot.financialTerms)}</Text>
-        <Text style={themeStyles.secondaryText}>{slot.status}</Text>
         {event.status === "open" && slot.status === "available" &&
           !gig.applications.some((item) => item.slotId === slot.id) &&
           <Button color={colors.primary} title="Apply" accessibilityLabel={`Apply for ${title(gig)}, ${formatSlotTime(slot)}`}

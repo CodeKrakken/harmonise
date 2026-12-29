@@ -101,7 +101,7 @@ describe("band gig feed", () => {
     const card = renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" });
     const rows = card?.findAllByType("View").filter((row) => row.props.style?.justifyContent === "space-between") ?? [];
     expect(rows.map((row) => row.findAllByType("Text").map((node) => node.children.join("")))).toEqual([
-      ["Monday 01/07/30", "Venue"], ["Available gig", "Promoter", "★★★★☆"],
+      ["Monday 01/07/30", "Venue, London"], ["Available gig", "Promoter", "★★★★☆"],
     ]);
     expect(rows[0].findAllByType("Text")[1].props.style).toContainEqual({ flexShrink: 1, textAlign: "right" });
     expect(rows[1].findAllByType("View").some((node) =>
@@ -110,35 +110,75 @@ describe("band gig feed", () => {
     expect(backend.reviews.getReputationFor).toHaveBeenCalledWith(promoter.id);
     expect(card?.props.accessibilityState.expanded).toBe(false);
     expect(card?.props.accessibilityHint).toContain("Promoter reputation 4.2 out of 5");
-    expect(text()).not.toContain("London");
+    expect(card?.props.accessibilityHint).toContain("Venue, London");
     expect(text()).not.toContain("Live music");
-    expect(text()).not.toContain("awaiting promoter response");
+    expect(text()).not.toContain("Other gig note");
     await open("Applied gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(true);
-    expect(text()).toContain("awaiting promoter response");
-    expect(text()).toContain("19:00, Monday 01/07/30");
-    expect(text()).toContain("London");
+    expect(text()).toContain("Other gig note");
+    expect(text()).not.toContain("19:00, Monday 01/07/30");
+    expect(text()).not.toContain("Application status:");
+    expect(text()).not.toContain("awaiting promoter response");
     expect(text()).toContain("Available gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Gig filters" })).toBeDefined();
     expect(renderer?.root.findAllByType("ScrollView")).toHaveLength(1);
     await open("Applied gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(false);
-    expect(text()).not.toContain("awaiting promoter response");
+    expect(text()).not.toContain("Other gig note");
     expect(text()).not.toContain("Another band's gig");
     expect(text()).not.toContain("unread");
     expect(text()).not.toContain("hidden");
   });
 
-  it("shows Venue TBC at the right when no venue is assigned", async () => {
+  it("shows only the city at the right when no venue is assigned", async () => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, venueId: undefined }]);
     backend.marketplace.getApplications.mockResolvedValue([]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     const card = renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" });
-    const venueText = card?.findAllByType("Text").find((node) => node.children.join("") === "Venue TBC");
+    const venueText = card?.findAllByType("Text").find((node) => node.children.join("") === "London");
     expect(venueText?.props.style).toContainEqual({ flexShrink: 1, textAlign: "right" });
-    expect(card?.props.accessibilityHint).toContain("Venue TBC");
-    expect(card?.props.accessibilityHint).not.toContain("Venue not specified");
+    expect(card?.props.accessibilityHint).toContain("London");
+    expect(card?.props.accessibilityHint).not.toContain("Venue TBC");
+  });
+
+  it("retains venue fallbacks when event location or venue profile is unavailable", async () => {
+    backend.marketplace.getEvents.mockResolvedValue([
+      { ...event, venueId: undefined, location: " " },
+      { ...event, id: "missing-venue", title: "Missing venue", venueId: "missing" },
+    ]);
+    backend.marketplace.getApplications.mockResolvedValue([]);
+    backend.marketplace.getBookingHistory.mockResolvedValue([booking]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" }).props.accessibilityHint)
+      .toContain("Venue TBC");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Missing venue" }).props.accessibilityHint)
+      .toContain("Venue unavailable, London");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Confirmed gig" }).props.accessibilityHint)
+      .toContain("Venue TBC");
+  });
+
+  it("omits repeated event details and statuses from expanded cards while retaining slot times", async () => {
+    backend.marketplace.getApplications.mockResolvedValue([{
+      ...application, eventId: "invited", status: "invited",
+      invitedAt: event.startsAt, respondedAt: event.startsAt,
+    }]);
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Invited gig");
+    const displayed = text().split("\n");
+    expect(displayed).toContain("INVITED");
+    expect(displayed).toContain("Monday 01/07/30");
+    expect(displayed).toContain("Venue, London");
+    expect(displayed).not.toContain("19:00, Monday 01/07/30");
+    expect(displayed).not.toContain("19:00, Monday 01/07/30 - London");
+    expect(displayed).not.toContain("London");
+    expect(displayed).not.toContain("available");
+    expect(text()).not.toContain("Application status:");
+    expect(text()).not.toContain("Invited:");
+    expect(text()).not.toContain("Responded:");
+    expect(text()).toContain("19:00 - 19:45");
+    expect(renderer?.root.findByProps({ title: "Accept invitation" })).toBeDefined();
+    expect(renderer?.root.findByProps({ title: "Decline invitation" })).toBeDefined();
   });
 
   it("shows each existing filter status above the date in its requested colour", async () => {
@@ -217,7 +257,7 @@ describe("band gig feed", () => {
       expect(card?.props.accessibilityHint).not.toContain("Cancelled");
       if (cancelled === "event") {
         await open("Declined and cancelled");
-        expect(text()).toContain("Event cancelled");
+        expect(text()).not.toContain("Event cancelled");
         await open("Declined and cancelled");
       }
       await selectOnly("Declined");
@@ -434,7 +474,9 @@ describe("band gig feed", () => {
     expect(onApply).toHaveBeenCalledWith("available", "slot");
     await open("Invited gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" }).props.accessibilityState.expanded).toBe(false);
-    expect(text()).toContain("awaiting your response");
+    expect(text()).not.toContain("awaiting your response");
+    expect(text()).not.toContain("Application status:");
+    expect(text()).not.toContain("Invited:");
     expect(text()).not.toContain("Other gig note");
     expect(text()).toContain("Application note");
     await press("Accept invitation");
@@ -462,7 +504,7 @@ describe("band gig feed", () => {
     await act(async () => { list?.props.refreshControl.props.onRefresh(); });
     expect(text()).toContain("Applied gig");
     await open("Applied gig");
-    expect(text()).toContain("awaiting your response");
+    expect(renderer?.root.findByProps({ title: "Accept invitation" })).toBeDefined();
   });
 
   it("reflects application, invitation and booking transitions after refresh", async () => {

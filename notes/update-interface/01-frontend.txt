@@ -723,4 +723,4 @@ PROMPT
 
 Band dashboard expanded gig card
 
-Remove time, day and date underneath title
+Underneath title, remove time, day, data, location and all statuses

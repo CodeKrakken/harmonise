@@ -156,16 +156,16 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         const context = `${event?.title ?? application.booking?.eventTitle ?? "unavailable event"}${slot ? `, ${slot.startTime}` : ""}`;
         return <View style={styles.card} key={application.id}>
           <Text style={[themeStyles.text, styles.heading]}>{event?.title ?? application.booking?.eventTitle ?? "Event details unavailable"}</Text>
-          {event && (promoterApplications ? <>
+          {!embedded && event && (promoterApplications ? <>
             <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
             <Text style={themeStyles.text}>{event.location}</Text>
           </> : <Text style={themeStyles.text}>{formatDateTime(event.startsAt)} - {event.location}</Text>)}
           {slot && <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>}
           {view !== "invitations" && <Text style={themeStyles.text}>Band: {application.bandName}</Text>}
-          {!promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
+          {!embedded && !promoterApplications && <Text style={themeStyles.text}>Application status: {application.status}</Text>}
           {application.message !== "" && <Text style={themeStyles.text}>Message: {application.message}</Text>}
-          {application.invitedAt && <Text style={themeStyles.text}>Invited: {formatDateTime(application.invitedAt)}</Text>}
-          {application.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(application.respondedAt)}</Text>}
+          {!embedded && application.invitedAt && <Text style={themeStyles.text}>Invited: {formatDateTime(application.invitedAt)}</Text>}
+          {!embedded && application.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(application.respondedAt)}</Text>}
           {application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
             : !promoterApplications && slot && <Text style={themeStyles.text}>Slot terms: {formatFinancialTerms(slot.financialTerms)}</Text>}
