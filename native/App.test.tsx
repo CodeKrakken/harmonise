@@ -170,11 +170,17 @@ vi.mock("./BandGigsScreen", () => ({
   },
 }));
 vi.mock("./PromoterGigsScreen", () => ({
-  PromoterGigsScreen: ({ onCreate, onOpenGig }: { onCreate: () => void; onOpenGig: (eventId: string) => void }) =>
-    React.createElement(React.Fragment, null,
+  PromoterGigsScreen: ({ onMarketplaceChanged, onOpenGig }: {
+    onMarketplaceChanged: () => void; onOpenGig: (eventId: string) => void;
+  }) => {
+    const [creating, setCreating] = React.useState(false);
+    return React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Promoter gigs feed"),
-      React.createElement("Button", { title: "Create promoter gig", onPress: onCreate }),
-      React.createElement("Button", { title: "Open promoter gig", onPress: () => onOpenGig("event-1") })),
+      React.createElement("Button", { title: "Create promoter gig", onPress: () => setCreating(true) }),
+      creating && React.createElement("Text", null, "Inline gig editor"),
+      creating && React.createElement("Button", { title: "Simulate promoter publish", onPress: onMarketplaceChanged }),
+      React.createElement("Button", { title: "Open promoter gig", onPress: () => onOpenGig("event-1") }));
+  },
 }));
 vi.mock("./ManageEventsScreen", () => ({
   ManageEventsScreen: ({ onEventChanged, onSaveFailed, eventId, startCreating, onViewApplications, onViewBookings }: {
@@ -935,7 +941,10 @@ describe("native Clerk authentication", () => {
       expect(JSON.stringify(renderer.toJSON())).toContain("Promoter gigs feed");
       expect(JSON.stringify(renderer.toJSON())).toContain("Dashboard version 1");
       await press("Create promoter gig");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Manage gig new");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Inline gig editor");
+      expect(JSON.stringify(renderer.toJSON())).not.toContain("Promoter management screen");
+      await press("Simulate promoter publish");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Dashboard version 2");
     });
 
     it("surfaces and dismisses a save failure after leaving event management", async () => {

@@ -5,13 +5,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createBasicProfile } from "../backend/components/profileStore/profileStore";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import { PromoterGigsScreen } from "./PromoterGigsScreen";
+import { Button } from "./theme";
 
 const navigation = vi.hoisted(() => ({ focused: true }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => navigation.focused }));
 vi.mock("./EmptyGigTumbleweed", () => ({ EmptyGigTumbleweed: "EmptyGigTumbleweed" }));
 vi.mock("react-native", () => ({
   Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", RefreshControl: "RefreshControl",
-  ScrollView: "ScrollView", Text: "Text", View: "View", StyleSheet: { create: (styles: object) => styles },
+  ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", StyleSheet: { create: (styles: object) => styles },
   Animated: {
     View: "AnimatedView",
     Value: class {
@@ -52,11 +53,14 @@ const backend = {
     getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
     getApplications: vi.fn<() => Promise<GigApplication[]>>(),
     getConfirmedBookings: vi.fn<() => Promise<ConfirmedBooking[]>>(),
+    publish: vi.fn<(event: LiveEvent) => Promise<void>>(),
+    edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
   },
 };
-const onCreate = vi.fn();
+const onMarketplaceChanged = vi.fn();
+const onMutationError = vi.fn();
 const onOpenGig = vi.fn();
-const props = () => ({ account: promoter, backend, onCreate, onOpenGig });
+const props = () => ({ account: promoter, backend, onMarketplaceChanged, onMutationError, onOpenGig });
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -79,9 +83,25 @@ beforeEach(() => {
     { ...booking, id: "other-event", eventId: "private", bandName: "Other event band" },
     { ...booking, id: "other-slot", slotId: "other", bandName: "Other slot band" },
   ]);
+  backend.marketplace.publish.mockResolvedValue(undefined);
+  backend.marketplace.edit.mockResolvedValue(undefined);
 });
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
+async function enter(label: string, value: string) {
+  await act(async () => { renderer?.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value); });
+}
+async function fillEvent() {
+  await enter("Event title", "New event");
+  await enter("Description", "A night of music");
+  await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
+  await enter("Location", "Manchester");
+  await enter("Ticket price (GBP)", "12.50");
+  await enter("Capacity", "200");
+  await enter("Slot 1 start time (HH:MM)", "19:30");
+  await enter("Slot 1 duration (minutes)", "45");
+  await enter("Slot 1 fixed fee (GBP)", "125.00");
+}
 function content() {
   return (renderer?.root.findAllByType("Text") ?? []).filter((node) => {
     let parent = node.parent;
@@ -99,7 +119,7 @@ async function swipe(dx: number) {
   const faces = renderer?.root.findByProps({ testID: "gig-card-faces" });
   await act(async () => { faces?.props.onPanResponderRelease(null, { dx, dy: 0 }); });
 }
-const filters = ["Draft", "Published", "Completed", "Cancelled"];
+const filters = ["Draft", "Published", "Cancelled", "Completed"];
 
 describe("promoter gig feed", () => {
   it("shows owned gig summaries and opens the selected gig or creation", async () => {
@@ -118,12 +138,81 @@ describe("promoter gig feed", () => {
     await press("Manage gig");
     expect(onOpenGig).toHaveBeenCalledExactlyOnceWith(event.id);
     await press("New gig");
-    expect(onCreate).toHaveBeenCalledOnce();
-    expect(renderer?.root.findByProps({ title: "New gig" }).props.style.backgroundColor).toBe("#187642");
+    expect(renderer?.root.findByProps({ testID: "new-gig-card" })).toBeDefined();
+    expect(renderer?.root.findByType("ScrollView").children[0]).toMatchObject({ props: { testID: "new-gig-card" } });
+    expect(renderer?.root.findByProps({ title: "New gig" }).props.style).toContainEqual({ backgroundColor: "#187642", borderColor: "#187642" });
     const filterRow = renderer?.root.findByProps({ accessibilityLabel: "Gig filters" });
     expect(filterRow?.findAllByType("View").slice(1).map((cell) => cell.props.style.width)).toEqual(["25%", "25%", "25%", "25%"]);
+    expect(filterRow?.findAllByType(Button).map((button) => button.props.title)).toEqual(filters);
+    const newGig = renderer?.root.findByProps({ title: "New gig" });
+    expect(newGig?.parent?.props.style).toEqual({ width: "25%", padding: 4 });
+    expect(newGig?.parent?.parent?.props.style.justifyContent).toBe("center");
+    expect(newGig?.props.style[0]).toEqual(renderer?.root.findByProps({ title: "Draft" }).props.style);
     expect(filterRow?.findAllByProps({ title: "New gig" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ title: "All gigs" })).toHaveLength(0);
+  });
+
+  it("creates and publishes a gig inline even when no filters are selected", async () => {
+    backend.marketplace.publish.mockImplementation(async (published) => {
+      backend.marketplace.getEvents.mockResolvedValue([published, event]);
+    });
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    for (const filter of filters) await press(filter);
+    await press("New gig");
+    const scroll = renderer?.root.findByType("ScrollView");
+    expect(scroll?.findAllByProps({ testID: "new-gig-card" })).toHaveLength(1);
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" })).toBeDefined();
+    await press("Publish event");
+    expect(content()).toContain("valid London date and time");
+    expect(backend.marketplace.publish).not.toHaveBeenCalled();
+    await fillEvent();
+    await press("New gig");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
+    await press("Publish event");
+    expect(backend.marketplace.publish).toHaveBeenCalledOnce();
+    expect(backend.marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      promoterId: promoter.id, title: "New event", status: "open", ticketPricePence: 1250,
+    }));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Event published.");
+    expect(renderer?.root.findAllByProps({ testID: "new-gig-card" })).toHaveLength(0);
+    expect(renderer?.root.findByProps({ title: "Published" }).props.accessibilityState.selected).toBe(false);
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig New event" })).toHaveLength(0);
+    await press("Published");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig New event" })).toBeDefined();
+  });
+
+  it("preserves the inline editor on refresh and failures, and closes it on cancel", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    await fillEvent();
+    backend.marketplace.getEvents.mockRejectedValueOnce(new Error("Events offline"));
+    const scroll = renderer?.root.findByType("ScrollView");
+    await act(async () => { scroll?.props.refreshControl.props.onRefresh(); });
+    expect(content()).toContain("Events offline");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
+    backend.marketplace.publish.mockRejectedValueOnce(new Error("Publish offline"));
+    await press("Publish event");
+    expect(content()).toContain("Publish offline");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
+    await press("Cancel editing");
+    expect(renderer?.root.findAllByProps({ testID: "new-gig-card" })).toHaveLength(0);
+  });
+
+  it("does not keep another promoter's draft or notify their late save", async () => {
+    let resolve: (() => void) | undefined;
+    backend.marketplace.publish.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    await fillEvent();
+    await press("Publish event");
+    await act(async () => {
+      renderer?.update(<PromoterGigsScreen {...props()} account={{ ...promoter, id: "other" }} />);
+    });
+    expect(renderer?.root.findAllByProps({ testID: "new-gig-card" })).toHaveLength(0);
+    await act(async () => { resolve?.(); });
+    expect(onMarketplaceChanged).not.toHaveBeenCalled();
+    expect(content()).not.toContain("Event published.");
   });
 
   it.each([

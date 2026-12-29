@@ -10,6 +10,7 @@ import { formatDateTime } from "./formatDateTime";
 import { formatSlotTime } from "./formatSlotTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
+type EditorMarketplace = Pick<Marketplace, "getEvents" | "publish" | "edit">;
 type SlotDraft = {
   id: string;
   status: PerformanceSlot["status"];
@@ -110,7 +111,7 @@ const arrangements: { type: FinancialTerms["type"]; label: string }[] = [
 ];
 
 function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused }: {
-  account: LocalAccount; marketplace: Marketplace; initialEvent?: LiveEvent;
+  account: LocalAccount; marketplace: EditorMarketplace; initialEvent?: LiveEvent;
   onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
   focused: boolean;
 }) {
@@ -445,4 +446,4 @@ const styles = StyleSheet.create({
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
 });
 
-export { ManageEventsScreen };
+export { EventEditor, ManageEventsScreen };

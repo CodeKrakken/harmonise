@@ -460,7 +460,8 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                       onMarketplaceChanged={onMarketplaceChanged} onMutationError={onMutationError} />;
                     if (accountType === "promoter") return <PromoterGigsScreen key={`${accountId}:${accountType}`}
                       account={account} backend={backend} active={active} refreshVersion={eventsVersion}
-                      onCreate={() => { if (isCurrentAccount()) props.navigation.navigate("ManageEvents", { create: true }); }}
+                      onMarketplaceChanged={() => { if (isCurrentAccount()) { setEventError(""); onMarketplaceChanged(); } }}
+                      onMutationError={onMutationError}
                       onOpenGig={(eventId) => { if (isCurrentAccount()) props.navigation.navigate("ManageEvents", { eventId }); }} />;
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}

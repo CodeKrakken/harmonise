@@ -993,3 +993,32 @@ RESPONSE
 Updated the promoter filters, green **New Gig** button, and expandable, swipeable cards.
 
 Validation: 371 native tests and TypeScript checks passed. Not tested on a device.
+
+=======
+PROMPT
+=======
+
+Make NEW GIG button the same size as the filter buttons.
+Centre NEW GIG button, beneath middle two filter buttons. 
+Swap positions of COMPLETED and CANCELLED.
+Clicking NEW GIG button should create gig expanded card at top of list, with fields from ManageEvents screen embedded.
+
+=========
+RESPONSE
+=========
+
+Updated the filters and added inline gig creation.
+
+374 native tests and TypeScript checks passed. Not device-tested.
+
+========
+PROMPT
+=======
+
+Add dark green border around NEW GIG button on promoter dashboard.
+Increase font size to bring horizontal padding in line with longer filter button labels.
+Remove Create event header.
+Remove Publishing as Donald.
+Move text input labels into textboxes as placeholder test.
+Change London date and time input from textbox to small separate inputs for date, month, year, hour and minute (with current date and time as placeholders).
+Numerical inputs should be restricted to numbers - nothing else should appear when typed.

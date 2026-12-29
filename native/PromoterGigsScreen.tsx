@@ -1,5 +1,6 @@
 import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
@@ -7,11 +8,12 @@ import type { createNativeBackend } from "./backend";
 import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
 import { formatDate, formatShortDateTime } from "./formatDateTime";
 import { GigCardFaces } from "./GigCardFaces";
+import { EventEditor } from "./ManageEventsScreen";
 import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getConfirmedBookings">;
+    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit">;
 };
 type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
 type Update = { key: string; label: string; at?: string; message?: string; author?: string };
@@ -26,7 +28,7 @@ type State = { accountId?: string; backend?: Backend } & (
   | { status: "loaded"; data: Data }
 );
 
-const filters: Filter[] = ["Draft", "Published", "Completed", "Cancelled"];
+const filters: Filter[] = ["Draft", "Published", "Cancelled", "Completed"];
 const statuses: Record<Filter, LiveEvent["status"]> = {
   Draft: "draft", Published: "open", Completed: "completed", Cancelled: "cancelled",
 };
@@ -67,19 +69,33 @@ function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, f
     : { status: "error", message: result.reason instanceof Error && result.reason.message ? result.reason.message : fallback };
 }
 
-function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 0, onCreate, onOpenGig }: {
+function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 0,
+  onMarketplaceChanged, onMutationError, onOpenGig }: {
   account: LocalAccount | undefined; backend: Backend; active?: boolean; refreshVersion?: number;
-  onCreate: () => void; onOpenGig: (eventId: string) => void;
+  onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
+  onOpenGig: (eventId: string) => void;
 }) {
   const focused = useIsFocused() && active;
   const accountId = account?.accountType === "promoter" ? account.id : undefined;
   const [state, setState] = useState<State>({ status: "loading" });
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
+  const [creation, setCreation] = useState<{ accountId: string; backend: Backend }>();
+  const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const mounted = useRef(true);
+  const identity = useRef({ accountId, backend });
+  identity.current = { accountId, backend };
 
-  useEffect(() => { setSelectedFilters(filters); setSelectedId(undefined); }, [accountId, backend]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    setSelectedFilters(filters); setSelectedId(undefined); setCreation(undefined); setNotice("");
+  }, [accountId, backend]);
   useEffect(() => {
     if (!focused || !accountId) return;
     let activeRequest = true;
@@ -117,6 +133,8 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
   const errors = data && [data.applications, data.bookings, data.profiles]
     .filter((item) => item.status === "error");
+  const creating = creation?.accountId === accountId && creation.backend === backend;
+  const isCurrentAccount = () => identity.current.accountId === accountId && identity.current.backend === backend;
 
   return <View style={styles.container}>
     <View style={styles.filters} accessibilityLabel="Gig filters">
@@ -131,25 +149,49 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
       </View>)}
     </View>
     <View style={styles.createRow}>
-      <Button color={colors.primary} title="New gig" style={styles.createButton} onPress={onCreate} />
+      <View style={styles.filterCell}>
+        <Button color={colors.primary} title="New gig" style={[styles.filterButton, styles.createButton]}
+          textStyle={styles.filterLabel} fitText onPress={() => {
+            setSelectedId(undefined);
+            setNotice("");
+            setCreation((previous) => previous?.accountId === accountId && previous.backend === backend
+              ? previous : { accountId, backend });
+            listRef.current?.scrollTo({ y: 0, animated: true });
+          }} />
+      </View>
     </View>
-    {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading your gigs" />}
-    {current && state.status === "error" && <View style={styles.content}>
-      <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
-      <Button color={colors.card} title="Retry gigs" onPress={() => setAttempt((value) => value + 1)} />
-    </View>}
-    {data && <ScrollView style={styles.list} contentContainerStyle={styles.content} refreshControl={
+    <ScrollView ref={listRef} style={styles.list} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={
       <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
         enabled={focused} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setAttempt((value) => value + 1); }} />
     }>
+      {creating && <View style={styles.card} testID="new-gig-card">
+        <EventEditor account={account} marketplace={backend.marketplace} focused={focused}
+          onCancel={() => setCreation(undefined)}
+          onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
+          onSaved={(message) => {
+            if (!isCurrentAccount()) return;
+            onMarketplaceChanged();
+            if (mounted.current) {
+              setCreation(undefined);
+              setNotice(message);
+              setAttempt((value) => value + 1);
+            }
+          }} />
+      </View>}
+      {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
+      {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading your gigs" />}
+      {current && state.status === "error" && <View style={styles.errors}>
+        <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
+        <Button color={colors.card} title="Retry gigs" onPress={() => setAttempt((value) => value + 1)} />
+      </View>}
       {!!errors?.length && <View style={styles.errors}>
         {errors.map((error, index) => <Text key={index} style={themeStyles.error} accessibilityLiveRegion="polite">
           {error.message}
         </Text>)}
         <Button color={colors.card} title="Retry gig details" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
-      {selectedFilters.length > 0 && visible.length === 0 && <EmptyGigTumbleweed active={focused} />}
-      {visible.map((event) => {
+      {data && !creating && selectedFilters.length > 0 && visible.length === 0 && <EmptyGigTumbleweed active={focused} />}
+      {data && visible.map((event) => {
         const applications = data.applications.status === "loaded"
           ? data.applications.value.filter((application) => application.eventId === event.id) : undefined;
         const invitations = applications?.filter((application) => application.status === "invited").length;
@@ -216,7 +258,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
             </View>} hasUpdates={history.length > 0} onClose={() => setSelectedId(undefined)} />
         </View>;
       })}
-    </ScrollView>}
+    </ScrollView>
   </View>;
 }
 
@@ -226,7 +268,7 @@ const styles = StyleSheet.create({
   filterCell: { width: "25%", padding: 4 },
   filterButton: { width: "100%", paddingHorizontal: 1 },
   filterLabel: { fontSize: 11, alignSelf: "stretch" },
-  createRow: { paddingHorizontal: 16, paddingBottom: 8, alignItems: "flex-start" },
+  createRow: { flexDirection: "row", justifyContent: "center", paddingHorizontal: 12, paddingBottom: 4 },
   createButton: { backgroundColor: "#187642", borderColor: "#187642" },
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
