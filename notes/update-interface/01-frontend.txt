@@ -985,3 +985,11 @@ Provide filters for:
 - Do not modify the old Vite web preview or introduce iOS changes.
 
 Complete the implementation without leaving placeholder screens or unfinished navigation. Report changed files, test results and any genuine blockers.
+
+=========
+RESPONSE
+========
+
+Updated the promoter filters, green **New Gig** button, and expandable, swipeable cards.
+
+Validation: 371 native tests and TypeScript checks passed. Not tested on a device.

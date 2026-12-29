@@ -4,14 +4,17 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
-import { formatDate } from "./formatDateTime";
+import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
+import { formatDate, formatShortDateTime } from "./formatDateTime";
+import { GigCardFaces } from "./GigCardFaces";
 import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
     "getEvents" | "getApplications" | "getConfirmedBookings">;
 };
-type Filter = "All gigs" | "Draft" | "Published / active" | "Completed" | "Cancelled";
+type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
+type Update = { key: string; label: string; at?: string; message?: string; author?: string };
 type Resource<T> = { status: "loaded"; value: T } | { status: "error"; message: string };
 type Data = {
   events: LiveEvent[]; applications: Resource<GigApplication[]>;
@@ -23,13 +26,41 @@ type State = { accountId?: string; backend?: Backend } & (
   | { status: "loaded"; data: Data }
 );
 
-const filters: Filter[] = ["All gigs", "Draft", "Published / active", "Completed", "Cancelled"];
-const statuses: Record<Exclude<Filter, "All gigs">, LiveEvent["status"]> = {
-  Draft: "draft", "Published / active": "open", Completed: "completed", Cancelled: "cancelled",
+const filters: Filter[] = ["Draft", "Published", "Completed", "Cancelled"];
+const statuses: Record<Filter, LiveEvent["status"]> = {
+  Draft: "draft", Published: "open", Completed: "completed", Cancelled: "cancelled",
 };
 const labels: Record<LiveEvent["status"], string> = {
-  draft: "DRAFT", open: "PUBLISHED / ACTIVE", completed: "COMPLETED", cancelled: "CANCELLED",
+  draft: "DRAFT", open: "PUBLISHED", completed: "COMPLETED", cancelled: "CANCELLED",
 };
+const statusColors: Record<LiveEvent["status"], string> = {
+  draft: colors.secondaryText, open: "#FFBF47", completed: colors.background, cancelled: colors.error,
+};
+
+function gigUpdates(event: LiveEvent, applications: GigApplication[] | undefined,
+  bookings: ConfirmedBooking[] | undefined): Update[] {
+  const updates: Update[] = [];
+  for (const application of applications ?? []) {
+    updates.push({ key: `applied-${application.id}`, label: `${application.bandName} applied`,
+      at: application.createdAt, message: application.message.trim() || undefined, author: application.bandName });
+    if (application.invitedAt) updates.push({ key: `invited-${application.id}`,
+      label: `${application.bandName} invited`, at: application.invitedAt });
+    if (application.respondedAt && !bookings?.some((booking) => booking.applicationId === application.id)) {
+      updates.push({ key: `responded-${application.id}`,
+        label: `${application.bandName}: ${application.status === "declined" ? "declined" : "confirmed"}`,
+        at: application.respondedAt });
+    }
+  }
+  for (const booking of bookings ?? []) updates.push({ key: `confirmed-${booking.id}`,
+    label: `${booking.bandName}: confirmed`, at: booking.confirmedAt });
+  if (event.cancelledAt) updates.push({ key: "cancelled", label: "Cancelled", at: event.cancelledAt });
+  return updates.filter((item) => item.message || (item.at && Number.isFinite(Date.parse(item.at))))
+    .sort((a, b) => {
+      const aTime = a.at ? Date.parse(a.at) : NaN;
+      const bTime = b.at ? Date.parse(b.at) : NaN;
+      return (Number.isFinite(aTime) ? aTime : Infinity) - (Number.isFinite(bTime) ? bTime : Infinity);
+    });
+}
 
 function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, fallback: string): Resource<U> {
   return result.status === "fulfilled" ? { status: "loaded", value: map(result.value) }
@@ -43,11 +74,12 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   const focused = useIsFocused() && active;
   const accountId = account?.accountType === "promoter" ? account.id : undefined;
   const [state, setState] = useState<State>({ status: "loading" });
-  const [filter, setFilter] = useState<Filter>("All gigs");
+  const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
+  const [selectedId, setSelectedId] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => { setFilter("All gigs"); }, [accountId, backend]);
+  useEffect(() => { setSelectedFilters(filters); setSelectedId(undefined); }, [accountId, backend]);
   useEffect(() => {
     if (!focused || !accountId) return;
     let activeRequest = true;
@@ -81,7 +113,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   if (!accountId) return <Text style={themeStyles.text}>Only promoters can view these gigs.</Text>;
   const current = state.accountId === accountId && state.backend === backend;
   const data = current && state.status === "loaded" ? state.data : undefined;
-  const visible = data?.events.filter((event) => filter === "All gigs" || event.status === statuses[filter])
+  const visible = data?.events.filter((event) => selectedFilters.some((filter) => event.status === statuses[filter]))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
   const errors = data && [data.applications, data.bookings, data.profiles]
     .filter((item) => item.status === "error");
@@ -89,13 +121,17 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   return <View style={styles.container}>
     <View style={styles.filters} accessibilityLabel="Gig filters">
       {filters.map((item) => <View key={item} style={styles.filterCell}>
-        <Button color={filter === item ? colors.primary : colors.card} title={item} style={styles.filterButton}
-          textStyle={styles.filterLabel} accessibilityState={{ selected: filter === item }} onPress={() => setFilter(item)} />
+        <Button color={selectedFilters.includes(item) ? colors.primary : colors.card} title={item} style={styles.filterButton}
+          textStyle={styles.filterLabel} fitText accessibilityState={{ selected: selectedFilters.includes(item) }}
+          onPress={() => {
+            setSelectedId(undefined);
+            setSelectedFilters((previous) => previous.includes(item)
+              ? previous.filter((filter) => filter !== item) : [...previous, item]);
+          }} />
       </View>)}
-      <View style={styles.filterCell}>
-        <Button color={colors.primary} title="Create event" style={styles.filterButton}
-          textStyle={styles.filterLabel} onPress={onCreate} />
-      </View>
+    </View>
+    <View style={styles.createRow}>
+      <Button color={colors.primary} title="New gig" style={styles.createButton} onPress={onCreate} />
     </View>
     {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading your gigs" />}
     {current && state.status === "error" && <View style={styles.content}>
@@ -112,7 +148,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         </Text>)}
         <Button color={colors.card} title="Retry gig details" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
-      {visible.length === 0 && <Text style={themeStyles.secondaryText}>No gigs in this filter.</Text>}
+      {selectedFilters.length > 0 && visible.length === 0 && <EmptyGigTumbleweed active={focused} />}
       {visible.map((event) => {
         const applications = data.applications.status === "loaded"
           ? data.applications.value.filter((application) => application.eventId === event.id) : undefined;
@@ -124,7 +160,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
           ? (data.profiles.status === "loaded"
             ? data.profiles.value.find((profile) => profile.id === event.venueId && profile.accountType === "venue")?.name
             : undefined) ?? "Venue unavailable"
-          : "Venue TBC";
+          : undefined;
         const location = event.location.trim();
         const slotSummaries = event.slots.map((slot) => {
           const booking = bookings?.find((item) => item.slotId === slot.id);
@@ -134,23 +170,51 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         const applicationSummary = applications
           ? `Applications: ${applications.length} | Awaiting responses: ${invitations}`
           : "Applications unavailable";
-        const venueSummary = [venue, location].filter(Boolean).join(", ");
-        return <Pressable key={event.id} style={styles.card} accessibilityRole="button"
-          accessibilityLabel={`Manage gig ${event.title}`}
-          accessibilityHint={[labels[event.status], formatDate(event.startsAt), venueSummary, applicationSummary,
-            pending ? `Applications awaiting review: ${pending}` : undefined, ...slotSummaries].filter(Boolean).join(". ")}
-          onPress={() => onOpenGig(event.id)}>
-          <Text style={[themeStyles.text, styles.status]}>{labels[event.status]}</Text>
-          <View style={styles.summaryRow}>
-            <Text style={[themeStyles.text, styles.summaryText]}>{formatDate(event.startsAt)}</Text>
-            <Text style={[themeStyles.text, styles.summaryRight]}>{venueSummary}</Text>
-          </View>
-          <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
-          <Text style={themeStyles.secondaryText}>{applicationSummary}</Text>
-          {!!pending && <Text style={themeStyles.secondaryText}>{`Applications awaiting review: ${pending}`}</Text>}
-          {slotSummaries.map((summary, index) =>
-            <Text key={event.slots[index].id} style={themeStyles.secondaryText}>{summary}</Text>)}
-        </Pressable>;
+        const venueSummary = [venue, location].filter(Boolean).join(", ") || "Venue TBC";
+        const expanded = selectedId === event.id;
+        const history = gigUpdates(event, applications, bookings);
+        const hint = [labels[event.status], formatDate(event.startsAt), venueSummary, applicationSummary,
+          pending ? `Applications awaiting review: ${pending}` : undefined, ...slotSummaries].filter(Boolean).join(". ");
+        const header = (action?: { showBack: boolean; flip: () => void }) =>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${event.title}`}
+            accessibilityHint={action ? `${hint}. Swipe left or right for ${action.showBack ? "details" : "updates"}, or use accessibility actions.` : hint}
+            accessibilityActions={action ? [action.showBack
+              ? { name: "showDetails", label: "Show gig details" }
+              : { name: "showUpdates", label: "Show updates" }] : undefined}
+            onAccessibilityAction={action ? (accessibilityEvent) => {
+              if (accessibilityEvent.nativeEvent.actionName === (action.showBack ? "showDetails" : "showUpdates")) action.flip();
+            } : undefined} accessibilityState={{ expanded }}
+            onPress={() => setSelectedId((previous) => previous === event.id ? undefined : event.id)} style={styles.summary}>
+            <View style={styles.statusRow}>
+              <Text style={[styles.status, { color: statusColors[event.status] },
+                event.status === "completed" && styles.completedStatus]}>{labels[event.status]}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={[themeStyles.text, styles.summaryText]} numberOfLines={1}>{formatDate(event.startsAt)}</Text>
+              <Text style={[themeStyles.text, styles.summaryRight]} numberOfLines={1}>{venueSummary}</Text>
+            </View>
+            <Text style={[themeStyles.text, styles.heading]} numberOfLines={1}>{event.title}</Text>
+          </Pressable>;
+        return <View key={event.id} style={styles.card}>
+          <GigCardFaces header={header} expanded={expanded}
+            front={<View style={styles.details}>
+              {!!event.description && <Text style={themeStyles.text}>{event.description}</Text>}
+              <Text style={themeStyles.secondaryText}>{applicationSummary}</Text>
+              {!!pending && <Text style={themeStyles.secondaryText}>{`Applications awaiting review: ${pending}`}</Text>}
+              {slotSummaries.map((summary, index) =>
+                <Text key={event.slots[index].id} style={themeStyles.secondaryText}>{summary}</Text>)}
+              <Button color={colors.primary} title="Manage gig" accessibilityLabel={`Manage gig ${event.title}`}
+                onPress={() => onOpenGig(event.id)} />
+            </View>}
+            back={<View style={styles.updates}>
+              {history.map((update) => <View key={update.key}>
+                {update.message && <Text style={themeStyles.secondaryText}>{`${update.author} - "${update.message}"`}</Text>}
+                {update.at && Number.isFinite(Date.parse(update.at)) && <Text style={themeStyles.secondaryText}>
+                  {update.message ? formatShortDateTime(update.at) : `${update.label} at ${formatShortDateTime(update.at)}`}
+                </Text>}
+              </View>)}
+            </View>} hasUpdates={history.length > 0} onClose={() => setSelectedId(undefined)} />
+        </View>;
       })}
     </ScrollView>}
   </View>;
@@ -158,19 +222,26 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
 
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0 },
-  filters: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 12, paddingVertical: 4 },
-  filterCell: { width: "33.333%", padding: 4 },
+  filters: { flexDirection: "row", paddingHorizontal: 12, paddingVertical: 4 },
+  filterCell: { width: "25%", padding: 4 },
   filterButton: { width: "100%", paddingHorizontal: 1 },
-  filterLabel: { fontSize: 11 },
+  filterLabel: { fontSize: 11, alignSelf: "stretch" },
+  createRow: { paddingHorizontal: 16, paddingBottom: 8, alignItems: "flex-start" },
+  createButton: { backgroundColor: "#187642", borderColor: "#187642" },
   list: { flex: 1 },
   content: { flexGrow: 1, padding: 24, gap: 12 },
   errors: { gap: 8 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },
+  summary: { gap: 4 },
+  statusRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   status: { fontWeight: "bold" },
-  summaryRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  completedStatus: { backgroundColor: colors.secondaryText, paddingHorizontal: 4, borderRadius: 2 },
+  summaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   summaryText: { flexShrink: 1 },
   summaryRight: { flexShrink: 1, textAlign: "right" },
   heading: { fontSize: 18, fontWeight: "bold" },
+  details: { gap: 8 },
+  updates: { gap: 6 },
 });
 
 export { PromoterGigsScreen };
