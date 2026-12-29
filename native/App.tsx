@@ -462,7 +462,12 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                       account={account} backend={backend} active={active} refreshVersion={eventsVersion}
                       onMarketplaceChanged={() => { if (isCurrentAccount()) { setEventError(""); onMarketplaceChanged(); } }}
                       onMutationError={onMutationError}
-                      onOpenGig={(eventId) => { if (isCurrentAccount()) props.navigation.navigate("ManageEvents", { eventId }); }} />;
+                      onViewApplications={(eventId, view) => {
+                        if (isCurrentAccount()) props.navigation.navigate("Applications", { eventId, view });
+                      }}
+                      onViewBookings={(eventId) => {
+                        if (isCurrentAccount()) props.navigation.navigate("Bookings", { eventId });
+                      }} />;
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}
                       onManageEvents={() => props.navigation.navigate("ManageEvents")}

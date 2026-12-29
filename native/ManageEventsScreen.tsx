@@ -293,10 +293,10 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
 }
 
 function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed, active = true,
-  eventId, startCreating = false, onViewApplications, onViewBookings }: {
-  account: LocalAccount | undefined; marketplace: Marketplace; onEventChanged: () => void;
+  eventId, startCreating = false, onViewApplications, onViewBookings, embedded = false }: {
+  account: LocalAccount | undefined; marketplace: Marketplace; onEventChanged: (message?: string) => void;
   onSaveFailed: (message: string) => void;
-  active?: boolean;
+  active?: boolean; embedded?: boolean;
   eventId?: string; startCreating?: boolean;
   onViewApplications?: (eventId: string, view: "all" | "invitations") => void;
   onViewBookings?: (eventId: string) => void;
@@ -378,27 +378,29 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     setCancelling(true);
     setNotice("");
     setNoticeIsError(false);
-    const isCurrent = () => mounted.current && identity.current.promoterId === promoterId &&
+    const isCurrent = () => identity.current.promoterId === promoterId &&
       identity.current.marketplace === marketplace;
     let failure = "";
     try {
       await marketplace.cancel(eventId);
-      if (isCurrent()) setNotice("Event cancelled. Related bookings and active requests were cancelled.");
+      if (isCurrent() && mounted.current) setNotice("Event cancelled. Related bookings and active requests were cancelled.");
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "Could not cancel the event.";
       failure = `${reason} The cancellation may have succeeded; refresh events before retrying.`;
-      if (isCurrent()) {
+      if (isCurrent() && mounted.current) {
         setNoticeIsError(true);
         setNotice(failure);
       }
     } finally {
       if (isCurrent()) {
-        reloadAfterCancellation.current = true;
-        setCancelId(undefined);
-        setState({ status: "loading", promoterId, marketplace });
-        setAttempt((value) => value + 1);
-        onEventChanged();
-        if (failure && !identity.current.focused) onSaveFailed(failure);
+        if (mounted.current) {
+          reloadAfterCancellation.current = true;
+          setCancelId(undefined);
+          setState({ status: "loading", promoterId, marketplace });
+          setAttempt((value) => value + 1);
+        }
+        onEventChanged(failure ? undefined : "Event cancelled. Related bookings and active requests were cancelled.");
+        if (failure && (embedded || !mounted.current || !identity.current.focused)) onSaveFailed(failure);
       }
     }
   }
@@ -411,13 +413,13 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const visibleEvents = state.status === "loaded"
     ? state.events.filter((event) => !eventId || event.id === eventId) : [];
 
-  return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
+  const content = <>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
       onSaveFailed={onSaveFailed} focused={focused}
       onCancel={() => { setEditor(undefined); setAttempt((value) => value + 1); }}
       onSaved={(message) => {
-        onEventChanged();
+        onEventChanged(message);
         if (mounted.current) {
           setEditor(undefined);
           setNoticeIsError(false);
@@ -441,14 +443,16 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
       {current && state.status === "loaded" && (visibleEvents.length === 0
         ? <Text style={eventId ? themeStyles.error : themeStyles.text}>{eventId
           ? "This gig is unavailable or does not belong to your account." : "You have not published any events."}</Text>
-        : visibleEvents.map((event) => <View key={event.id} style={styles.card}>
-          <Text style={[themeStyles.text, styles.heading, styles.centred]}>{event.title}</Text>
-          <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
-          <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
-          <Text style={[themeStyles.text, styles.centred,
-            event.status === "open" ? themeStyles.success : event.status === "cancelled" ? themeStyles.error : undefined]}>
-            {event.status === "open" || event.status === "cancelled" ? event.status.toUpperCase() : event.status}
-          </Text>
+        : visibleEvents.map((event) => <View key={event.id} style={embedded ? styles.section : styles.card}>
+          {!embedded && <>
+            <Text style={[themeStyles.text, styles.heading, styles.centred]}>{event.title}</Text>
+            <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
+            <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
+            <Text style={[themeStyles.text, styles.centred,
+              event.status === "open" ? themeStyles.success : event.status === "cancelled" ? themeStyles.error : undefined]}>
+              {event.status === "open" || event.status === "cancelled" ? event.status.toUpperCase() : event.status}
+            </Text>
+          </>}
           {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
             <Text style={themeStyles.text}>{slot.status === "available" ? "[TBC]"
               : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
@@ -477,7 +481,9 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
               onPress={() => { setNotice(""); setCancelId(event.id); }} />)}
         </View>))}
     </>}
-  </ScrollView>;
+  </>;
+  return embedded ? <View style={styles.section}>{content}</View>
+    : <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
 }
 
 const styles = StyleSheet.create({

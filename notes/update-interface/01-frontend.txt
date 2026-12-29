@@ -1049,6 +1049,17 @@ Selected filters are now blue with dark-blue borders on both dashboards.
 PROMPT
 ======
 
-
-
 Move ManageEvent content onto event card and remove MANAGE GIG button.
+
+
+========
+RESPONSE
+========
+
+Event management is now inside expanded promoter gig cards; **Manage Gig** has been removed.
+
+All 382 native tests and TypeScript checks pass. Device testing remains outstanding.
+
+======
+PROMPT
+======

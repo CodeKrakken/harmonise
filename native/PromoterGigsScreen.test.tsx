@@ -55,12 +55,14 @@ const backend = {
     getConfirmedBookings: vi.fn<() => Promise<ConfirmedBooking[]>>(),
     publish: vi.fn<(event: LiveEvent) => Promise<void>>(),
     edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
+    cancel: vi.fn<(eventId: string) => Promise<void>>(),
   },
 };
 const onMarketplaceChanged = vi.fn();
 const onMutationError = vi.fn();
-const onOpenGig = vi.fn();
-const props = () => ({ account: promoter, backend, onMarketplaceChanged, onMutationError, onOpenGig });
+const onViewApplications = vi.fn();
+const onViewBookings = vi.fn();
+const props = () => ({ account: promoter, backend, onMarketplaceChanged, onMutationError, onViewApplications, onViewBookings });
 let renderer: ReactTestRenderer | undefined;
 
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -85,6 +87,7 @@ beforeEach(() => {
   ]);
   backend.marketplace.publish.mockResolvedValue(undefined);
   backend.marketplace.edit.mockResolvedValue(undefined);
+  backend.marketplace.cancel.mockResolvedValue(undefined);
 });
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
@@ -146,12 +149,17 @@ describe("promoter gig feed", () => {
     await open("Open gig");
     for (const value of [
       "Applications: 2 | Awaiting responses: 1", "Applications awaiting review: 1",
-      "Headline: Confirmed Band", "Support: Unfilled"]) expect(content()).toContain(value);
+      "Confirmed Band", "[TBC]", "20:00 - 20:45"]) expect(content()).toContain(value);
     for (const value of ["Other promoter gig", "Private applicant", "Private band", "Other event band", "Other slot band"]) {
       expect(content()).not.toContain(value);
     }
-    await press("Manage gig");
-    expect(onOpenGig).toHaveBeenCalledExactlyOnceWith(event.id);
+    expect(renderer?.root.findAllByProps({ title: "Manage gig" })).toHaveLength(0);
+    await press("Applications");
+    await press("Invitations");
+    await press("Confirmed bookings");
+    expect(onViewApplications).toHaveBeenNthCalledWith(1, event.id, "all");
+    expect(onViewApplications).toHaveBeenNthCalledWith(2, event.id, "invitations");
+    expect(onViewBookings).toHaveBeenCalledExactlyOnceWith(event.id);
     await press("New gig");
     expect(renderer?.root.findByProps({ testID: "new-gig-card" })).toBeDefined();
     expect(renderer?.root.findByType("ScrollView").children[0]).toMatchObject({ props: { testID: "new-gig-card" } });
@@ -200,6 +208,49 @@ describe("promoter gig feed", () => {
     expect(renderer?.root.findAllByProps({ accessibilityLabel: "Open gig New event" })).toHaveLength(0);
     await press("Published");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig New event" })).toBeDefined();
+  });
+
+  it("edits an owned gig inside its expanded card and refreshes the feed", async () => {
+    backend.marketplace.edit.mockImplementation(async (edited) => {
+      backend.marketplace.getEvents.mockResolvedValue([edited]);
+    });
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await press("Edit Open gig");
+    await enter("Event title", "Updated gig");
+    await press("Save event");
+    expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({ id: event.id, title: "Updated gig" }));
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Event updated.");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Updated gig" })).toBeDefined();
+  });
+
+  it("confirms cancellation inside the gig card and refreshes its status", async () => {
+    backend.marketplace.cancel.mockImplementation(async () => {
+      backend.marketplace.getEvents.mockResolvedValue([{ ...event, status: "cancelled" }]);
+    });
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await press("Cancel event Open gig");
+    expect(backend.marketplace.cancel).not.toHaveBeenCalled();
+    await press("Confirm cancellation of Open gig");
+    expect(backend.marketplace.cancel).toHaveBeenCalledExactlyOnceWith(event.id);
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(content()).toContain("Event cancelled.");
+    expect(content()).toContain("CANCELLED");
+  });
+
+  it("reports cancellation failures and refreshes after the card is collapsed", async () => {
+    let reject: ((reason: Error) => void) | undefined;
+    backend.marketplace.cancel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await press("Cancel event Open gig");
+    await press("Confirm cancellation of Open gig");
+    await open("Open gig");
+    await act(async () => { reject?.(new Error("Connection lost")); });
+    expect(onMarketplaceChanged).toHaveBeenCalledOnce();
+    expect(onMutationError).toHaveBeenCalledWith(expect.stringContaining("Connection lost"));
   });
 
   it("uses accessible placeholders and current London date and time in the inline form", async () => {
@@ -352,14 +403,12 @@ describe("promoter gig feed", () => {
     expect(content()).toContain("Profiles offline");
     await open("Open gig");
     expect(content()).toContain("Applications unavailable");
-    expect(content()).toContain("Headline: Confirmed band unavailable");
     expect(content()).toContain("Venue unavailable");
     expect(content()).not.toContain("Applications: 0");
-    await press("Manage gig");
-    expect(onOpenGig).toHaveBeenCalledWith(event.id);
+    expect(renderer?.root.findByProps({ title: "Applications" })).toBeDefined();
     await press("Retry gig details");
     expect(content()).toContain("Applications: 2 | Awaiting responses: 1");
-    expect(content()).toContain("Headline: Confirmed Band");
+    expect(content()).toContain("Confirmed Band");
   });
 
   it("expands and flips to timestamped updates without showing front content on the back", async () => {

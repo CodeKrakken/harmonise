@@ -8,12 +8,12 @@ import type { createNativeBackend } from "./backend";
 import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
 import { formatDate, formatShortDateTime } from "./formatDateTime";
 import { GigCardFaces } from "./GigCardFaces";
-import { EventEditor } from "./ManageEventsScreen";
+import { EventEditor, ManageEventsScreen } from "./ManageEventsScreen";
 import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit">;
+    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
 };
 type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
 type Update = { key: string; label: string; at?: string; message?: string; author?: string };
@@ -70,10 +70,11 @@ function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, f
 }
 
 function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 0,
-  onMarketplaceChanged, onMutationError, onOpenGig }: {
+  onMarketplaceChanged, onMutationError, onViewApplications, onViewBookings }: {
   account: LocalAccount | undefined; backend: Backend; active?: boolean; refreshVersion?: number;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
-  onOpenGig: (eventId: string) => void;
+  onViewApplications: (eventId: string, view: "all" | "invitations") => void;
+  onViewBookings: (eventId: string) => void;
 }) {
   const focused = useIsFocused() && active;
   const accountId = account?.accountType === "promoter" ? account.id : undefined;
@@ -243,10 +244,17 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
               {!!event.description && <Text style={themeStyles.text}>{event.description}</Text>}
               <Text style={themeStyles.secondaryText}>{applicationSummary}</Text>
               {!!pending && <Text style={themeStyles.secondaryText}>{`Applications awaiting review: ${pending}`}</Text>}
-              {slotSummaries.map((summary, index) =>
-                <Text key={event.slots[index].id} style={themeStyles.secondaryText}>{summary}</Text>)}
-              <Button color={colors.primary} title="Manage gig" accessibilityLabel={`Manage gig ${event.title}`}
-                onPress={() => onOpenGig(event.id)} />
+              <ManageEventsScreen account={account} marketplace={backend.marketplace} eventId={event.id} embedded active={focused}
+                onViewApplications={onViewApplications} onViewBookings={onViewBookings}
+                onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
+                onEventChanged={(message) => {
+                  if (!isCurrentAccount()) return;
+                  onMarketplaceChanged();
+                  if (mounted.current) {
+                    if (message) setNotice(message);
+                    setAttempt((value) => value + 1);
+                  }
+                }} />
             </View>}
             back={<View style={styles.updates}>
               {history.map((update) => <View key={update.key}>
