@@ -17,7 +17,6 @@ type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & 
     "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "invite" | "respondToInvitation">;
 };
 type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
-type Update = { key: string; label: string; at?: string; message?: string; author?: string };
 type Resource<T> = { status: "loaded"; value: T } | { status: "error"; message: string };
 type Data = {
   events: LiveEvent[]; applications: Resource<GigApplication[]>;
@@ -39,31 +38,6 @@ const labels: Record<LiveEvent["status"], string> = {
 const statusColors: Record<LiveEvent["status"], string> = {
   draft: colors.secondaryText, open: "#FFBF47", completed: colors.background, cancelled: colors.error,
 };
-
-function gigUpdates(event: LiveEvent, applications: GigApplication[] | undefined,
-  bookings: ConfirmedBooking[] | undefined): Update[] {
-  const updates: Update[] = [];
-  for (const application of applications ?? []) {
-    updates.push({ key: `applied-${application.id}`, label: `${application.bandName} applied`,
-      at: application.createdAt, message: application.message.trim() || undefined, author: application.bandName });
-    if (application.invitedAt) updates.push({ key: `invited-${application.id}`,
-      label: `${application.bandName} invited`, at: application.invitedAt });
-    if (application.respondedAt && !bookings?.some((booking) => booking.applicationId === application.id)) {
-      updates.push({ key: `responded-${application.id}`,
-        label: `${application.bandName}: ${application.status === "declined" ? "declined" : "confirmed"}`,
-        at: application.respondedAt });
-    }
-  }
-  for (const booking of bookings ?? []) updates.push({ key: `confirmed-${booking.id}`,
-    label: `${booking.bandName}: confirmed`, at: booking.confirmedAt });
-  if (event.cancelledAt) updates.push({ key: "cancelled", label: "Cancelled", at: event.cancelledAt });
-  return updates.filter((item) => item.message || (item.at && Number.isFinite(Date.parse(item.at))))
-    .sort((a, b) => {
-      const aTime = a.at ? Date.parse(a.at) : NaN;
-      const bTime = b.at ? Date.parse(b.at) : NaN;
-      return (Number.isFinite(aTime) ? aTime : Infinity) - (Number.isFinite(bTime) ? bTime : Infinity);
-    });
-}
 
 function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, fallback: string): Resource<U> {
   return result.status === "fulfilled" ? { status: "loaded", value: map(result.value) }
@@ -204,7 +178,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         const location = event.location.trim();
         const venueSummary = [venue, location].filter(Boolean).join(", ") || "Venue TBC";
         const expanded = selectedId === event.id;
-        const history = gigUpdates(event, applications, bookings);
+        const hasCancellation = !!event.cancelledAt && Number.isFinite(Date.parse(event.cancelledAt));
         const hint = [labels[event.status], formatDate(event.startsAt), venueSummary].join(". ");
         const header = (action?: { showBack: boolean; flip: () => void }) =>
           <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${event.title}`}
@@ -228,8 +202,8 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
           </Pressable>;
         return <View key={event.id} style={styles.card}>
           <GigCardFaces header={header} expanded={expanded}
-            front={<View style={styles.details}>
-              {!!event.description && <Text style={themeStyles.text}>{event.description}</Text>}
+            front={<View style={styles.details} pointerEvents="box-none">
+              {!!event.description && <Text pointerEvents="none" style={themeStyles.text}>{event.description}</Text>}
               <ManageEventsScreen account={account} marketplace={backend.marketplace} eventId={event.id} embedded active={focused}
                 onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
                 onEventChanged={(message) => {
@@ -240,23 +214,21 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
                     setAttempt((value) => value + 1);
                   }
                 }} />
+            </View>}
+            back={<View style={styles.updates} pointerEvents="box-none">
               <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={event.id}
-                embedded promoterGigList active={focused}
+                embedded promoterGigList bookings={bookings} active={focused}
                 onMarketplaceChanged={() => {
                   if (!isCurrentAccount()) return;
                   onMarketplaceChanged();
                   if (mounted.current) setAttempt((value) => value + 1);
                 }}
                 onMutationError={(message) => { if (isCurrentAccount()) onMutationError(message); }} />
-            </View>}
-            back={<View style={styles.updates}>
-              {history.map((update) => <View key={update.key}>
-                {update.message && <Text style={themeStyles.secondaryText}>{`${update.author} - "${update.message}"`}</Text>}
-                {update.at && Number.isFinite(Date.parse(update.at)) && <Text style={themeStyles.secondaryText}>
-                  {update.message ? formatShortDateTime(update.at) : `${update.label} at ${formatShortDateTime(update.at)}`}
-                </Text>}
-              </View>)}
-            </View>} hasUpdates={history.length > 0} onClose={() => setSelectedId(undefined)} />
+              {hasCancellation && event.cancelledAt && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                Gig cancelled at {formatShortDateTime(event.cancelledAt)}
+              </Text>}
+            </View>} hasUpdates={applications === undefined || !!applications.length || !!bookings?.length || hasCancellation}
+            interactiveBack onClose={() => setSelectedId(undefined)} />
         </View>;
       })}
     </ScrollView>

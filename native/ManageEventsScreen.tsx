@@ -443,7 +443,8 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
       {current && state.status === "loaded" && (visibleEvents.length === 0
         ? <Text style={eventId ? themeStyles.error : themeStyles.text}>{eventId
           ? "This gig is unavailable or does not belong to your account." : "You have not published any events."}</Text>
-        : visibleEvents.map((event) => <View key={event.id} style={embedded ? styles.section : styles.card}>
+        : visibleEvents.map((event) => <View key={event.id} style={embedded ? styles.section : styles.card}
+          pointerEvents={embedded ? "box-none" : undefined}>
           {!embedded && <>
             <Text style={[themeStyles.text, styles.heading, styles.centred]}>{event.title}</Text>
             <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
@@ -453,15 +454,15 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
               {event.status === "open" || event.status === "cancelled" ? event.status.toUpperCase() : event.status}
             </Text>
           </>}
-          {event.slots.map((slot) => <View key={slot.id} style={styles.field}>
+          {event.slots.map((slot) => <View key={slot.id} style={styles.field} pointerEvents={embedded ? "box-none" : undefined}>
             {embedded ? <>
-              <Text style={themeStyles.text}>{formatSlotTime(slot)} - {slot.status === "available" ? "TBC"
+              <Text pointerEvents="none" style={themeStyles.text}>{formatSlotTime(slot)} - {slot.status === "available" ? "TBC"
                 : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
                   : bookingsState.status === "error" ? "Confirmed band unavailable"
                     : bookingsState.bookings.find((booking) => booking.eventId === event.id && booking.slotId === slot.id)?.bandName
                       || "Confirmed band unavailable"
                   : "Cancelled"}</Text>
-              <Text style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
+              <Text pointerEvents="none" style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
             </> : <>
             <Text style={themeStyles.text}>{slot.status === "available" ? "[TBC]"
               : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
@@ -492,7 +493,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
         </View>))}
     </>}
   </>;
-  return embedded ? <View style={styles.section}>{content}</View>
+  return embedded ? <View style={styles.section} pointerEvents="box-none">{content}</View>
     : <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
 }
 

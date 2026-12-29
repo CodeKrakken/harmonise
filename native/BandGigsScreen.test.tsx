@@ -530,14 +530,16 @@ describe("band gig feed", () => {
     expect(back?.props.accessibilityElementsHidden).toBe(true);
     expect(text()).not.toContain("Other gig note");
     await act(async () => {
-      back?.findByType("View").props.onLayout({ nativeEvent: { layout: { height: 320 } } });
+      back?.findAllByType("View").find((view) => view.props.onLayout)?.props.onLayout({ nativeEvent: { layout: { height: 320 } } });
     });
     expect(front?.props.style).toContainEqual(expect.objectContaining({ minHeight: 320 }));
     for (const title of ["Show updates", "Close gig", "Show gig details"]) {
       expect(renderer?.root.findAllByProps({ title })).toHaveLength(0);
     }
-    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 5 })).toBe(true);
-    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -12, dy: 5 })).toBe(true);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 5 })).toBe(false);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -12, dy: 5 })).toBe(false);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 26, dy: 5 })).toBe(true);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -26, dy: 5 })).toBe(true);
     expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 22, dy: 60 })).toBe(false);
     await swipe(15);
     await swipe(-26, 30);
@@ -552,8 +554,8 @@ describe("band gig feed", () => {
     expect(front?.props.accessibilityElementsHidden).toBe(true);
     expect(back?.props.accessibilityElementsHidden).toBe(false);
     expect(front?.props.style).toContainEqual(expect.objectContaining({ minHeight: 320 }));
-    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -12, dy: 5 })).toBe(true);
-    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 5 })).toBe(true);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: -12, dy: 5 })).toBe(false);
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 5 })).toBe(false);
     await swipe(-26, 5);
     expect(text()).not.toContain("Other gig note");
     expect(front?.props.accessibilityElementsHidden).toBe(false);
@@ -573,8 +575,8 @@ describe("band gig feed", () => {
       expect(text().includes("Other gig note")).toBe(showingBack);
       expect(vi.mocked(Animated.timing).mock.lastCall?.[1].toValue).toBe(target);
     }
-    const back = renderer?.root.findByProps({ testID: "gig-card-back" })?.findByProps({ accessibilityRole: "button" });
-    await act(async () => { back?.props.onPress(); });
+    await swipe(26);
+    await open("Applied gig");
     await open("Applied gig");
     await swipe(-26);
     expect(vi.mocked(Animated.timing).mock.lastCall?.[1].toValue).toBe(-1);
@@ -590,8 +592,8 @@ describe("band gig feed", () => {
     expect(text()).toContain("Other gig note");
     expect(header?.props.accessibilityActions).toContainEqual({ name: "showDetails", label: "Show gig details" });
     expect(header?.props.accessibilityHint).toContain("Swipe left or right");
-    const back = renderer?.root.findByProps({ testID: "gig-card-back" })?.findByProps({ accessibilityRole: "button" });
-    expect(back?.props.accessibilityHint).toContain("swipe left or right");
+    const back = renderer?.root.findByProps({ testID: "gig-card-back" })?.findByProps({ accessibilityRole: "none" });
+    expect(back?.props.accessibilityHint).toContain("Swipe left or right");
     expect(back?.props.accessibilityActions).toContainEqual({ name: "showDetails", label: "Show gig details" });
     await act(async () => { back?.props.onAccessibilityAction({ nativeEvent: { actionName: "showDetails" } }); });
     expect(text()).not.toContain("Other gig note");
@@ -600,19 +602,42 @@ describe("band gig feed", () => {
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(false);
   });
 
-  it("returns to the collapsed preview when the back is tapped", async () => {
+  it("leaves the back open on a tap and returns to the front only on a swipe", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Applied gig");
     await swipe(26);
     expect(text()).toContain("Other gig note");
-    const back = renderer?.root.findByProps({ testID: "gig-card-back" })?.findByProps({ accessibilityRole: "button" });
-    await act(async () => { back?.props.onPress(); });
-    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(false);
-    expect(text()).not.toContain("Other gig note");
-    expect(renderer?.root.findAllByProps({ testID: "gig-card-back" })).toHaveLength(0);
-    await open("Applied gig");
+    const back = renderer?.root.findByProps({ testID: "gig-card-back" })?.findByProps({ accessibilityRole: "none" });
+    const faces = renderer?.root.findByProps({ testID: "gig-card-faces" });
+    expect(back?.props.onPress).toBeUndefined();
+    expect(faces?.props.onMoveShouldSetPanResponderCapture(null, { dx: 0, dy: 0 })).toBe(false);
+    vi.mocked(Animated.timing).mockClear();
+    await swipe(0);
+    expect(Animated.timing).not.toHaveBeenCalled();
+    expect(text()).toContain("Other gig note");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(true);
+    await swipe(-26);
     expect(text()).not.toContain("Other gig note");
     expect(renderer?.root.findByProps({ testID: "gig-card-front" }).props.accessibilityElementsHidden).toBe(false);
+  });
+
+  it("collapses from the expanded front background without intercepting Apply", async () => {
+    await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
+    await open("Available gig");
+    const close = renderer?.root.findByProps({ testID: "gig-card-front-close" });
+    const apply = renderer?.root.findByProps({ title: "Apply" });
+    let ancestor = apply?.parent;
+    while (ancestor) {
+      expect(ancestor).not.toBe(close);
+      ancestor = ancestor.parent;
+    }
+    await press("Apply");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" })).toBeDefined();
+    await act(async () => { close?.props.onPress(); });
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" }).props.accessibilityState.expanded).toBe(false);
+    await open("Available gig");
+    expect(renderer?.root.findByProps({ title: "Apply" })).toBeDefined();
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
   });
 
   it("does not show the confirmed bookings button on an accepted gig", async () => {

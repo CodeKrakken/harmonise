@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { formatFinancialTerms } from "../shared.functions";
-import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
+import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import type { ApplicationView } from "./routes";
-import { formatDateTime } from "./formatDateTime";
+import { formatDateTime, formatShortDateTime } from "./formatDateTime";
 import { formatSlotTime } from "./formatSlotTime";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"],
@@ -20,18 +20,21 @@ type LoadState = { accountId?: string; role?: LocalAccount["accountType"] } & (
 );
 type Action = "invite" | "accept" | "decline";
 
-function applicationCategory(application: GigApplication): { order: number; label: string } {
-  switch (application.status) {
+function applicationCategory(application: GigApplication, event?: LiveEvent): { order: number; label: string } {
+  const status = application.status === "cancelled" && event?.status === "cancelled"
+    ? application.statusBeforeCancellation : application.status;
+  switch (status) {
     case "pending": return { order: 0, label: "Applied" };
     case "invited": return { order: 1, label: "Invited" };
     case "accepted": return { order: 2, label: "Confirmed" };
     case "cancelled": return { order: 3, label: "Cancelled" };
     case "declined": return application.invitedAt
       ? { order: 4, label: "Declined invitation" } : { order: 5, label: "Declined" };
+    case undefined: return { order: 3, label: "Status unavailable" };
   }
 }
 
-function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false, promoterGigList = false }: {
+function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMutationError, onViewBookings, view = "all", active = true, eventId, header, embedded = false, promoterGigList = false, bookings }: {
   account: LocalAccount | undefined; marketplace: Marketplace;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void;
   onViewBookings?: () => void;
@@ -41,6 +44,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   header?: ReactNode;
   embedded?: boolean;
   promoterGigList?: boolean;
+  bookings?: ConfirmedBooking[];
 }) {
   const screenFocused = useIsFocused();
   const focused = screenFocused && active;
@@ -145,13 +149,32 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
       return (!eventId || application.eventId === eventId) &&
         (view === "all" || (view === "invitations" ? invited : !invited));
     }) : [];
-  const listedApplications = promoterGigList
-    ? [...visibleApplications].sort((a, b) => applicationCategory(a).order - applicationCategory(b).order)
-    : visibleApplications;
   const embeddedActionCount = embedded ? visibleApplications.filter((application) =>
     application.status === "invited").length : 0;
+  const unmatchedBookings = promoterGigList && role === "promoter" && current && state.status !== "loading"
+    ? (bookings ?? []).filter((booking) => booking.promoterId === accountId && booking.eventId === eventId &&
+      !visibleApplications.some((application) => application.id === booking.applicationId)) : [];
+  const rows = [
+    ...visibleApplications.map((application) => ({ kind: "application" as const, application,
+      order: promoterGigList && state.status === "loaded"
+        ? applicationCategory(application, state.events.find((event) => event.id === application.eventId)).order : 0 })),
+    ...unmatchedBookings.map((booking) => ({ kind: "booking" as const, booking, order: 2 })),
+  ].sort((a, b) => a.order - b.order);
+  const bookingRow = (booking: ConfirmedBooking) => {
+    const key = `booking-${booking.id}`;
+    const expanded = expandedApplication === key;
+    return <View key={key} style={styles.applicationRow} pointerEvents="box-none">
+      <Pressable accessibilityRole="button" accessibilityLabel={`${booking.bandName}, Confirmed`}
+        accessibilityState={{ expanded }} onPress={() => setExpandedApplication((previous) => previous === key ? undefined : key)}>
+        <Text style={themeStyles.text}>{booking.bandName} - Confirmed</Text>
+      </Pressable>
+      {expanded && Number.isFinite(Date.parse(booking.confirmedAt)) &&
+        <Text pointerEvents="none" style={themeStyles.secondaryText}>Confirmed at {formatShortDateTime(booking.confirmedAt)}</Text>}
+    </View>;
+  };
   const content = <>
     {header}
+    {promoterGigList && <Text pointerEvents="none" style={[themeStyles.text, styles.heading]}>Activity</Text>}
     {view === "all" && !eventId && <Text style={[themeStyles.text, styles.title]}>
       {role === "band" ? "Your applications and invitations" : "Applications to your events"}
     </Text>}
@@ -162,13 +185,16 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     {current && state.status === "error" && <>
       <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
       <Button color={colors.card} title="Retry applications" onPress={() => setAttempt((value) => value + 1)} />
+      {unmatchedBookings.map(bookingRow)}
     </>}
     {current && state.status === "loaded" && state.missingDetails &&
       <Text style={themeStyles.text}>Some application details are unavailable. Refresh before taking action.</Text>}
-    {current && state.status === "loaded" && (visibleApplications.length === 0 && !state.missingDetails
+    {current && state.status === "loaded" && (rows.length === 0 && !state.missingDetails
       ? !embedded && <Text style={themeStyles.secondaryText}>{view === "invitations" ? "No invitations yet."
         : promoterApplications ? "No new applications" : "No applications yet."}</Text>
-      : listedApplications.map((application) => {
+      : rows.map((row) => {
+        if (row.kind === "booking") return bookingRow(row.booking);
+        const application = row.application;
         const event = state.events.find((item) => item.id === application.eventId);
         const slot = event?.slots.find((item) => item.id === application.slotId);
         const anotherInvited = state.applications.some((item) =>
@@ -177,21 +203,38 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         const context = `${event?.title ?? application.booking?.eventTitle ?? "unavailable event"}${slot ? `, ${slot.startTime}` : ""}`;
         if (promoterGigList) {
           if (role !== "promoter" || !eventId || event?.promoterId !== accountId) return null;
-          const category = applicationCategory(application);
+          const category = applicationCategory(application, event);
           const expanded = expandedApplication === application.id;
-          return <View style={styles.applicationRow} key={application.id}>
+          const booking = bookings?.find((item) => item.applicationId === application.id &&
+            item.eventId === eventId && item.promoterId === accountId) ?? application.booking;
+          const confirmedAt = booking?.confirmedAt ?? ((application.status === "accepted" ||
+            (application.status === "cancelled" && application.statusBeforeCancellation === "accepted"))
+            ? application.respondedAt : undefined);
+          return <View style={styles.applicationRow} key={application.id} pointerEvents="box-none">
             <Pressable accessibilityRole="button"
               accessibilityLabel={`${application.bandName}, ${category.label}${slot ? `, ${formatSlotTime(slot)}` : ""}`}
               accessibilityState={{ expanded }} onPress={() => setExpandedApplication((previous) =>
                 previous === application.id ? undefined : application.id)}>
               <Text style={themeStyles.text}>{application.bandName} - {category.label}</Text>
             </Pressable>
-            {expanded && <View style={styles.applicationDetails}>
-              <Text style={themeStyles.secondaryText}>Applied: {formatDateTime(application.createdAt)}</Text>
-              {!!application.message.trim() && <Text style={themeStyles.text}>{application.message}</Text>}
-              {!slot && <Text style={themeStyles.error}>Slot details unavailable.</Text>}
+            {expanded && <View style={styles.applicationDetails} pointerEvents="box-none">
+              {!!application.message.trim() && <Text pointerEvents="none" style={themeStyles.secondaryText}>{`"${application.message}"`}</Text>}
+              {Number.isFinite(Date.parse(application.createdAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                Applied at {formatShortDateTime(application.createdAt)}
+              </Text>}
+              {application.invitedAt && Number.isFinite(Date.parse(application.invitedAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                Invited at {formatShortDateTime(application.invitedAt)}
+              </Text>}
+              {application.status === "declined" && application.respondedAt &&
+                Number.isFinite(Date.parse(application.respondedAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                  Declined at {formatShortDateTime(application.respondedAt)}
+                </Text>}
+              {confirmedAt && Number.isFinite(Date.parse(confirmedAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
+                Confirmed at {formatShortDateTime(confirmedAt)}
+              </Text>}
+              {!slot && <Text pointerEvents="none" style={themeStyles.error}>Slot details unavailable.</Text>}
               {application.status === "pending" && event.status === "open" && slot?.status === "available" &&
-                (anotherInvited ? <Text style={themeStyles.secondaryText}>Another invitation is active for this slot.</Text>
+                (anotherInvited ? <Text pointerEvents="none" style={themeStyles.secondaryText}>Another invitation is active for this slot.</Text>
                   : <Button color={colors.primary} title={`Invite ${application.bandName}`}
                     accessibilityLabel={`Invite ${application.bandName} for ${context}`} disabled={busy}
                     onPress={() => void update(application, "invite")} />)}
@@ -238,7 +281,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         </View>;
       }))}
   </>;
-  return embedded ? <View style={styles.embedded}>{content}</View>
+  return embedded ? <View style={styles.embedded} pointerEvents="box-none">{content}</View>
     : <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
 }
 

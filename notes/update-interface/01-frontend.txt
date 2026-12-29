@@ -1080,3 +1080,27 @@ RESPONSE
 Updated the promoter gig cards with the new slot layout and expandable, ordered applicant list. Eligible applicants can still be invited.
 
 All 387 native tests and TypeScript checks pass. Device testing remains outstanding.
+
+=========
+PROMPT
+=======
+
+Promoter dashboard gig card - 
+
+Move list of bands to back of card.
+Put heading Applications above list of bands.
+Nest all band-specific updates inside expandable list item and remove band name from each row.
+Change 'Cancelled at' to 'Gig cancelled at'.
+
+Moved applications and band updates to the back of promoter gig cards. Cancellation now reads **Gig cancelled at**.
+
+389 native tests and TypeScript checks pass. Device testing remains outstanding.
+
+=========
+RESPONSE
+=========
+
+Moved applications and band updates to the back of promoter gig cards. Cancellation now reads **Gig cancelled at**.
+
+389 native tests and TypeScript checks pass. Device testing remains outstanding.
+

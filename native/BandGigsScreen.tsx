@@ -347,10 +347,10 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
     const editingApplication = applicationOpenFor === gig.id && !!availableSlot &&
       draft?.gigId === gig.id && draft.slotId === availableSlot.id;
     return <>
-      {!event && <Text style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
-      {!!event?.description && <Text style={themeStyles.text}>{event.description}</Text>}
-      <View style={styles.termsRow}>
-        <Text style={[themeStyles.text, styles.termsText]}>{terms ? formatSlotFee(terms).replace(/^Fixed fee /, "") : "Terms unavailable"}</Text>
+      {!event && <Text pointerEvents="none" style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
+      {!!event?.description && <Text pointerEvents="none" style={themeStyles.text}>{event.description}</Text>}
+      <View style={styles.termsRow} pointerEvents="box-none">
+        <Text pointerEvents="none" style={[themeStyles.text, styles.termsText]}>{terms ? formatSlotFee(terms).replace(/^Fixed fee /, "") : "Terms unavailable"}</Text>
         {event && availableSlot && <Button color={colors.primary} title={editingApplication ? "Submit" : "Apply"}
           style={[styles.applyButton, { width: filterWidth ?? "25%" }]} textStyle={styles.applyLabel}
           accessibilityLabel={`${editingApplication ? "Submit application" : "Apply"} for ${title(gig)}, ${formatSlotTime(availableSlot)}`}
@@ -367,7 +367,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
           }} />}
       </View>
       {editingApplication && <>
-        <Text style={themeStyles.text}>Add message (optional)</Text>
+        <Text pointerEvents="none" style={themeStyles.text}>Add message (optional)</Text>
         <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
           accessibilityLabel="Add message (optional)" value={draft.message} editable={!applicationBusy} multiline
           style={themeStyles.input} onChangeText={(message) => setDraft((current) =>
@@ -433,7 +433,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         </Pressable>;
         return <View key={gig.id} style={styles.card}>
           <GigCardFaces header={header} expanded={expanded}
-            front={expanded ? <View style={styles.details}>{details(gig)}</View> : null}
+            front={expanded ? <View style={styles.details} pointerEvents="box-none">{details(gig)}</View> : null}
             back={expanded ? updates(history) : null} hasUpdates={history.length > 0}
             onClose={() => setSelectedId(undefined)} />
         </View>;
