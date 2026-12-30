@@ -94,23 +94,19 @@ authorised:
 Do not enable Git-based automatic deployment before authorisation: connecting
 a repository to Workers Builds can trigger deployments.
 
-### Dashboard deployment
+### Git-connected dashboard builds
 
-After authorisation, the GitHub dashboard route is an alternative to Wrangler
-login and CLI deployment:
+The dashboard's repository-import form may not provide a branch selector.
+It initially uses the repository's default branch, which may not contain the
+Worker. Do not select **Deploy** on that form expecting it to use
+`backend-changes`. Use the CLI procedure above to deploy this branch instead.
 
-1. In Cloudflare, select **Workers & Pages > Create application > GitHub**.
-   Install and authorise the Cloudflare Workers & Pages GitHub app, granting
-   access to `CodeKrakken/harmonise`.
-2. Select that repository and set the production branch to `backend-changes`.
-   Set the Worker name to `harmonise-location` and the root directory to
-   `location-service`.
-3. Leave the optional build command empty and set the deploy command to
-   `npx wrangler deploy`. Wrangler runs the configured data build during
-   deployment. Cloudflare's build image must have Node.js 22.19 or later,
-   `curl` and `unzip`; set the build variable `NODE_VERSION` to `24` if needed.
-   No runtime variables, secrets or bindings are required.
-4. Review the Free plan and select **Save and Deploy**. This deploys immediately
-   and enables subsequent deployments from the connected branch. Inspect the
-   build logs if it fails.
-5. Once deployed, obtain the `workers.dev` URL and check the endpoints above.
+To connect an existing Worker to Git later, use **Workers & Pages > select the
+Worker > Settings > Builds**. Configure the repository, root directory
+`location-service`, and production branch `backend-changes` under branch
+control before enabling builds. The Worker name must be `harmonise-location`.
+Leave the optional build command empty and use `npx wrangler deploy` for the
+deploy command. Wrangler runs the configured data build during deployment.
+The build image needs Node.js 22.19 or later, `curl` and `unzip`; set the build
+variable `NODE_VERSION` to `24` if needed. No runtime secrets or bindings are
+required. Git builds can deploy automatically; review their settings first.
