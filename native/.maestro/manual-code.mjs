@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
-export function requestManualCode(role, { timeout = 900000, onReady = (url) => {
-  console.log(`${role} verification: ${url}`);
+function requestManualValue(role, kind, { timeout = 900000, onReady = (url) => {
+  console.log(`${role} ${kind}: ${url}`);
 } } = {}) {
-  if (!["band", "promoter", "venue"].includes(role)) throw new Error("Invalid verification role.");
+  if (!["band", "promoter", "venue"].includes(role)) throw new Error("Invalid fixture role.");
+  const isCode = kind === "verification";
+  const field = isCode ? "code" : "password";
   const path = `/${randomBytes(24).toString("base64url")}`;
   let server;
   let timer;
@@ -25,10 +27,10 @@ export function requestManualCode(role, { timeout = 900000, onReady = (url) => {
       }
       if (request.method === "GET") {
         response.writeHead(200, headers).end(
-          `<!doctype html><title>Harmonise verification</title><h1>${role} verification</h1>` +
-          '<p>Enter the code from your Clerk email. It will not be shown in chat.</p>' +
-          '<form method="post"><label>Verification code ' +
-          '<input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>' +
+          `<!doctype html><title>Harmonise ${kind}</title><h1>${role} ${kind}</h1>` +
+          `<p>Enter the fixture ${isCode ? "verification code" : "password"}. It will not be shown in chat.</p>` +
+          `<form method="post"><label>${isCode ? "Verification code" : "Password"} ` +
+          `<input name="${field}" type="password" ${isCode ? 'inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"' : 'autocomplete="off"'} required>` +
           '</label><button type="submit">Continue</button></form>',
         );
         return;
@@ -42,27 +44,38 @@ export function requestManualCode(role, { timeout = 900000, onReady = (url) => {
       request.setEncoding("utf8");
       request.on("data", (chunk) => {
         body += chunk;
-        if (body.length > 1024) request.destroy();
+        if (body.length > 8192) request.destroy();
       });
       request.on("end", () => {
         const values = new URLSearchParams(body);
-        const code = values.get("code");
-        if (completed || values.getAll("code").length !== 1 || !/^\d{6}$/.test(code ?? "")) {
-          response.writeHead(400, headers).end("Enter the six-digit code and try again.");
+        const value = values.get(field);
+        const valid = isCode ? /^\d{6}$/.test(value ?? "") :
+          typeof value === "string" && value.length > 0 && value.length <= 1024 && !/[\r\n\0]/.test(value);
+        if (completed || values.getAll(field).length !== 1 || !valid) {
+          response.writeHead(400, headers).end(isCode ? "Enter the six-digit code and try again." :
+            "Enter a valid password and try again.");
           return;
         }
         completed = true;
-        response.writeHead(200, headers).end("Code received. Return to the test run.");
-        resolve(code);
+        response.writeHead(200, headers).end("Input received. Return to the test run.");
+        resolve(value);
       });
     });
-    server.on("error", () => reject(new Error("Could not start the local verification prompt.")));
+    server.on("error", () => reject(new Error(`Could not start the local ${kind} prompt.`)));
     server.listen(0, "127.0.0.1", () => {
       onReady(`http://127.0.0.1:${server.address().port}${path}`);
     });
-    timer = setTimeout(() => reject(new Error(`${role} verification prompt timed out.`)), timeout);
+    timer = setTimeout(() => reject(new Error(`${role} ${kind} prompt timed out.`)), timeout);
   }).finally(() => {
     clearTimeout(timer);
     server?.close();
   });
+}
+
+export function requestManualCode(role, options) {
+  return requestManualValue(role, "verification", options);
+}
+
+export function requestManualPassword(role, options) {
+  return requestManualValue(role, "password", options);
 }

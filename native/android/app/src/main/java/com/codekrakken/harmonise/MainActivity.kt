@@ -3,6 +3,7 @@ import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -25,6 +26,9 @@ class MainActivity : ReactActivity() {
   }
 // @generated end harmonise-immersive-methods
   override fun onCreate(savedInstanceState: Bundle?) {
+    if (BuildConfig.HARMONISE_CONTROLLED_TEST) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.

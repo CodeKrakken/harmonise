@@ -51,6 +51,7 @@ describe("test-only session provenance migration", () => {
     await db.exec(await readFile("hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
     await db.exec(await readFile("hasura/test-only/migrations/1796660000000_orphan_cleanup_repair/up.sql", "utf8"));
     await db.exec(await readFile("hasura/test-only/migrations/1796670000000_ticket_review_provenance/up.sql", "utf8"));
+    await db.exec(await readFile("hasura/test-only/migrations/1796680000000_run_completion_lock/up.sql", "utf8"));
     legacyBaselineCaptured = (await db.query<{ baseline_captured: boolean }>(
       "SELECT baseline_captured FROM harmonise_test.runs WHERE id = $1", [run],
     )).rows[0]?.baseline_captured;
@@ -428,6 +429,12 @@ describe("test-only session provenance migration", () => {
       await db.query("SELECT harmonise_test.complete_run($1)", [run]);
       expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
       await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+      const history = await db.query("SELECT count(*)::int AS count FROM harmonise_test.run_history($1)", [run]);
+      await db.query("SELECT harmonise_test.complete_run($1)", [run]);
+      expect((await db.query("SELECT * FROM harmonise_test.reconcile_run($1)", [run])).rows).toEqual([]);
+      await db.query("SELECT harmonise_test.cleanup_run($1)", [run]);
+      expect((await db.query("SELECT count(*)::int AS count FROM harmonise_test.run_history($1)", [run])).rows)
+        .toEqual(history.rows);
     } finally {
       await db.exec("RESET ROLE");
     }

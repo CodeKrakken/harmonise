@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { assertCompletionLock } from "./marketplaceRunLifecycle";
 
 // Set these to a local PostgreSQL installation; no connection URL is accepted.
 // HARMONISE_PG_SHARE is needed when using a relocatable PostgreSQL package.
@@ -130,6 +131,8 @@ suite("local PostgreSQL session provenance and cancellation", () => {
       "hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
     await admin.query(await readFile(
       "hasura/test-only/migrations/1796650000000_verified_run_cleanup/up.sql", "utf8"));
+    await admin.query(await readFile(
+      "hasura/test-only/migrations/1796680000000_run_completion_lock/up.sql", "utf8"));
     await admin.query(`
       CREATE ROLE test_operator_login LOGIN INHERIT;
       GRANT harmonise_test_operator TO test_operator_login;
@@ -447,5 +450,90 @@ suite("local PostgreSQL session provenance and cancellation", () => {
       await admin.query("ROLLBACK");
     }
     expect((await admin.query("SELECT id FROM public.events WHERE id=$1", [event])).rows).toEqual([]);
+  });
+
+  it("waits for an in-flight publish before closing and cleaning its run", async () => {
+    await assertCompletionLock(admin);
+    const isolatedRun = randomUUID();
+    const isolatedSession = "sess_closing";
+    const event = randomUUID();
+    const slot = randomUUID();
+    const unrelated = await publish();
+    await admin.query("SET ROLE harmonise_test_operator");
+    try {
+      await admin.query("SELECT harmonise_test.create_run($1, now() + interval '1 hour', $2::text[])",
+        [isolatedRun, ["promoter", "band", "venue"]]);
+      await admin.query("SELECT harmonise_test.enrol_session($1, $2, 'promoter', now() + interval '1 hour')",
+        [isolatedRun, isolatedSession]);
+    } finally {
+      await admin.query("RESET ROLE");
+    }
+    await b.query("SET ROLE harmonise_test_operator");
+    await a.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await b.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    let closing: Promise<pg.QueryResult> | undefined;
+    try {
+      await call(a, "publish_event", [event, "Run-owned", "Live", "2030-07-14T19:00:00Z",
+        "London", 0, 100, JSON.stringify([{ id: slot, title: "Slot", genre: "Jazz",
+          startTime: "19:30", durationMinutes: 45, financialTerms: { type: "no_guarantee" },
+          status: "available" }]), auth("promoter", "closing")]);
+      closing = b.query("SELECT harmonise_test.complete_run($1)", [isolatedRun]);
+      const outcome = closing.then(() => ({ error: undefined }), (error: unknown) => ({ error }));
+      await waitBlocked(b, a);
+      await a.query("COMMIT");
+      const result = await outcome;
+      if (result.error) throw result.error;
+      await b.query("COMMIT");
+      await b.query("SELECT harmonise_test.cleanup_run($1)", [isolatedRun]);
+      expect((await admin.query("SELECT id FROM public.events WHERE id=$1", [event])).rows).toEqual([]);
+      expect((await admin.query("SELECT id FROM public.events WHERE id=$1", [unrelated.event])).rows)
+        .toEqual([{ id: unrelated.event }]);
+      await expect(call(a, "cancel_event", [unrelated.event, auth("promoter", "closing")]))
+        .rejects.toThrow(/not enrolled|expired/i);
+    } finally {
+      await a.query("ROLLBACK");
+      if (closing) await closing.catch(() => undefined);
+      await b.query("ROLLBACK");
+      await b.query("SET ROLE harmonise_test_runtime");
+    }
+  });
+
+  it("rejects a publish that waits for run closure to commit", async () => {
+    const isolatedRun = randomUUID();
+    const event = randomUUID();
+    const slot = randomUUID();
+    await admin.query("SET ROLE harmonise_test_operator");
+    try {
+      await admin.query("SELECT harmonise_test.create_run($1, now() + interval '1 hour', $2::text[])",
+        [isolatedRun, ["promoter", "band", "venue"]]);
+      await admin.query("SELECT harmonise_test.enrol_session($1, 'sess_closed', 'promoter', now() + interval '1 hour')",
+        [isolatedRun]);
+    } finally {
+      await admin.query("RESET ROLE");
+    }
+    await a.query("SET ROLE harmonise_test_operator");
+    await a.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await b.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    let publishing: Promise<pg.QueryResult> | undefined;
+    try {
+      await a.query("SELECT harmonise_test.complete_run($1)", [isolatedRun]);
+      publishing = call(b, "publish_event", [event, "Too late", "Live", "2030-07-14T19:00:00Z",
+        "London", 0, 100, JSON.stringify([{ id: slot, title: "Slot", genre: "Jazz",
+          startTime: "19:30", durationMinutes: 45, financialTerms: { type: "no_guarantee" },
+          status: "available" }]), auth("promoter", "closed")]);
+      const outcome = publishing.then(() => ({ error: undefined }), (error: unknown) => ({ error }));
+      await waitBlocked(b, a);
+      await a.query("COMMIT");
+      const result = await outcome;
+      expect(result.error).toBeInstanceOf(Error);
+      expect(String(result.error)).toMatch(/not enrolled|expired/i);
+      await b.query("ROLLBACK");
+      expect((await admin.query("SELECT id FROM public.events WHERE id=$1", [event])).rows).toEqual([]);
+    } finally {
+      await a.query("ROLLBACK");
+      if (publishing) await publishing.catch(() => undefined);
+      await b.query("ROLLBACK");
+      await a.query("SET ROLE harmonise_test_runtime");
+    }
   });
 });

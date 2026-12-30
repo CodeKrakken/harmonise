@@ -290,6 +290,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     getToken: (options) => getTokenRef.current(options),
     isSessionActive: () => sessionActive.current,
     testOnlySession: testOnlySession === "true",
+    getApprovedSession: testOnlySession === "true"
+      ? () => NativeModules.HarmoniseControlledSession.getApprovedSession()
+      : undefined,
   }), [endpoint, userId]);
   getTokenRef.current = getToken;
   accountRef.current = account;
@@ -561,6 +564,18 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
 
 function AuthenticatedApp({ endpoint }: { endpoint: string }) {
   const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
+  useEffect(() => {
+    if (testOnlySession !== "true") return;
+    const bridge = NativeModules.HarmoniseControlledSession as
+      { setSession: (user: string | null, session: string | null) => void } | undefined;
+    if (!bridge) return;
+    bridge.setSession(isLoaded && isSignedIn ? userId ?? null : null,
+      isLoaded && isSignedIn ? sessionId ?? null : null);
+    return () => bridge.setSession(null, null);
+  }, [isLoaded, isSignedIn, userId, sessionId]);
+  if (testOnlySession === "true" && !NativeModules.HarmoniseControlledSession) {
+    return <View style={styles.container}><Text>Controlled test session support is unavailable.</Text></View>;
+  }
   if (!isLoaded) {
     return <View style={styles.container}><ActivityIndicator color={colors.primary} accessibilityLabel="Loading authentication" /></View>;
   }

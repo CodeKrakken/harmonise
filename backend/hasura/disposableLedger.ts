@@ -6,8 +6,8 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
-import { createClerkInstanceReader } from "./clerkFixtureReader";
-import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
+import { createClerkInstanceReader } from "./clerkFixtureReader.ts";
+import { refuseUnpreparedLiveTests } from "./isolatedTestGuard.ts";
 
 type Role = "band" | "promoter" | "venue";
 type Identity = { id: string; email: string };
