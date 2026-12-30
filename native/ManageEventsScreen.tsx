@@ -97,7 +97,7 @@ function Field({ label, value, onChange, busy, numeric = false, multiline = fals
   numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean;
 }) {
   return <View style={styles.field}>
-    {!inline && <Text style={themeStyles.text}>{label}</Text>}
+    <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
     <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
       accessibilityLabel={label} placeholder={inline ? label : undefined} value={value}
       onChangeText={(text) => {
@@ -248,19 +248,25 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       {([["day", "month", "year"], ["hour", "minute"]] as const).map((parts, group) =>
         <View key={parts[0]} style={styles.dateGroup}>
           {parts.map((part, index) => <View key={part} style={styles.dateItem}>
-            {index > 0 && <Text style={[themeStyles.text, styles.dateSeparator]}>{group === 0 ? "/" : ":"}</Text>}
-            <TextInput accessibilityLabel={`Event ${part} (London time)`} placeholder={datePlaceholders[part]}
-              placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
-              value={dateParts[part]} editable={!busy} keyboardType="number-pad" maxLength={2}
-              onLayout={part === "day" ? (event) => {
-                const height = event.nativeEvent.layout.height;
-                if (height > 0) setDateBoxHeight(height);
-              } : undefined}
-              onChangeText={(value) => {
-                if (!/^\d*$/.test(value) || value.length > 2) return;
-                setDateParts((previous) => ({ ...previous, [part]: value }));
-                setOccurrence("");
-              }} style={[themeStyles.input, styles.dateInput, dateBoxHeight !== undefined && { width: dateBoxHeight }]} />
+            {index > 0 && <View style={[styles.dateSeparator, { height: dateBoxHeight ?? 44 }]}>
+              <Text accessible={false} style={themeStyles.text}>{group === 0 ? "/" : ":"}</Text>
+            </View>}
+            <View style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
+              <Text accessible={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+                style={[styles.fieldLabel, styles.dateLabel]}>{part[0].toUpperCase() + part.slice(1)}</Text>
+              <TextInput accessibilityLabel={`Event ${part} (London time)`} placeholder={datePlaceholders[part]}
+                placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
+                value={dateParts[part]} editable={!busy} keyboardType="number-pad" maxLength={2}
+                onLayout={part === "day" ? (event) => {
+                  const height = event.nativeEvent.layout.height;
+                  if (height > 0) setDateBoxHeight(height);
+                } : undefined}
+                onChangeText={(value) => {
+                  if (!/^\d*$/.test(value) || value.length > 2) return;
+                  setDateParts((previous) => ({ ...previous, [part]: value }));
+                  setOccurrence("");
+                }} style={[themeStyles.input, styles.dateInput, dateBoxHeight !== undefined && { width: dateBoxHeight }]} />
+            </View>
           </View>)}
         </View>)}
     </View> : <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
@@ -277,16 +283,18 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       return <View key={slot.id} style={styles.card}>
         <Text style={[themeStyles.text, styles.heading]}>{prefix} ({slot.status})</Text>
         {inline ? <View style={styles.slotTimeRow}>
-          {(["hour", "minute"] as const).map((part, partIndex) => <TextInput key={part}
-            accessibilityLabel={`${prefix} start ${part}`} placeholder={`${prefix} start ${part}`}
-            placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
-            value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
-            onChangeText={(value) => {
-              if (!/^\d*$/.test(value) || value.length > 2) return;
-              const parts = slot.startTime.split(":");
-              parts[partIndex] = value;
-              updateSlot(slot.id, { startTime: `${parts[0] ?? ""}:${parts[1] ?? ""}` });
-            }} style={[themeStyles.input, styles.input, styles.slotTimeInput]} />)}
+          {(["hour", "minute"] as const).map((part, partIndex) => <View key={part} style={styles.slotTimeField}>
+            <Text accessible={false} style={styles.fieldLabel}>Start {part}</Text>
+            <TextInput accessibilityLabel={`${prefix} start ${part}`} placeholder={`${prefix} start ${part}`}
+              placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
+              value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
+              onChangeText={(value) => {
+                if (!/^\d*$/.test(value) || value.length > 2) return;
+                const parts = slot.startTime.split(":");
+                parts[partIndex] = value;
+                updateSlot(slot.id, { startTime: `${parts[0] ?? ""}:${parts[1] ?? ""}` });
+              }} style={[themeStyles.input, styles.input, styles.slotTimeInput]} />
+          </View>)}
         </View> : <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
           onChange={(value) => updateSlot(slot.id, { startTime: value })} />}
         <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric inline={inline}
@@ -305,12 +313,15 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
             inline={inline} decimal={!!initialEvent} onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
       </View>;
     })}
-    <Button color={colors.primary} title="Add performance slot" disabled={busy} onPress={() => setSlots((current) => [...current, slotDraft()])} />
     {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
     {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Saving event" />}
-    <Button color={inline && !initialEvent ? colors.successButton : colors.primary}
-      title={initialEvent ? "Save event" : inline ? "Publish" : "Publish event"} disabled={busy} onPress={() => void save()} />
-    {(!inline || initialEvent) && <Button color={colors.card} title="Cancel editing" disabled={busy} onPress={onCancel} />}
+    <View style={styles.buttonRow}>
+      <Button color={colors.amberButton} title="Add slot" style={styles.rowButton} fitText disabled={busy}
+        onPress={() => setSlots((current) => [...current, slotDraft()])} />
+      <Button color={colors.successButton} style={styles.rowButton} fitText
+        title={initialEvent ? "Save" : inline ? "Publish" : "Publish event"} disabled={busy} onPress={() => void save()} />
+    </View>
+    {!inline && <Button color={colors.card} title="Cancel editing" disabled={busy} onPress={onCancel} />}
   </View>;
 }
 
@@ -533,14 +544,17 @@ const styles = StyleSheet.create({
   centred: { textAlign: "center" },
   section: { gap: 12 },
   field: { gap: 4 },
+  fieldLabel: { color: colors.secondaryText, fontSize: 11 },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
   dateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   dateGroup: { flexDirection: "row", alignItems: "center" },
-  dateItem: { flexDirection: "row", alignItems: "center" },
-  dateSeparator: { marginHorizontal: 5.5 },
+  dateItem: { flexDirection: "row", alignItems: "flex-end" },
+  dateLabel: { textAlign: "center" },
+  dateSeparator: { marginHorizontal: 5.5, justifyContent: "center" },
   dateInput: { width: 44, minWidth: 0, paddingVertical: 8, paddingHorizontal: 0, textAlign: "center" },
   slotTimeRow: { flexDirection: "row", gap: 12 },
-  slotTimeInput: { flex: 1, minWidth: 0, paddingVertical: 2 },
+  slotTimeField: { flex: 1, gap: 4 },
+  slotTimeInput: { minWidth: 0, paddingVertical: 2 },
   buttonRow: { flexDirection: "row", gap: 8 },
   rowButton: { flex: 1 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },

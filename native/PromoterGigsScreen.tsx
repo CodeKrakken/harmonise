@@ -36,7 +36,7 @@ const labels: Record<LiveEvent["status"], string> = {
   draft: "DRAFT", open: "PUBLISHED", completed: "COMPLETED", cancelled: "CANCELLED",
 };
 const statusColors: Record<LiveEvent["status"], string> = {
-  draft: colors.secondaryText, open: "#FFBF47", completed: colors.background, cancelled: colors.error,
+  draft: colors.secondaryText, open: colors.amber, completed: colors.background, cancelled: colors.error,
 };
 
 function resource<T, U>(result: PromiseSettledResult<T>, map: (value: T) => U, fallback: string): Resource<U> {
@@ -56,7 +56,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   const [selectedId, setSelectedId] = useState<string>();
   const [editingEvent, setEditingEvent] = useState<LiveEvent>();
   const [creation, setCreation] = useState<{ accountId: string; backend: Backend }>();
-  const [creatingBusy, setCreatingBusy] = useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,7 +70,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     return () => { mounted.current = false; };
   }, []);
   useEffect(() => {
-    setSelectedFilters(filters); setSelectedId(undefined); setEditingEvent(undefined); setCreation(undefined); setCreatingBusy(false); setNotice("");
+    setSelectedFilters(filters); setSelectedId(undefined); setEditingEvent(undefined); setCreation(undefined); setEditorBusy(false); setNotice("");
   }, [accountId, backend]);
   useEffect(() => {
     if (!focused || !accountId) return;
@@ -110,13 +110,15 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   const errors = data && [data.applications, data.bookings, data.profiles]
     .filter((item) => item.status === "error");
   const creating = creation?.accountId === accountId && creation.backend === backend;
+  const editing = current && editingEvent?.promoterId === accountId;
+  const editorOpen = creating || editing;
   const isCurrentAccount = () => identity.current.accountId === accountId && identity.current.backend === backend;
 
   return <View style={styles.container}>
     <View style={styles.filters} accessibilityLabel="Gig filters">
       {filters.map((item) => <View key={item} style={styles.filterCell}>
         <Button color={selectedFilters.includes(item) ? colors.filter : colors.card} title={item}
-          style={[styles.filterButton, creating && styles.disabledFilter]} disabled={creating}
+          style={[styles.filterButton, editorOpen && styles.disabledFilter]} disabled={editorOpen}
           textStyle={styles.filterLabel} fitText accessibilityState={{ selected: selectedFilters.includes(item) }}
           onPress={() => {
             setSelectedId(undefined);
@@ -128,25 +130,29 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     </View>
     <View style={styles.createRow}>
       <View style={styles.filterCell}>
-        <Button color={creating ? colors.primary : colors.successButton} title={creating ? "Cancel" : "New gig"}
-          disabled={creatingBusy} style={styles.filterButton}
+        <Button color={editorOpen ? colors.primary : colors.successButton} title={editorOpen ? "Cancel" : "New gig"}
+          disabled={editorBusy} style={styles.filterButton}
           textStyle={styles.createLabel} fitText onPress={() => {
+            if (editorBusy) return;
+            if (editorOpen) {
+              setCreation(undefined);
+              setEditingEvent(undefined);
+              return;
+            }
             setSelectedId(undefined);
-            setEditingEvent(undefined);
             setNotice("");
-            setCreation((previous) => previous?.accountId === accountId && previous.backend === backend
-              ? undefined : { accountId, backend });
+            setCreation({ accountId, backend });
             listRef.current?.scrollTo({ y: 0, animated: true });
           }} />
       </View>
     </View>
     <ScrollView ref={listRef} style={styles.list} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={
       <RefreshControl colors={[colors.primary]} progressBackgroundColor={colors.secondaryBackground}
-        enabled={focused} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setAttempt((value) => value + 1); }} />
+        enabled={focused && !editing} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setAttempt((value) => value + 1); }} />
     }>
       {creating && <View style={styles.card} testID="new-gig-card">
         <EventEditor account={account} marketplace={backend.marketplace} focused={focused} inline
-          onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setCreatingBusy(busy); }}
+          onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
           onCancel={() => setCreation(undefined)}
           onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
           onSaved={(message) => {
@@ -189,6 +195,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         const hint = [labels[event.status], formatDate(event.startsAt), venueSummary].join(". ");
         if (editingEvent?.id === event.id) return <View key={event.id} style={styles.card}>
           <EventEditor account={account} marketplace={backend.marketplace} initialEvent={editingEvent} focused={focused} inline
+            onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
             onCancel={() => setEditingEvent(undefined)}
             onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
             onSaved={(message) => {

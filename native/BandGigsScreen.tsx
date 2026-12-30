@@ -39,7 +39,7 @@ type GigUpdate = { key: string; label: string; at?: string; message?: string };
 
 const filters: Filter[] = ["Open", "Applied", "Invited", "Declined", "Confirmed", "Completed", "Cancelled"];
 const statusColors: Record<Filter | "Paid", string> = {
-  Open: "#FFBF47", Applied: "#FFBF47", Invited: colors.success, Declined: colors.error,
+  Open: colors.amber, Applied: colors.amber, Invited: colors.success, Declined: colors.error,
   Confirmed: colors.success, Completed: colors.background, Cancelled: colors.error, Paid: "#FFD700",
 };
 

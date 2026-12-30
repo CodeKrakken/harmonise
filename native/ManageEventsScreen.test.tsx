@@ -284,7 +284,7 @@ describe("native promoter event management", () => {
     expect(content()).toContain("valid slot start time");
     expect(marketplace.publish).not.toHaveBeenCalled();
     await enter("Slot 1 start time (HH:MM)", "19:30");
-    await press("Add performance slot");
+    await press("Add slot");
     await enter("Slot 2 start time (HH:MM)", "20:30");
     await enter("Slot 2 duration (minutes)", "60");
     await press("Slot 2: Door split");
@@ -382,7 +382,7 @@ describe("native promoter event management", () => {
     await press("Edit Existing event");
     await enter("Event title", "Updated event");
     await enter("Slot 1 fixed fee (GBP)", "75.00");
-    await press("Save event");
+    await press("Save");
     expect(marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
       id: event.id, title: "Updated event", startsAt: event.startsAt,
       slots: [
@@ -399,7 +399,7 @@ describe("native promoter event management", () => {
       .mockResolvedValueOnce([{ ...event, slots: [...event.slots, { ...event.slots[0], id: "new-slot" }] }]);
     await render();
     await press("Edit Existing event");
-    await press("Save event");
+    await press("Save");
     expect(content()).toContain("This event changed");
     expect(marketplace.edit).not.toHaveBeenCalled();
   });
