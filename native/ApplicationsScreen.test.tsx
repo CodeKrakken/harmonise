@@ -23,14 +23,17 @@ const event: LiveEvent = {
   id: "event-1", promoterId: promoter.id, title: "Live show", description: "Music",
   startsAt: "2030-07-01T18:00:00Z", location: "London", ticketPricePence: 1000, capacity: 100,
   status: "open", slots: [{
-    id: "slot-1", title: "Opening act", genre: "Jazz", startTime: "19:00", durationMinutes: 45,
+    id: "slot-1", startTime: "19:00", durationMinutes: 45,
     status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 },
   }],
 };
 const application: GigApplication = {
-  id: "application-1", eventId: event.id, slotId: "slot-1", bandId: band.id, bandName: "The Band",
+  id: "application-1", eventId: event.id, bandId: band.id, bandName: "The Band",
   message: "We play jazz", status: "pending", createdAt: "2030-01-01T12:00:00Z",
 };
+const invitation = (id = application.id, slotId = "slot-1") => ({
+  id, eventId: event.id, slotId, offeredTerms: event.slots[0].financialTerms,
+});
 type Marketplace = ReturnType<typeof createNativeBackend>["marketplace"];
 const marketplace = {
   getEvents: vi.fn<Marketplace["getEvents"]>(),
@@ -141,7 +144,7 @@ describe("band application submission", () => {
   );
 
   it("prevents applying to a different slot in the same gig", async () => {
-    marketplace.getApplications.mockResolvedValue([{ ...application, slotId: "another-slot" }]);
+    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(application.id, "another-slot") }]);
     await renderApply();
     expect(content()).toContain("Already applied.");
     expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
@@ -230,7 +233,7 @@ describe("applications and invitations", () => {
     marketplace.getEvents.mockResolvedValue([event, otherEvent, privateEvent]);
     marketplace.getApplications.mockResolvedValue([
       application,
-      { ...application, id: "invited", bandName: "Invited Band", bandId: "invited-band", status: "invited", offeredTerms: event.slots[0].financialTerms,
+      { ...application, id: "invited", bandName: "Invited Band", bandId: "invited-band", status: "invited", invitation: invitation("invited"),
         invitedAt: "2030-01-02T12:00:00Z" },
       { ...application, id: "other", eventId: otherEvent.id, bandName: "Other event band" },
       { ...application, id: "private", eventId: privateEvent.id, bandName: "Private band" },
@@ -256,7 +259,7 @@ describe("applications and invitations", () => {
     const texts = renderer?.root.findAllByType("Text").map((node) => node.children.join("")) ?? [];
     expect(texts).toContain("19:00, Monday 01/07/30");
     expect(texts).toContain("London");
-    expect(texts).toContain("19:00 - 19:45");
+    expect(texts).not.toContain("19:00 - 19:45");
     expect(content()).not.toContain("Opening act");
     expect(content()).not.toContain("Jazz");
     expect(content()).not.toContain("Application status:");
@@ -280,8 +283,8 @@ describe("applications and invitations", () => {
   it.each([band, promoter])("filters $accountType applications and invitation history", async (account) => {
     marketplace.getApplications.mockResolvedValue([
       application,
-      { ...application, id: "invited", slotId: "slot-2", status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z", message: "Current invitation" },
-      { ...application, id: "accepted", slotId: "slot-3", status: "accepted", invitedAt: "2030-02-02T12:00:00Z", message: "Past invitation" },
+      { ...application, id: "invited", status: "invited", invitation: invitation("invited", "slot-2"), invitedAt: "2030-02-01T12:00:00Z", message: "Current invitation" },
+      { ...application, id: "accepted", status: "accepted", invitation: invitation("accepted", "slot-3"), invitedAt: "2030-02-02T12:00:00Z", message: "Past invitation" },
       { ...application, id: "other", bandId: "other-band", eventId: "other-event", message: "Private application" },
     ]);
     const render = (view: "applications" | "invitations") =>
@@ -360,7 +363,7 @@ describe("applications and invitations", () => {
   it("shows a band's own pending applications and invitations", async () => {
     marketplace.getApplications.mockResolvedValue([
       application,
-      { ...application, id: "invitation", slotId: "slot-2", status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" },
+      { ...application, id: "invitation", status: "invited", invitation: invitation("invitation", "slot-2"), invitedAt: "2030-02-01T12:00:00Z" },
       { ...application, id: "other", bandId: "other-band", bandName: "Other Band" },
     ]);
     marketplace.getEvents.mockResolvedValue([{ ...event, slots: [...event.slots, { ...event.slots[0], id: "slot-2", title: "Headline" }] }]);
@@ -382,7 +385,7 @@ describe("applications and invitations", () => {
     marketplace.getEvents.mockResolvedValue([event, otherEvent]);
     marketplace.getApplications.mockResolvedValue([application, { ...application, id: "other", eventId: otherEvent.id, bandName: "Other Band" }]);
     marketplace.inviteToSlot.mockImplementation(async () => {
-      marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" }]);
+      marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(), invitedAt: "2030-02-01T12:00:00Z" }]);
     });
     await renderApplications(promoter);
     expect(content()).toContain("The Band");
@@ -398,7 +401,7 @@ describe("applications and invitations", () => {
   });
 
   it("sends a promoter-selected net percentage deal rather than the slot's terms", async () => {
-    marketplace.getApplications.mockResolvedValue([{ ...application, slotId: undefined }]);
+    marketplace.getApplications.mockResolvedValue([application]);
     await renderApplications(promoter);
     await press("Invite The Band");
     const option = renderer?.root.findByProps({ accessibilityLabel: "Offer %" });
@@ -413,8 +416,34 @@ describe("applications and invitations", () => {
     });
   });
 
+  it("offers a door split without asking for a fixed fee", async () => {
+    marketplace.getApplications.mockResolvedValue([application]);
+    await renderApplications(promoter);
+    await press("Invite The Band");
+    await act(async () => { renderer?.root.findByProps({ accessibilityLabel: "Offer Door split" }).props.onPress(); });
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Offer fee (GBP)" })).toHaveLength(0);
+    await act(async () => {
+      renderer?.root.findByProps({ accessibilityLabel: "Offer percentage" }).props.onChangeText("50");
+      renderer?.root.findByProps({ accessibilityLabel: "Offer net ticket revenue" }).props.onPress();
+    });
+    await press("Send invitation");
+    expect(marketplace.inviteToSlot).toHaveBeenCalledWith(application.id, "slot-1", {
+      type: "door_split", bandPercentage: 50, basis: "net",
+    });
+  });
+
+  it("offers no guarantee without requiring a percentage basis", async () => {
+    marketplace.getApplications.mockResolvedValue([application]);
+    await renderApplications(promoter);
+    await press("Invite The Band");
+    await act(async () => { renderer?.root.findByProps({ accessibilityLabel: "Offer No guarantee" }).props.onPress(); });
+    expect(renderer?.root.findAllByProps({ accessibilityLabel: "Offer gross ticket revenue" })).toHaveLength(0);
+    await press("Send invitation");
+    expect(marketplace.inviteToSlot).toHaveBeenCalledWith(application.id, "slot-1", { type: "no_guarantee" });
+  });
+
   it("requires gross or net when changing a fixed fee offer to a percentage", async () => {
-    marketplace.getApplications.mockResolvedValue([{ ...application, slotId: undefined }]);
+    marketplace.getApplications.mockResolvedValue([application]);
     await renderApplications(promoter);
     await press("Invite The Band");
     await act(async () => {
@@ -438,7 +467,7 @@ describe("applications and invitations", () => {
   it("shows the offered terms and refuses acceptance when they are unavailable", async () => {
     marketplace.getApplications.mockResolvedValue([{
       ...application, status: "invited", invitedAt: "2030-02-01T12:00:00Z",
-      offeredTerms: { type: "percentage_ticket_revenue", percentage: 30, basis: "net" },
+      invitation: { ...invitation(), offeredTerms: { type: "percentage_ticket_revenue", percentage: 30, basis: "net" } },
     }]);
     await renderApplications();
     expect(content()).toContain("30% of net ticket revenue");
@@ -459,7 +488,7 @@ describe("applications and invitations", () => {
   it("does not offer a second invitation while one is active", async () => {
     marketplace.getApplications.mockResolvedValue([
       application,
-      { ...application, id: "another", bandId: "band-2", status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" },
+      { ...application, id: "another", bandId: "band-2", status: "invited", invitation: invitation("another"), invitedAt: "2030-02-01T12:00:00Z" },
     ]);
     await renderApplications(promoter);
     expect(content()).toContain("No slots available for an invitation.");
@@ -467,14 +496,14 @@ describe("applications and invitations", () => {
   });
 
   it.each(["accept", "decline"] as const)("lets a band %s an invitation and refreshes", async (decision) => {
-    const invited: GigApplication = { ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" };
+    const invited: GigApplication = { ...application, status: "invited", invitation: invitation(), invitedAt: "2030-02-01T12:00:00Z" };
     marketplace.getApplications.mockResolvedValue([invited]);
     marketplace.respondToInvitation.mockImplementation(async () => {
       marketplace.getApplications.mockResolvedValue([{ ...invited, status: decision === "accept" ? "accepted" : "declined",
         respondedAt: "2030-02-02T12:00:00Z",
         ...(decision === "accept" ? { booking: {
           id: "booking-1", applicationId: application.id, eventId: event.id, eventTitle: event.title,
-          slotId: "slot-1", slotTitle: "Opening act", promoterId: promoter.id, bandId: band.id,
+          slotId: "slot-1", promoterId: promoter.id, bandId: band.id,
           bandName: band.username, startsAt: event.startsAt, financialTerms: event.slots[0].financialTerms,
           status: "confirmed" as const, confirmedAt: "2030-02-02T12:00:00Z",
         } } : {}) }]);
@@ -500,7 +529,7 @@ describe("applications and invitations", () => {
 
   it("allows declining an invitation when event details are unavailable", async () => {
     marketplace.getEvents.mockResolvedValue([]);
-    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" }]);
+    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(), invitedAt: "2030-02-01T12:00:00Z" }]);
     await renderApplications();
     expect(content()).toContain("Event details unavailable");
     await press("Decline invitation");
@@ -508,7 +537,7 @@ describe("applications and invitations", () => {
   });
 
   it("surfaces mutation failures and refreshes rather than claiming success", async () => {
-    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" }]);
+    marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(), invitedAt: "2030-02-01T12:00:00Z" }]);
     marketplace.respondToInvitation.mockRejectedValueOnce(new Error("Invitation changed"));
     await renderApplications();
     await press("Accept invitation");
@@ -536,7 +565,7 @@ describe("applications and invitations", () => {
     expect(renderer?.root.findAllByProps({ title: "Invite The Band" })).toHaveLength(0);
     await act(async () => { invite(); });
     expect(marketplace.inviteToSlot).toHaveBeenCalledOnce();
-    await act(async () => { resolveReload?.([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-02-01T12:00:00Z" }]); });
+    await act(async () => { resolveReload?.([{ ...application, status: "invited", invitation: invitation(), invitedAt: "2030-02-01T12:00:00Z" }]); });
     expect(content()).toContain("invited");
     await act(async () => { invite(); });
     expect(marketplace.inviteToSlot).toHaveBeenCalledOnce();

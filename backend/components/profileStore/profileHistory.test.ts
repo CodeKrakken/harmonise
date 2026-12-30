@@ -6,12 +6,12 @@ const event: LiveEvent = {
   id: "event", promoterId: "promoter", title: "Past show", description: "Live",
   startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
   capacity: 100, status: "completed", venueId: "venue",
-  slots: [{ id: "slot", title: "Opening", genre: "Soul", startTime: "19:00",
+  slots: [{ id: "slot", startTime: "19:00",
     durationMinutes: 45, financialTerms: { type: "no_guarantee" }, status: "filled" }],
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot", slotTitle: "Opening", promoterId: "promoter", bandId: "band",
+  slotId: "slot", promoterId: "promoter", bandId: "band",
   bandName: "Band", startsAt: event.startsAt, financialTerms: { type: "no_guarantee" },
   confirmedAt: event.startsAt, status: "confirmed",
 };

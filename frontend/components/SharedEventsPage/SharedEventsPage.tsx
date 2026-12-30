@@ -48,17 +48,17 @@ type ApplicationState =
     applications: GigApplication[];
   };
 
-function InvitationForm({ application, event, applications, disabled, onInvite }: {
+export function InvitationForm({ application, event, applications, disabled, onInvite }: {
   application: GigApplication;
   event: LiveEvent;
   applications: GigApplication[];
   disabled: boolean;
   onInvite: (offer: { slotId: string; terms: FinancialTerms }) => void;
 }) {
-  const [type, setType] = useState<"fixed_fee" | "percentage_ticket_revenue" | "guaranteed_minimum_plus_percentage">("fixed_fee");
+  const [type, setType] = useState<FinancialTerms["type"]>("fixed_fee");
   const [error, setError] = useState("");
   const slots = event.slots.filter((slot) => slot.status === "available" &&
-    !applications.some((item) => item.slotId === slot.id && (item.status === "invited" || item.status === "accepted")));
+    !applications.some((item) => item.invitation?.slotId === slot.id && (item.status === "invited" || item.status === "accepted")));
   if (slots.length === 0) return <p>No slots available for an invitation.</p>;
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,18 +70,20 @@ function InvitationForm({ application, event, applications, disabled, onInvite }
     const amount = Math.round(Number(fee) * 100);
     const percentage = Number(percentageText);
     if (!slots.some((slot) => slot.id === slotId) ||
-      (type !== "percentage_ticket_revenue" &&
+      ((type === "fixed_fee" || type === "guaranteed_minimum_plus_percentage") &&
         (!/^\d+(?:\.\d{1,2})?$/.test(fee) || !Number.isSafeInteger(amount) || amount > 2147483647)) ||
-      (type !== "fixed_fee" && (!/^\d+(?:\.\d+)?$/.test(percentageText) ||
+      (type !== "fixed_fee" && type !== "no_guarantee" && (!/^\d+(?:\.\d+)?$/.test(percentageText) ||
         !Number.isFinite(percentage) || percentage > 100 || (basis !== "gross" && basis !== "net")))) {
       setError("Choose a slot and enter valid offer terms.");
       return;
     }
     let terms: FinancialTerms;
     if (type === "fixed_fee") terms = { type, amountPence: amount };
+    else if (type === "no_guarantee") terms = { type };
     else if (basis === "gross" || basis === "net") {
-      terms = type === "percentage_ticket_revenue"
-        ? { type, percentage, basis } : { type, minimumPence: amount, percentage, basis };
+      if (type === "door_split") terms = { type, bandPercentage: percentage, basis };
+      else if (type === "percentage_ticket_revenue") terms = { type, percentage, basis };
+      else terms = { type, minimumPence: amount, percentage, basis };
     } else {
       setError("Choose gross or net.");
       return;
@@ -99,17 +101,22 @@ function InvitationForm({ application, event, applications, disabled, onInvite }
     <label>Deal
       <select value={type} onChange={(e) => {
         const value = e.target.value;
-        if (value === "fixed_fee" || value === "percentage_ticket_revenue" || value === "guaranteed_minimum_plus_percentage") setType(value);
+        if (value === "fixed_fee" || value === "percentage_ticket_revenue" ||
+          value === "guaranteed_minimum_plus_percentage" || value === "door_split" || value === "no_guarantee") setType(value);
       }}>
         <option value="fixed_fee">Fee</option>
         <option value="percentage_ticket_revenue">Percentage ticket sales</option>
         <option value="guaranteed_minimum_plus_percentage">Fee plus percentage ticket sales</option>
+        <option value="door_split">Door split</option>
+        <option value="no_guarantee">No guarantee</option>
       </select>
     </label>
-    {type !== "percentage_ticket_revenue" && <label>Fee (£)<input name="fee" type="number" min="0" step="0.01" required /></label>}
-    {type !== "fixed_fee" && <>
+    {(type === "fixed_fee" || type === "guaranteed_minimum_plus_percentage") && <label>Fee (£)<input name="fee" type="number" min="0" step="0.01" required /></label>}
+    {type !== "fixed_fee" && type !== "no_guarantee" && <>
       <label>Percentage<input name="percentage" type="number" min="0" max="100" step="any" required /></label>
-      <label>Percentage basis<select name="basis" defaultValue="gross"><option value="gross">Gross</option><option value="net">Net</option></select></label>
+      <label>Percentage basis<select name="basis" defaultValue="" required>
+        <option value="" disabled>Choose gross or net</option><option value="gross">Gross</option><option value="net">Net</option>
+      </select></label>
     </>}
     {error && <p role="alert">{error}</p>}
     <button type="submit" disabled={disabled}>Invite {application.bandName}</button>
@@ -517,7 +524,7 @@ function SharedEventsPage({
               const event = state.events.find((item) =>
                 item.id === application.eventId &&
                 (bandId ? application.bandId === bandId : item.promoterId === promoterId));
-              const slot = event?.slots.find((item) => item.id === application.slotId);
+              const slot = event?.slots.find((item) => item.id === application.invitation?.slotId);
               if (!event || (bandId && !slot && !application.booking)) {
                 return bandId ? (
                   <p role="alert" key={application.id}>
@@ -534,10 +541,10 @@ function SharedEventsPage({
                     <p>
                       Confirmed booking · {formatFinancialTerms(application.booking.financialTerms)}
                     </p>
-                  ) : application.offeredTerms ? <p>{formatFinancialTerms(application.offeredTerms)}</p> : null}
+                  ) : application.invitation ? <p>{formatFinancialTerms(application.invitation.offeredTerms)}</p> : null}
                   {bandId && application.status === "invited" && (
                     <>
-                      <button type="button" disabled={applying || !slot || !application.offeredTerms} onClick={() =>
+                      <button type="button" disabled={applying || !slot || !application.invitation} onClick={() =>
                         { void updateInvitation(application, "accept"); }}>
                         Accept invitation
                       </button>

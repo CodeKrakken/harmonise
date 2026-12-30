@@ -53,7 +53,7 @@ const INVALID_RESPONSE =
   "The change may have succeeded; refresh before retrying.";
 const INVALID_DATA = "Hasura returned invalid booking data.";
 const BOOKING_FIELDS = `
-  id application_id event_id event_title slot_id slot_title
+  id application_id event_id event_title slot_id
   promoter_id band_id band_name starts_at financial_terms confirmed_at status
   cancelled_venue_id
   event { accepted_event_venues { venue_id } }
@@ -118,7 +118,9 @@ function list(value: unknown): unknown[] {
 function terms(value: unknown): FinancialTerms {
   if (
     !isFinancialTerms(value) ||
-    validateFinancialTerms(value).length > 0
+    validateFinancialTerms(value).length > 0 ||
+    ((value.type === "percentage_ticket_revenue" || value.type === "guaranteed_minimum_plus_percentage") &&
+      value.basis !== "gross" && value.basis !== "net")
   ) {
     throw new Error(INVALID_DATA);
   }
@@ -152,8 +154,6 @@ function slotFromRow(value: unknown): PerformanceSlot {
 
   return {
     id: identifier(row.id),
-    title: "Slot",
-    genre: "Unspecified",
     startTime: startTime.slice(0, 5),
     durationMinutes: integer(row.duration_minutes),
     financialTerms: terms(row.financial_terms),
@@ -281,7 +281,6 @@ function bookingFromRow(value: unknown): ConfirmedBooking {
     eventId: identifier(row.event_id),
     eventTitle: text(row.event_title),
     slotId: identifier(row.slot_id),
-    slotTitle: text(row.slot_title),
     promoterId: identifier(row.promoter_id),
     bandId: identifier(row.band_id),
     bandName: text(row.band_name),
@@ -312,13 +311,18 @@ function applicationFromRow(value: unknown): GigApplication {
 
   const invitedAt = optionalTimestamp(row.invited_at);
   const respondedAt = optionalTimestamp(row.responded_at);
-  const offeredTerms = row.offered_terms === null ? undefined : terms(row.offered_terms);
+  const invitationRow = row.invitation === null ? undefined : record(row.invitation);
+  const invitation = invitationRow ? {
+    id: identifier(invitationRow.id),
+    eventId: identifier(invitationRow.event_id),
+    slotId: identifier(invitationRow.slot_id),
+    offeredTerms: terms(invitationRow.offered_terms),
+  } : undefined;
   const bookings = list(row.confirmed_bookings).map(bookingFromRow);
   const booking = bookings[0];
   const application: GigApplication = {
     id: identifier(row.id),
     eventId: identifier(row.event_id),
-    ...(row.slot_id === null ? {} : { slotId: identifier(row.slot_id) }),
     bandId: identifier(row.band_id),
     bandName: text(row.band_name),
     message: text(row.message),
@@ -328,26 +332,27 @@ function applicationFromRow(value: unknown): GigApplication {
     createdAt: timestamp(row.created_at),
     ...(invitedAt ? { invitedAt } : {}),
     ...(respondedAt ? { respondedAt } : {}),
-    ...(offeredTerms ? { offeredTerms } : {}),
+    ...(invitation ? { invitation } : {}),
     ...(booking ? { booking } : {}),
   };
   const matches = booking &&
     booking.applicationId === application.id &&
     booking.eventId === application.eventId &&
-    booking.slotId === application.slotId &&
+    booking.slotId === application.invitation?.slotId &&
     booking.bandId === application.bandId;
   const effectiveStatus = status === "cancelled" ? previous : status;
   const valid = effectiveStatus === "pending"
-    ? !application.slotId && !invitedAt && !respondedAt && !booking && !offeredTerms
+    ? !invitation && !invitedAt && !respondedAt && !booking
     : effectiveStatus === "invited"
-      ? !!application.slotId && !!invitedAt && !respondedAt && !booking && !!offeredTerms
+      ? !!invitation && !!invitedAt && !respondedAt && !booking
       : effectiveStatus === "accepted"
-        ? !!application.slotId && !!invitedAt && !!respondedAt && !!matches && !!offeredTerms &&
+        ? !!invitation && !!invitedAt && !!respondedAt && !!matches &&
           booking?.status === (status === "cancelled" ? "cancelled" : "confirmed")
         : !!respondedAt && !booking && (invitedAt
-          ? !!application.slotId && !!offeredTerms : !application.slotId && !offeredTerms);
+          ? !!invitation : !invitation);
 
-  if (!valid || bookings.length > 1) {
+  if (!valid || bookings.length > 1 || (invitation &&
+    (invitation.id !== application.id || invitation.eventId !== application.eventId))) {
     throw new Error(INVALID_DATA);
   }
 
@@ -452,8 +457,9 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     const response = record(await client.request<unknown>(`
       query BookingApplications {
         gig_applications {
-          id event_id slot_id band_id band_name message status status_before_cancellation
-          created_at invited_at responded_at offered_terms
+          id event_id band_id band_name message status status_before_cancellation
+          created_at invited_at responded_at
+          invitation { id event_id slot_id offered_terms }
           confirmed_bookings { ${BOOKING_FIELDS} }
         }
       }

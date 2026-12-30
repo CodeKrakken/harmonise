@@ -5,9 +5,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { ConfirmedBooking, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { ManageEventsScreen } from "./ManageEventsScreen";
+import { checkManualLocation } from "./locationService";
 import { Button } from "./theme";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("./locationService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./locationService")>(),
+  checkManualLocation: vi.fn(),
+}));
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", ScrollView: "ScrollView",
@@ -22,13 +27,13 @@ const event: LiveEvent = {
   id: "event-1", promoterId: promoter.id, title: "Existing event", description: "Live music",
   startsAt: "2030-07-01T18:00:00.000Z", location: "London", ticketPricePence: 1000,
   capacity: 100, status: "open", slots: [{
-    id: "slot-1", title: "Headliner", genre: "Jazz", startTime: "20:00",
+    id: "slot-1", startTime: "20:00",
     durationMinutes: 45, status: "available", financialTerms: { type: "fixed_fee", amountPence: 5000 },
   }],
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot-1", slotTitle: "Headliner", promoterId: promoter.id, bandId: "band",
+  slotId: "slot-1", promoterId: promoter.id, bandId: "band",
   bandName: "Confirmed Band", startsAt: event.startsAt, financialTerms: event.slots[0].financialTerms,
   status: "confirmed", confirmedAt: event.startsAt,
 };
@@ -49,6 +54,7 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(checkManualLocation).mockResolvedValue({ match: "suggested", currencyCode: "GBP", currencySymbol: "£" });
   marketplace.getEvents.mockResolvedValue([event]);
   marketplace.getDrafts.mockResolvedValue([]);
   marketplace.getConfirmedBookings.mockResolvedValue([]);
@@ -87,6 +93,7 @@ async function fillEvent(): Promise<void> {
   await enter("Description", "A night of music");
   await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
   await enter("City", "Manchester");
+  await enter("Postcode", "M1 1AE");
   await enter("Ticket price (GBP)", "12.50");
   await enter("Capacity", "200");
   await enter("Slot 1 start hour", "19");
@@ -96,6 +103,55 @@ async function fillEvent(): Promise<void> {
 }
 
 describe("native promoter event management", () => {
+  it("keeps the editor open without publishing when location validation fails", async () => {
+    vi.mocked(checkManualLocation).mockRejectedValue(new Error("Location search is unavailable. Try again."));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(content()).toContain("Location search is unavailable");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Save draft");
+    expect(marketplace.saveDraft).toHaveBeenCalledOnce();
+  });
+
+  it("unblocks the editor if the location lookup times out", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(checkManualLocation).mockImplementation((_city, _postcode, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }));
+      await render();
+      await press("Create event");
+      await fillEvent();
+      await press("Publish event");
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(content()).toContain("Location check timed out");
+      expect(marketplace.publish).not.toHaveBeenCalled();
+      expect(renderer?.root.findByProps({ title: "Publish event" }).props.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("requires explicit acknowledgement when the Worker cannot confirm a manual location", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({ match: "uncertain", currencyCode: "GBP", currencySymbol: "£" });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(content()).toContain("could not confirm");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Use unverified location");
+    await enter("Postcode", "M1 1AF");
+    await press("Publish event");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Use unverified location");
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledOnce();
+  });
+
   it("publishes the selected venue and its city, postcode and currency", async () => {
     vi.useFakeTimers();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
@@ -333,8 +389,8 @@ describe("native promoter event management", () => {
       promoterId: promoter.id, title: "New event", startsAt: "2030-07-01T18:00:00.000Z",
       ticketPricePence: 1250, capacity: 200,
       slots: [
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55, basis: "gross" } }),
+        expect.objectContaining({ status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
+        expect.objectContaining({ status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55, basis: "gross" } }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();

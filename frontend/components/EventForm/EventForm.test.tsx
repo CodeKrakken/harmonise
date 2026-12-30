@@ -26,8 +26,6 @@ function fillEvent(startsAt: string) {
     ["Location", "London"],
     ["Ticket price (£)", "12"],
     ["Capacity", "100"],
-    ["Slot title", "Opening act"],
-    ["Genre", "Soul"],
     ["Slot start time", "19:30"],
     ["Slot duration (minutes)", "45"],
     ["Fixed fee (£)", "50"],
@@ -50,6 +48,20 @@ describe("EventForm", () => {
     expect(() => readSlot(new FormData(), 1)).toThrow("Choose a valid financial arrangement.");
   });
 
+  it("preserves an unchanged legacy door split but requires a basis when changing it", () => {
+    const data = new FormData();
+    data.set("slot-1-arrangement", "door_split");
+    data.set("slot-1-bandPercentage", "55");
+    const existing = { id: "slot", startTime: "19:00",
+      durationMinutes: 45, status: "available" as const, financialTerms: { type: "door_split" as const, bandPercentage: 55 } };
+    expect(readSlot(data, 1, existing, true).financialTerms).toEqual(existing.financialTerms);
+    data.set("slot-1-bandPercentage", "60");
+    expect(() => readSlot(data, 1, existing, true)).toThrow("Choose gross or net");
+    data.set("slot-1-basis", "net");
+    expect(readSlot(data, 1, existing, true).financialTerms)
+      .toEqual({ type: "door_split", bandPercentage: 60, basis: "net" });
+  });
+
   it("publishes multiple slots with their own financial arrangements", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
@@ -57,8 +69,6 @@ describe("EventForm", () => {
     fillEvent("2027-07-14T19:00");
     await user.click(screen.getByRole("button", { name: "Add performance slot" }));
     const second = screen.getByRole("group", { name: "Performance slot 2" });
-    await user.type(within(second).getByLabelText("Slot title"), "Headline");
-    await user.type(within(second).getByLabelText("Genre"), "Jazz");
     fireEvent.change(within(second).getByLabelText("Slot start time"), { target: { value: "21:00" } });
     await user.type(within(second).getByLabelText("Slot duration (minutes)"), "60");
     await user.selectOptions(within(second).getByLabelText("Financial arrangement"), "door_split");
@@ -66,8 +76,8 @@ describe("EventForm", () => {
     await user.click(screen.getByRole("button", { name: "Publish event" }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
       slots: [
-        expect.objectContaining({ title: "Opening act", financialTerms: { type: "fixed_fee", amountPence: 5000 } }),
-        expect.objectContaining({ title: "Headline", genre: "Jazz", financialTerms: { type: "door_split", bandPercentage: 60 } }),
+        expect.objectContaining({ startTime: "19:30", financialTerms: { type: "fixed_fee", amountPence: 5000 } }),
+        expect.objectContaining({ startTime: "21:00", financialTerms: { type: "door_split", bandPercentage: 60 } }),
       ],
     }));
   });
@@ -82,7 +92,7 @@ describe("EventForm", () => {
       .getByRole("button", { name: "Remove performance slot 2" }));
     await user.click(screen.getByRole("button", { name: "Publish event" }));
     expect(onSubmit.mock.calls[0][0].slots).toHaveLength(1);
-    expect(onSubmit.mock.calls[0][0].slots[0].title).toBe("Opening act");
+    expect(onSubmit.mock.calls[0][0].slots[0].startTime).toBe("19:30");
   });
 
   it("submits summer times as London instants", async () => {
@@ -196,14 +206,6 @@ describe("EventForm", () => {
       { target: { value: "100" } },
     );
     fireEvent.change(
-      screen.getByLabelText("Slot title"),
-      { target: { value: "Opening act" } },
-    );
-    fireEvent.change(
-      screen.getByLabelText("Genre"),
-      { target: { value: "Soul" } },
-    );
-    fireEvent.change(
       screen.getByLabelText("Slot start time"),
       { target: { value: "19:30" } },
     );
@@ -229,7 +231,7 @@ describe("EventForm", () => {
         capacity: 100,
         slots: [
           expect.objectContaining({
-            title: "Opening act",
+            startTime: "19:30",
             financialTerms: {
               type: "fixed_fee",
               amountPence: 5000,
@@ -258,16 +260,12 @@ describe("EventForm", () => {
       status: "open",
       slots: [{
         id: "slot-1",
-        title: "Headline act",
-        genre: "Soul",
         startTime: "19:30",
         durationMinutes: 45,
         financialTerms: { type: "fixed_fee", amountPence: 5000 },
         status: "filled",
       }, {
         id: "slot-2",
-        title: "Opening act",
-        genre: "Soul",
         startTime: "18:30",
         durationMinutes: 30,
         financialTerms: { type: "no_guarantee" },
@@ -320,8 +318,6 @@ describe("EventForm", () => {
       slots: [
         {
           id: "fixed",
-          title: "Fixed",
-          genre: "Soul",
           startTime: "18:00",
           durationMinutes: 30,
           financialTerms: { type: "fixed_fee", amountPence: 5000 },
@@ -329,8 +325,6 @@ describe("EventForm", () => {
         },
         {
           id: "percentage",
-          title: "Percentage",
-          genre: "Soul",
           startTime: "18:30",
           durationMinutes: 30,
           financialTerms: {
@@ -341,8 +335,6 @@ describe("EventForm", () => {
         },
         {
           id: "door",
-          title: "Door split",
-          genre: "Soul",
           startTime: "19:00",
           durationMinutes: 30,
           financialTerms: { type: "door_split", bandPercentage: 60 },
@@ -350,8 +342,6 @@ describe("EventForm", () => {
         },
         {
           id: "guaranteed",
-          title: "Guaranteed",
-          genre: "Soul",
           startTime: "19:30",
           durationMinutes: 30,
           financialTerms: {
@@ -363,8 +353,6 @@ describe("EventForm", () => {
         },
         {
           id: "none",
-          title: "No guarantee",
-          genre: "Soul",
           startTime: "20:00",
           durationMinutes: 30,
           financialTerms: { type: "no_guarantee" },
@@ -502,14 +490,6 @@ describe("EventForm", () => {
       fireEvent.change(
         screen.getByLabelText("Capacity"),
         { target: { value: "100" } },
-      );
-      fireEvent.change(
-        screen.getByLabelText("Slot title"),
-        { target: { value: "Opening act" } },
-      );
-      fireEvent.change(
-        screen.getByLabelText("Genre"),
-        { target: { value: "Soul" } },
       );
       fireEvent.change(
         screen.getByLabelText("Slot start time"),

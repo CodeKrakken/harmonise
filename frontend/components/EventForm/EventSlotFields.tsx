@@ -28,7 +28,12 @@ export function readSlot(
       financialTerms = { type: "percentage_ticket_revenue", percentage: Number(value("percentage")), ...percentageBasis };
       break;
     case "door_split":
-      financialTerms = { type: "door_split", bandPercentage: Number(value("bandPercentage")) };
+      if (shared && basis !== "gross" && basis !== "net" && (basis !== "" ||
+        existing?.financialTerms.type !== "door_split" || existing.financialTerms.basis ||
+        existing.financialTerms.bandPercentage !== Number(value("bandPercentage")))) {
+        throw new Error("Choose gross or net.");
+      }
+      financialTerms = { type: "door_split", bandPercentage: Number(value("bandPercentage")), ...percentageBasis };
       break;
     case "guaranteed_minimum_plus_percentage":
       financialTerms = { type: "guaranteed_minimum_plus_percentage", minimumPence: pence("minimum"), percentage: Number(value("percentage")), ...percentageBasis };
@@ -44,7 +49,6 @@ export function readSlot(
   }
   return {
     id: existing?.id ?? crypto.randomUUID(),
-    title: shared ? "Slot" : value("title").trim(), genre: shared ? "Unspecified" : value("genre").trim(),
     startTime: value("startTime"), durationMinutes: Number(value("duration")),
     financialTerms, status: existing?.status ?? "available",
   };
@@ -72,8 +76,6 @@ export function EventSlotFields({
   const terms = initialSlot?.financialTerms;
   return <fieldset>
     <legend>Performance slot {number}</legend>
-    {!shared && <label>Slot title<input name={name("title")} defaultValue={initialSlot?.title} required /></label>}
-    {!shared && <label>Genre<input name={name("genre")} defaultValue={initialSlot?.genre} required /></label>}
     <label>Slot start time<input name={name("startTime")} type="time" defaultValue={initialSlot?.startTime} required /></label>
     <label>Slot duration (minutes)<input name={name("duration")} type="number" min="1" step="1" defaultValue={initialSlot?.durationMinutes} required /></label>
     <label>Financial arrangement
@@ -92,9 +94,14 @@ export function EventSlotFields({
         {arrangement === "guaranteed_minimum_plus_percentage" &&
           <label>Guaranteed minimum (£)<input name={name("minimum")} type="number" min="0" step="0.01" defaultValue={terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : undefined} required /></label>}
         <label>Revenue percentage (%)<input name={name("percentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.percentage : undefined} required /></label>
-        {shared && <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.basis ?? "gross" : "gross"}><option value="gross">Gross</option><option value="net">Net</option></select></label>}
+        {shared && <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.basis ?? "" : ""} required><option value="">Choose gross or net</option><option value="gross">Gross</option><option value="net">Net</option></select></label>}
       </>}
-    {arrangement === "door_split" && <label>Band door percentage (%)<input name={name("bandPercentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "door_split" ? terms.bandPercentage : undefined} required /></label>}
+    {arrangement === "door_split" && <>
+      <label>Band door percentage (%)<input name={name("bandPercentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "door_split" ? terms.bandPercentage : undefined} required /></label>
+      {shared && <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "door_split" ? terms.basis ?? "" : ""}>
+        <option value="">Not specified</option><option value="gross">Gross</option><option value="net">Net</option>
+      </select></label>}
+    </>}
     {arrangement === "no_guarantee" && <p>No minimum payment is guaranteed.</p>}
     {removable && <button type="button" onClick={onRemove}>Remove performance slot {number}</button>}
   </fieldset>;

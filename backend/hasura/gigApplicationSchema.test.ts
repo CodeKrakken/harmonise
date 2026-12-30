@@ -140,4 +140,149 @@ describe("gig-level application migration", () => {
     );
     expect(booking.rows[0]).toEqual({ slot_title: "Performance slot", financial_terms: { type: "fixed_fee", amountPence: 10000 } });
   });
+
+  it("preserves historical door splits while requiring a basis for new or changed deals", async () => {
+    const eventId = "77777777-7777-4777-8777-777777777777";
+    const slot = "88888888-8888-4888-8888-888888888881";
+    const spare = "88888888-8888-4888-8888-888888888882";
+    const newSlot = "88888888-8888-4888-8888-888888888883";
+    const application = "99999999-9999-4999-8999-999999999999";
+    const legacy = { type: "door_split", bandPercentage: 50 };
+    const payload = [slot, spare].map((id) => ({
+      id, startTime: "20:00", durationMinutes: 45, financialTerms: legacy, status: "available",
+    }));
+    await db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json)`,
+    [eventId, JSON.stringify(payload), session("promoter")]);
+    await db.query("SELECT * FROM public.apply_to_event($1, $2, '', $3::json)",
+      [application, eventId, session("band1")]);
+    await db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+      [application, slot, JSON.stringify({ type: "fixed_fee", amountPence: 5000 }), session("promoter")]);
+    await db.query("UPDATE public.gig_applications SET offered_terms = $2::jsonb WHERE id = $1",
+      [application, JSON.stringify(legacy)]);
+
+    await migration("1796750000000_door_split_basis");
+    await db.query("UPDATE public.performance_slots SET financial_terms = financial_terms WHERE id = $1", [spare]);
+    await expect(db.query("UPDATE public.performance_slots SET financial_terms = $2::jsonb WHERE id = $1",
+      [spare, JSON.stringify({ ...legacy, bandPercentage: 60 })])).rejects.toThrow("Choose gross or net");
+    await expect(db.query("UPDATE public.gig_applications SET offered_terms = $2::jsonb WHERE id = $1",
+      [application, JSON.stringify({ ...legacy, basis: "invalid" })])).rejects.toThrow("Choose gross or net");
+    const insertSlot = (terms: unknown) => db.query(`INSERT INTO public.performance_slots
+      (id, event_id, start_time, duration_minutes, financial_terms, status)
+      VALUES ($1, $2, '21:00', 45, $3::jsonb, 'available')`, [newSlot, eventId, JSON.stringify(terms)]);
+    await expect(insertSlot(legacy)).rejects.toThrow("Choose gross or net");
+    await insertSlot({ ...legacy, basis: "net" });
+    await db.query("UPDATE public.performance_slots SET financial_terms = $2::jsonb WHERE id = $1",
+      [spare, JSON.stringify({ ...legacy, basis: "gross" })]);
+    await db.query("SELECT * FROM public.respond_to_invitation($1, 'accept', $2::json)",
+      [application, session("band1")]);
+    const booking = await db.query("SELECT financial_terms FROM public.confirmed_bookings WHERE application_id = $1", [application]);
+    expect(booking.rows).toEqual([{ financial_terms: legacy }]);
+    await db.exec("BEGIN");
+    try {
+      await db.exec(await readFile("hasura/migrations/default/1796750000000_door_split_basis/down.sql", "utf8"));
+      await db.query("UPDATE public.performance_slots SET financial_terms = $2::jsonb WHERE id = $1",
+        [spare, JSON.stringify(legacy)]);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+
+  it("removes booking slot titles and continues to create correct booking snapshots", async () => {
+    const oldBookingCount = (await db.query("SELECT id FROM public.confirmed_bookings")).rows.length;
+    await migration("1796760000000_remove_booking_slot_title");
+    const columns = await db.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'confirmed_bookings' AND column_name = 'slot_title'`);
+    expect(columns.rows).toHaveLength(0);
+    expect((await db.query("SELECT id FROM public.confirmed_bookings")).rows).toHaveLength(oldBookingCount);
+    const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const slot = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const application = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const offer = { type: "percentage_ticket_revenue", percentage: 30, basis: "net" };
+    await db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json)`, [eventId,
+      JSON.stringify([{ id: slot, startTime: "20:00", durationMinutes: 45,
+        financialTerms: { type: "fixed_fee", amountPence: 5000 }, status: "available" }]), session("promoter")]);
+    await db.query("SELECT * FROM public.apply_to_event($1, $2, '', $3::json)",
+      [application, eventId, session("band1")]);
+    await db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+      [application, slot, JSON.stringify(offer), session("promoter")]);
+    await db.query("SELECT * FROM public.respond_to_invitation($1, 'accept', $2::json)",
+      [application, session("band1")]);
+    const booking = await db.query("SELECT slot_id, financial_terms FROM public.confirmed_bookings WHERE application_id = $1", [application]);
+    expect(booking.rows).toEqual([{ slot_id: slot, financial_terms: offer }]);
+    await expect(db.exec(await readFile("hasura/migrations/default/1796760000000_remove_booking_slot_title/down.sql", "utf8")))
+      .rejects.toThrow("Booking slot titles cannot be restored");
+  });
+
+  it("separates invitations from gig-level applications and preserves existing offers", async () => {
+    const previous = await db.query("SELECT id, event_id, slot_id, offered_terms FROM public.gig_applications WHERE slot_id IS NOT NULL ORDER BY id");
+    await db.exec("CREATE FUNCTION harmonise_test.assert_cancellable(uuid, uuid) RETURNS void LANGUAGE sql AS 'SELECT'");
+    await expect(migration("1796770000000_separate_gig_invitations"))
+      .rejects.toThrow("Controlled-test provenance and cleanup must be migrated");
+    expect((await db.query("SELECT id, event_id, slot_id, offered_terms FROM public.gig_applications WHERE slot_id IS NOT NULL ORDER BY id")).rows)
+      .toEqual(previous.rows);
+    await db.exec("DROP FUNCTION harmonise_test.assert_cancellable(uuid, uuid)");
+    await migration("1796770000000_separate_gig_invitations");
+    const columns = await db.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'gig_applications'
+        AND column_name IN ('slot_id', 'offered_terms')`);
+    expect(columns.rows).toHaveLength(0);
+    expect((await db.query("SELECT id, event_id, slot_id, offered_terms FROM public.gig_invitations ORDER BY id")).rows)
+      .toEqual(previous.rows);
+
+    const eventId = "abcdabcd-abcd-4abc-8abc-abcdabcdabcd";
+    const slot = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const application = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const offer = { type: "percentage_ticket_revenue", percentage: 30, basis: "net" };
+    await db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json)`, [eventId,
+      JSON.stringify([{ id: slot, startTime: "20:00", durationMinutes: 45,
+        financialTerms: { type: "fixed_fee", amountPence: 5000 }, status: "available" }]), session("promoter")]);
+    const applied = await db.query("SELECT * FROM public.apply_to_event($1, $2, '', $3::json)",
+      [application, eventId, session("band1")]);
+    expect(applied.rows[0]).not.toHaveProperty("slot_id");
+    expect((await db.query("SELECT * FROM public.gig_invitations WHERE id = $1", [application])).rows).toHaveLength(0);
+    await expect(db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+      [application, slot, JSON.stringify(offer), session("band2")])).rejects.toThrow("does not belong");
+    await db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+      [application, slot, JSON.stringify(offer), session("promoter")]);
+    expect((await db.query("SELECT slot_id, offered_terms FROM public.gig_invitations WHERE id = $1", [application])).rows)
+      .toEqual([{ slot_id: slot, offered_terms: offer }]);
+    await expect(db.query("UPDATE public.gig_invitations SET offered_terms = $2::jsonb WHERE id = $1",
+      [application, JSON.stringify({ type: "fixed_fee", amountPence: 0 })]))
+      .rejects.toThrow("Invitation details cannot be changed");
+    await expect(db.query("SELECT * FROM public.respond_to_invitation($1, 'accept', $2::json)",
+      [application, session("band2")])).rejects.toThrow("does not belong");
+    await db.query("SELECT * FROM public.respond_to_invitation($1, 'accept', $2::json)", [application, session("band1")]);
+    expect((await db.query("SELECT slot_id, financial_terms FROM public.confirmed_bookings WHERE application_id = $1", [application])).rows)
+      .toEqual([{ slot_id: slot, financial_terms: offer }]);
+  });
+
+  it("accepts door splits with a basis and no-guarantee offers", async () => {
+    const eventId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const slotIds = ["eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2"];
+    const applicationIds = ["ffffffff-ffff-4fff-8fff-fffffffffff1", "ffffffff-ffff-4fff-8fff-fffffffffff2"];
+    const payload = slotIds.map((id) => ({ id, startTime: "20:00", durationMinutes: 45,
+      financialTerms: { type: "fixed_fee", amountPence: 5000 }, status: "available" }));
+    await db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, $2::jsonb, $3::json)`,
+    [eventId, JSON.stringify(payload), session("promoter")]);
+    for (const [index, id] of applicationIds.entries()) {
+      await db.query("SELECT * FROM public.apply_to_event($1, $2, '', $3::json)",
+        [id, eventId, session(`band${index + 1}`)]);
+    }
+    const doorSplit = { type: "door_split", bandPercentage: 50, basis: "net" };
+    await expect(db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+      [applicationIds[0], slotIds[0], JSON.stringify({ type: "door_split", bandPercentage: 50 }), session("promoter")]))
+      .rejects.toThrow("valid invitation terms");
+    for (const [index, offer] of [doorSplit, { type: "no_guarantee" }].entries()) {
+      await db.query("SELECT * FROM public.invite_to_slot($1, $2, $3::jsonb, $4::json)",
+        [applicationIds[index], slotIds[index], JSON.stringify(offer), session("promoter")]);
+      await db.query("SELECT * FROM public.respond_to_invitation($1, 'accept', $2::json)",
+        [applicationIds[index], session(`band${index + 1}`)]);
+      expect((await db.query("SELECT financial_terms FROM public.confirmed_bookings WHERE application_id = $1",
+        [applicationIds[index]])).rows).toEqual([{ financial_terms: offer }]);
+    }
+  });
 });

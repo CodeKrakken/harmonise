@@ -338,7 +338,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const details = (gig: Gig) => {
     const event = gig.event;
     const canApply = event?.status === "open" && gig.applications.length === 0 && gig.bookings.length === 0;
-    const terms = gig.bookings[0]?.financialTerms ?? gig.applications.find((item) => item.offeredTerms)?.offeredTerms;
+    const terms = gig.bookings[0]?.financialTerms ?? gig.applications.find((item) => item.invitation)?.invitation?.offeredTerms;
     const editingApplication = applicationOpenFor === gig.id && canApply && draft?.gigId === gig.id;
     return <>
       {!event && <Text pointerEvents="none" style={themeStyles.secondaryText}>Current event details unavailable.</Text>}

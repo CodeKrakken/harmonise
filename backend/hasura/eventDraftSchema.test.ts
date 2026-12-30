@@ -24,6 +24,7 @@ describe("private incomplete gig drafts", () => {
       "1796630000000_event_cancellation", "1796650000000_percentage_basis",
       "1796660000000_gig_applications", "1796670000000_private_event_drafts", "1796680000000_remove_slot_labels",
       "1796720000000_require_percentage_basis", "1796730000000_optional_draft_percentage_basis",
+      "1796740000000_require_published_slots",
     ]) await migration(name);
     await db.exec(`
       INSERT INTO public.user_accounts (id, email, name, account_type) VALUES
@@ -105,6 +106,45 @@ describe("private incomplete gig drafts", () => {
     expect(result.rows).toEqual([{ status: "open", title: "Show", draft_data: null }]);
     expect((await db.query("SELECT * FROM public.performance_slots WHERE event_id = $1", [draftId])).rows).toHaveLength(1);
     await expect(save(draftId, {}, "promoter")).rejects.toThrow("unavailable");
+  });
+
+  it("rejects a slotless publication without changing the saved draft", async () => {
+    const id = "77777777-7777-4777-8777-777777777779";
+    await save(id, { title: "Partial" }, "promoter");
+    await expect(db.query(`SELECT * FROM public.publish_event_draft($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, '[]'::jsonb, $2::json)`, [id, session("promoter")]))
+      .rejects.toThrow("Add a performance slot");
+    const saved = await db.query("SELECT status, draft_data FROM public.events WHERE id = $1", [id]);
+    expect(saved.rows).toEqual([{ status: "draft", draft_data: { title: "Partial" } }]);
+  });
+
+  it("also rejects a slotless direct publication atomically", async () => {
+    const id = "77777777-7777-4777-8777-777777777781";
+    await expect(db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+      '2030-07-14T19:00:00Z', 'London', 0, 100, '[]'::jsonb, $2::json)`, [id, session("promoter")]))
+      .rejects.toThrow("Add a performance slot");
+    const event = await db.query("SELECT id FROM public.events WHERE id = $1", [id]);
+    expect(event.rows).toHaveLength(0);
+  });
+
+  it("restores the previous draft publication behavior on rollback", async () => {
+    const id = "77777777-7777-4777-8777-777777777780";
+    await db.exec("BEGIN");
+    try {
+      await db.exec(await readFile("hasura/migrations/default/1796740000000_require_published_slots/down.sql", "utf8"));
+      await save(id, {}, "promoter");
+      await db.query(`SELECT * FROM public.publish_event_draft($1, 'Show', 'Live',
+        '2030-07-14T19:00:00Z', 'London', 0, 100, '[]'::jsonb, $2::json)`, [id, session("promoter")]);
+      const event = await db.query("SELECT status FROM public.events WHERE id = $1", [id]);
+      expect(event.rows).toEqual([{ status: "open" }]);
+      const directId = "77777777-7777-4777-8777-777777777782";
+      await db.query(`SELECT * FROM public.publish_event($1, 'Show', 'Live',
+        '2030-07-14T19:00:00Z', 'London', 0, 100, '[]'::jsonb, $2::json)`, [directId, session("promoter")]);
+      expect((await db.query("SELECT status FROM public.events WHERE id = $1", [directId])).rows)
+        .toEqual([{ status: "open" }]);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
   });
 
   it("tracks the draft-to-booking workflow through controlled-test wrappers", async () => {

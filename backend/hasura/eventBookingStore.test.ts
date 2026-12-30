@@ -16,8 +16,6 @@ const event: LiveEvent = {
   status: "open",
   slots: [{
     id: "33333333-3333-4333-8333-333333333333",
-    title: "Slot",
-    genre: "Unspecified",
     startTime: "19:30",
     durationMinutes: 45,
     financialTerms: { type: "fixed_fee", amountPence: 5000 },
@@ -61,7 +59,6 @@ const bookingRow = {
   event_id: event.id,
   event_title: "Show",
   slot_id: event.slots[0].id,
-  slot_title: "Opening",
   promoter_id: "promoter",
   band_id: "band",
   band_name: "Band",
@@ -76,7 +73,6 @@ const bookingRow = {
 const applicationRow = {
   id: applicationId,
   event_id: event.id,
-  slot_id: null,
   band_id: "band",
   band_name: "Band",
   message: "We would love to play.",
@@ -85,7 +81,7 @@ const applicationRow = {
   created_at: timestamp,
   invited_at: null,
   responded_at: null,
-  offered_terms: null,
+  invitation: null,
   confirmed_bookings: [],
 };
 
@@ -206,11 +202,22 @@ describe("createEventBookingStore", () => {
     await expect(createEventBookingStore(draft.client).getDrafts())
       .rejects.toThrow("Hasura returned invalid booking data.");
     const invitation = createClient({ gig_applications: [{
-      ...applicationRow, status: "invited", slot_id: event.slots[0].id,
-      invited_at: timestamp, offered_terms: { type: "percentage_ticket_revenue", percentage: 30, basis: "invalid" },
+      ...applicationRow, status: "invited", invited_at: timestamp,
+      invitation: { id: applicationId, event_id: event.id, slot_id: event.slots[0].id,
+        offered_terms: { type: "percentage_ticket_revenue", percentage: 30, basis: "invalid" } },
     }] });
     await expect(createEventBookingStore(invitation.client).getApplications())
       .rejects.toThrow("Hasura returned invalid booking data.");
+  });
+
+  it.each([
+    { type: "percentage_ticket_revenue", percentage: 30 },
+    { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 30 },
+  ])("rejects published percentage terms without a basis", async (financialTerms) => {
+    const { client } = createClient({ events: [{
+      ...eventRow, performance_slots: [{ ...eventRow.performance_slots[0], financial_terms: financialTerms }],
+    }] });
+    await expect(createEventBookingStore(client).getEvents()).rejects.toThrow("Hasura returned invalid booking data.");
   });
 
   it("maps accepted venue relationships onto their events", async () => {
@@ -266,16 +273,16 @@ describe("createEventBookingStore", () => {
           id: secondApplicationId,
           status: "invited",
           invited_at: timestamp,
-          slot_id: event.slots[0].id,
-          offered_terms: slotRow.financial_terms,
+          invitation: { id: secondApplicationId, event_id: event.id,
+            slot_id: event.slots[0].id, offered_terms: slotRow.financial_terms },
         },
         {
           ...applicationRow,
           status: "accepted",
           invited_at: timestamp,
           responded_at: timestamp,
-          slot_id: event.slots[0].id,
-          offered_terms: slotRow.financial_terms,
+          invitation: { id: applicationId, event_id: event.id,
+            slot_id: event.slots[0].id, offered_terms: slotRow.financial_terms },
           confirmed_bookings: [bookingRow],
         },
         {
@@ -327,7 +334,6 @@ describe("createEventBookingStore", () => {
         eventId: event.id,
         eventTitle: "Show",
         slotId: event.slots[0].id,
-        slotTitle: "Opening",
         promoterId: "promoter",
         bandId: "band",
         bandName: "Band",
@@ -353,8 +359,8 @@ describe("createEventBookingStore", () => {
         status_before_cancellation: "accepted",
         invited_at: timestamp,
         responded_at: timestamp,
-        slot_id: event.slots[0].id,
-        offered_terms: slotRow.financial_terms,
+        invitation: { id: applicationId, event_id: event.id,
+          slot_id: event.slots[0].id, offered_terms: slotRow.financial_terms },
         confirmed_bookings: [cancelledBooking],
       }],
     });
@@ -630,7 +636,6 @@ describe("createEventBookingStore", () => {
       slots: [{
         ...event.slots[0],
         id: "66666666-6666-4666-8666-666666666666",
-        title: "Headline",
       }],
     };
     const { client, request } = createClient({

@@ -6,11 +6,11 @@ object_relationships:
     using:
       foreign_key_constraint_on: event_id
 array_relationships:
-  - name: applications
+  - name: invitations
     using:
       manual_configuration:
         remote_table:
-          name: gig_applications
+          name: gig_invitations
           schema: public
         column_mapping:
           id: slot_id
@@ -61,9 +61,10 @@ select_permissions:
                           _eq: X-Hasura-User-Id
                       - account_type:
                           _neq: band
-              - applications:
-                  _and:
-                    - band_id:
-                        _eq: X-Hasura-User-Id
-                    - invited_at:
-                        _is_null: false
+              - invitations:
+                  application:
+                    _and:
+                      - band_id:
+                          _eq: X-Hasura-User-Id
+                      - invited_at:
+                          _is_null: false

@@ -87,6 +87,7 @@ export type FinancialTerms =
   | {
       type: "door_split";
       bandPercentage: number;
+      basis?: "gross" | "net";
     }
   | {
       type: "guaranteed_minimum_plus_percentage";
@@ -100,8 +101,6 @@ export type FinancialTerms =
 
 export type PerformanceSlot = {
   id: string;
-  title: string;
-  genre: string;
   startTime: string;
   durationMinutes: number;
   financialTerms: FinancialTerms;
@@ -211,7 +210,6 @@ export type VenueBookingRequest = {
 
 export type EventFilters = {
   location?: string;
-  genre?: string;
   date?: string;
 };
 
@@ -221,7 +219,6 @@ export type ConfirmedBooking = {
   eventId: string;
   eventTitle: string;
   slotId: string;
-  slotTitle: string;
   promoterId: string;
   bandId: string;
   bandName: string;
@@ -254,10 +251,16 @@ export type Review = {
   createdAt: string;
 };
 
+export type GigInvitation = {
+  id: string;
+  eventId: string;
+  slotId: string;
+  offeredTerms: FinancialTerms;
+};
+
 export type GigApplication = {
   id: string;
   eventId: string;
-  slotId?: string;
   bandId: string;
   bandName: string;
   message: string;
@@ -266,7 +269,7 @@ export type GigApplication = {
   createdAt: string;
   invitedAt?: string;
   respondedAt?: string;
-  offeredTerms?: FinancialTerms;
+  invitation?: GigInvitation;
   booking?: ConfirmedBooking;
 };
 

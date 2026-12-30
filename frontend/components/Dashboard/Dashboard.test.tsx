@@ -40,8 +40,6 @@ const venue: LocalAccount = {
 
 const slot = {
   id: "slot-1",
-  title: "Opening act",
-  genre: "Soul",
   startTime: "19:30",
   durationMinutes: 45,
   financialTerms: {
@@ -86,7 +84,6 @@ function makeBooking(
     eventId: event.id,
     eventTitle: event.title,
     slotId: slot.id,
-    slotTitle: slot.title,
     promoterId: event.promoterId,
     bandId: band.id,
     bandName: band.username,
@@ -106,7 +103,6 @@ function makeApplication(
   const base = {
     id,
     eventId: event.id,
-    slotId: slot.id,
     bandId: band.id,
     bandName: band.username,
     message: "",
@@ -122,6 +118,7 @@ function makeApplication(
       return {
         ...base,
         status,
+        invitation: { id, eventId: event.id, slotId: slot.id, offeredTerms: slot.financialTerms },
         invitedAt: "2026-01-02T12:00:00.000Z",
       };
     case "declined":
@@ -134,6 +131,7 @@ function makeApplication(
       return {
         ...base,
         status,
+        invitation: { id, eventId: event.id, slotId: slot.id, offeredTerms: slot.financialTerms },
         invitedAt: "2026-01-02T12:00:00.000Z",
         respondedAt: "2026-01-03T12:00:00.000Z",
         booking: makeBooking(event, id),

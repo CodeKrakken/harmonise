@@ -22,7 +22,7 @@ type Action = "invite" | "accept" | "decline";
 type OfferDraft = {
   applicationId: string;
   slotId: string;
-  type: "fixed_fee" | "percentage_ticket_revenue" | "guaranteed_minimum_plus_percentage";
+  type: FinancialTerms["type"];
   fee: string;
   percentage: string;
   basis?: "gross" | "net";
@@ -44,8 +44,9 @@ function offerDraft(applicationId: string, slot: PerformanceSlot): OfferDraft {
 }
 
 function parseOffer(draft: OfferDraft): FinancialTerms {
+  if (draft.type === "no_guarantee") return { type: "no_guarantee" };
   let amount = 0;
-  if (draft.type !== "percentage_ticket_revenue") {
+  if (draft.type === "fixed_fee" || draft.type === "guaranteed_minimum_plus_percentage") {
     if (!/^\d+(?:\.\d{1,2})?$/.test(draft.fee.trim())) throw new Error("Enter a valid fee in pounds.");
     amount = Math.round(Number(draft.fee) * 100);
     if (!Number.isSafeInteger(amount) || amount > 2147483647) throw new Error("Fee is too large.");
@@ -55,6 +56,7 @@ function parseOffer(draft: OfferDraft): FinancialTerms {
   const percentage = Number(draft.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
   if (!draft.basis) throw new Error("Choose gross or net ticket revenue.");
+  if (draft.type === "door_split") return { type: "door_split", bandPercentage: percentage, basis: draft.basis };
   return draft.type === "percentage_ticket_revenue"
     ? { type: draft.type, percentage, basis: draft.basis }
     : { type: draft.type, minimumPence: amount, percentage, basis: draft.basis };
@@ -142,16 +144,16 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
     if (working.current || !accountId || data.accountId !== accountId || data.role !== role || data.status !== "loaded") return;
     const current = data.applications.find((item) => item.id === application.id);
     const event = data.events.find((item) => item.id === application.eventId);
-    const slot = event?.slots.find((item) => item.id === (action === "invite" ? draft?.slotId : application.slotId));
+    const slot = event?.slots.find((item) => item.id === (action === "invite" ? draft?.slotId : application.invitation?.slotId));
     const hasOtherInvitation = data.applications.some((item) =>
-      !!slot && item.slotId === slot.id && item.id !== application.id &&
+      !!slot && item.invitation?.slotId === slot.id && item.id !== application.id &&
       (item.status === "invited" || item.status === "accepted"));
     if (!current) return;
     if (action === "invite"
       ? role !== "promoter" || event?.promoterId !== accountId || event.status !== "open" ||
         !draft || draft.applicationId !== current.id || slot?.status !== "available" || current.status !== "pending" || hasOtherInvitation
       : role !== "band" || current.bandId !== accountId || current.status !== "invited" ||
-        (action === "accept" && (event?.status !== "open" || slot?.status !== "available" || !current.offeredTerms))) return;
+        (action === "accept" && (event?.status !== "open" || slot?.status !== "available" || !current.invitation))) return;
     let terms: FinancialTerms | undefined;
     if (action === "invite" && draft) {
       try { terms = parseOffer(draft); }
@@ -215,7 +217,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
   const invitationEditor = (application: GigApplication, event: LiveEvent) => {
     const available = event.slots.filter((candidate) => candidate.status === "available" &&
       !(state.status === "loaded" && state.applications.some((item) =>
-        item.slotId === candidate.id && (item.status === "invited" || item.status === "accepted"))));
+        item.invitation?.slotId === candidate.id && (item.status === "invited" || item.status === "accepted"))));
     if (offer?.applicationId !== application.id) return available.length > 0
       ? <Button color={colors.primary} title={`Invite ${application.bandName}`}
           accessibilityLabel={`Invite ${application.bandName} for ${event.title}`} disabled={busy}
@@ -237,11 +239,17 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           style={styles.invitationButton} fitText disabled={busy}
           onPress={() => setOffer((current) => current?.applicationId === application.id ? { ...current, type } : current)} />)}
       </View>
-      {draft.type !== "percentage_ticket_revenue" && <TextInput style={themeStyles.input}
+      <View style={styles.invitationRow}>
+        {([["door_split", "Door split"], ["no_guarantee", "No guarantee"]] as const).map(([type, label]) =>
+          <Button key={type} color={colors.card} title={label} accessibilityLabel={`Offer ${label}`}
+            accessibilityState={{ selected: draft.type === type }} style={styles.invitationButton} fitText disabled={busy}
+            onPress={() => setOffer((current) => current?.applicationId === application.id ? { ...current, type } : current)} />)}
+      </View>
+      {(draft.type === "fixed_fee" || draft.type === "guaranteed_minimum_plus_percentage") && <TextInput style={themeStyles.input}
         accessibilityLabel="Offer fee (GBP)" placeholder="Fee (GBP)" placeholderTextColor={colors.secondaryText}
         keyboardType="decimal-pad" value={draft.fee} editable={!busy}
         onChangeText={(fee) => setOffer((current) => current?.applicationId === application.id ? { ...current, fee } : current)} />}
-      {draft.type !== "fixed_fee" && <>
+      {draft.type !== "fixed_fee" && draft.type !== "no_guarantee" && <>
         <TextInput style={themeStyles.input} accessibilityLabel="Offer percentage" placeholder="Percentage"
           placeholderTextColor={colors.secondaryText} keyboardType="decimal-pad" value={draft.percentage} editable={!busy}
           onChangeText={(percentage) => setOffer((current) => current?.applicationId === application.id ? { ...current, percentage } : current)} />
@@ -298,7 +306,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
         if (row.kind === "booking") return bookingRow(row.booking);
         const application = row.application;
         const event = state.events.find((item) => item.id === application.eventId);
-        const slot = event?.slots.find((item) => item.id === application.slotId);
+        const slot = event?.slots.find((item) => item.id === application.invitation?.slotId);
         const context = `${event?.title ?? application.booking?.eventTitle ?? "unavailable event"}${slot ? `, ${slot.startTime}` : ""}`;
         if (promoterGigList) {
           if (role !== "promoter" || !eventId || event?.promoterId !== accountId) return null;
@@ -336,7 +344,7 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
               {confirmedAt && Number.isFinite(Date.parse(confirmedAt)) && <Text pointerEvents="none" style={themeStyles.secondaryText}>
                 Confirmed at {formatShortDateTime(confirmedAt)}
               </Text>}
-              {application.slotId && !slot && <Text pointerEvents="none" style={themeStyles.error}>Slot details unavailable.</Text>}
+              {application.invitation && !slot && <Text pointerEvents="none" style={themeStyles.error}>Slot details unavailable.</Text>}
               {application.status === "pending" && event.status === "open" && invitationEditor(application, event)}
             </View>}
           </View>;
@@ -357,16 +365,16 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
           {!embedded && application.respondedAt && <Text style={themeStyles.text}>Responded: {formatDateTime(application.respondedAt)}</Text>}
           {!embedded && (application.booking
             ? <Text style={themeStyles.text}>Booking terms: {formatFinancialTerms(application.booking.financialTerms)}</Text>
-            : application.offeredTerms && <Text style={themeStyles.text}>Offer: {formatFinancialTerms(application.offeredTerms)}</Text>)}
-          {embedded && application.status === "invited" && application.offeredTerms &&
-            <Text style={themeStyles.text}>Offer: {formatFinancialTerms(application.offeredTerms)}</Text>}
+            : application.invitation && <Text style={themeStyles.text}>Offer: {formatFinancialTerms(application.invitation.offeredTerms)}</Text>)}
+          {embedded && application.status === "invited" && application.invitation &&
+            <Text style={themeStyles.text}>Offer: {formatFinancialTerms(application.invitation.offeredTerms)}</Text>}
           {!embedded && onViewBookings && application.status === "accepted" && application.booking?.status === "confirmed" &&
             <Button color={colors.card} title="View confirmed bookings"
               accessibilityLabel={`View confirmed bookings for ${context}`} onPress={onViewBookings} />}
           {role === "promoter" && application.status === "pending" && event?.status === "open" &&
             invitationEditor(application, event)}
           {role === "band" && application.status === "invited" && <View style={embedded ? styles.invitationRow : styles.invitationColumn}>
-              {event?.status === "open" && slot?.status === "available" && application.offeredTerms &&
+              {event?.status === "open" && slot?.status === "available" && application.invitation &&
                 <Button color={colors.primary} title={embedded ? "Accept" : "Accept invitation"}
                 style={embedded ? styles.invitationButton : undefined} accessibilityLabel={`Accept invitation for ${context}`} disabled={busy}
                 onPress={() => void update(application, "accept")} />
@@ -375,8 +383,8 @@ function ApplicationsScreen({ account, marketplace, onMarketplaceChanged, onMuta
                 style={embedded ? styles.invitationButton : undefined} accessibilityLabel={`Decline invitation for ${context}`} disabled={busy}
                 onPress={() => void update(application, "decline")} />
             </View>}
-          {(!event || (application.slotId && !slot)) && <Text style={themeStyles.text}>Some event or slot details are unavailable.</Text>}
-          {role === "band" && application.status === "invited" && !application.offeredTerms &&
+          {(!event || (application.invitation && !slot)) && <Text style={themeStyles.text}>Some event or slot details are unavailable.</Text>}
+          {role === "band" && application.status === "invited" && !application.invitation &&
             <Text style={themeStyles.error}>Invitation terms are unavailable. Refresh before accepting.</Text>}
         </View>;
       }))}

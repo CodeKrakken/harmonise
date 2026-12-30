@@ -76,8 +76,6 @@ const gig: LiveEvent = {
   slots: [
     {
       id: "slot-1",
-      title: "Opening act",
-      genre: "Soul",
       startTime: "19:30",
       durationMinutes: 45,
       financialTerms: {
@@ -193,27 +191,17 @@ describe("filterAvailableEvents", () => {
     ).toEqual([gig]);
   });
 
-  it("matches location, genre and date together", () => {
+  it("matches location and date together", () => {
     const otherDate = {
       ...gig,
       id: "event-other-date",
       startsAt: "2027-03-14T19:00:00.000Z",
     };
-    const otherGenre = {
-      ...gig,
-      id: "event-other-genre",
-      slots: gig.slots.map((slot) => ({
-        ...slot,
-        genre: "Jazz",
-      })),
-    };
-
     expect(
       filterAvailableEvents(
-        [gig, otherDate, otherGenre],
+        [gig, otherDate],
         {
           location: "camden",
-          genre: "sOuL",
           date: "2027-02-14",
         },
       ),
@@ -264,7 +252,7 @@ describe("filterAvailableEvents", () => {
     });
   });
 
-  it("excludes events without an available matching genre", () => {
+  it("excludes events without an available slot", () => {
     const unavailableGenre = {
       ...gig,
       slots: gig.slots.map((slot) => ({
@@ -274,9 +262,7 @@ describe("filterAvailableEvents", () => {
     };
 
     expect(
-      filterAvailableEvents([unavailableGenre], {
-        genre: "soul",
-      }),
+      filterAvailableEvents([unavailableGenre], {}),
     ).toEqual([]);
   });
 

@@ -60,6 +60,10 @@ describe("gig location selection", () => {
     expect(result()).toEqual({ venueId: "venue", venueName: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS", ...currency });
     expect(renderer.root.findByProps({ accessibilityLabel: "City" }).props.editable).toBe(false);
     expect(renderer.root.findByProps({ accessibilityLabel: "Postcode" }).props.editable).toBe(false);
+    for (const label of ["City", "Postcode"]) {
+      expect(renderer.root.findByProps({ accessibilityLabel: label }).props.style)
+        .toContainEqual({ color: "#B3B3B3", backgroundColor: "#202020", borderColor: "#383838" });
+    }
     await enter("Venue", "");
     expect(result()).toEqual({ city: "", postcode: "" });
     expect(renderer.root.findByProps({ accessibilityLabel: "City" }).props.editable).toBe(true);

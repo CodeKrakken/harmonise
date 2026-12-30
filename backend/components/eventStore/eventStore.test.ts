@@ -31,8 +31,6 @@ const event: LiveEvent = {
   slots: [
     {
       id: "slot-1",
-      title: "Opening act",
-      genre: "Soul",
       startTime: "19:30",
       durationMinutes: 45,
       financialTerms: {
@@ -66,6 +64,20 @@ describe("createEventStore", () => {
 
     expect(store.getById("event-1"))
       .not.toHaveProperty("venueId");
+  });
+
+  it("strips legacy slot labels when reading and saving events", () => {
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      ...event, slots: [{ ...event.slots[0], title: "Old title", genre: "Old genre" }],
+    }]));
+    const store = createEventStore(localStorage);
+    const loaded = store.getById(event.id);
+    expect(loaded?.slots[0]).not.toHaveProperty("title");
+    expect(loaded?.slots[0]).not.toHaveProperty("genre");
+    if (!loaded) throw new Error("Expected the saved event.");
+    store.save(loaded);
+    expect(JSON.parse(localStorage.getItem("live-music-events") ?? "[]")[0].slots[0])
+      .not.toHaveProperty("title");
   });
 
   it("lists events with available performance slots", () => {
@@ -168,14 +180,7 @@ describe("createEventStore", () => {
   it("accepts slots without labels but requires a valid start time", () => {
     const store = createEventStore(localStorage);
 
-    expect(() => store.save({
-      ...event,
-      slots: [{
-        ...event.slots[0],
-        title: "",
-        genre: "",
-      }],
-    })).not.toThrow();
+    expect(() => store.save(event)).not.toThrow();
 
     expect(() => store.save({
       ...event,

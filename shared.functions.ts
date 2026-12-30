@@ -90,7 +90,7 @@ function formatFinancialTerms(
   }
 
   if (terms.type === "door_split") {
-    return `${terms.bandPercentage}% door split`;
+    return `${terms.bandPercentage}% ${terms.basis ? `${terms.basis} ` : ""}door split`;
   }
 
   if (terms.type === "guaranteed_minimum_plus_percentage") {
@@ -232,7 +232,8 @@ function isFinancialTerms(
   }
 
   if (value.type === "door_split") {
-    return typeof value.bandPercentage === "number";
+    return typeof value.bandPercentage === "number" &&
+      (value.basis === undefined || value.basis === "gross" || value.basis === "net");
   }
 
   if (
@@ -347,7 +348,6 @@ function filterAvailableEvents(
   filters: EventFilters,
 ): LiveEvent[] {
   const location = filters.location?.trim().toLowerCase();
-  const genre = filters.genre?.trim().toLowerCase();
   const date = filters.date?.trim();
 
   return events.filter((event) =>
@@ -355,12 +355,6 @@ function filterAvailableEvents(
     event.slots.some((slot) => slot.status === "available") &&
     (!location ||
       event.location.toLowerCase().includes(location)) &&
-    (!genre ||
-      event.slots.some(
-        (slot) =>
-          slot.status === "available" &&
-          slot.genre.toLowerCase().includes(genre),
-      )) &&
     (!date || (
       Number.isFinite(Date.parse(event.startsAt)) &&
       londonDate(event.startsAt) === date

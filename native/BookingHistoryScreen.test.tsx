@@ -21,7 +21,7 @@ const promoter: LocalAccount = { id: "promoter", username: "Promoter", email: "p
 const venue: LocalAccount = { id: "venue", username: "Venue", email: "venue@example.test", accountType: "venue" };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: "event", eventTitle: "Booked title",
-  slotId: "slot", slotTitle: "Booked slot", promoterId: promoter.id, bandId: band.id,
+  slotId: "slot", promoterId: promoter.id, bandId: band.id,
   bandName: "Booked band", venueId: venue.id, startsAt: "2030-07-01T18:00:00Z",
   financialTerms: { type: "fixed_fee", amountPence: 5000 }, status: "cancelled",
   confirmedAt: "2029-01-01T12:00:00Z",
@@ -31,7 +31,7 @@ const event: LiveEvent = {
   startsAt: "2031-07-01T18:00:00Z", location: "Current location", ticketPricePence: 0,
   capacity: 100, status: "cancelled", cancelledAt: "2029-02-01T12:00:00Z",
   statusBeforeCancellation: "open", slots: [{
-    id: "slot", title: "Current slot", genre: "Jazz", startTime: "19:30", durationMinutes: 45,
+    id: "slot", startTime: "19:30", durationMinutes: 45,
     status: "filled", financialTerms: { type: "fixed_fee", amountPence: 5000 },
   }],
 };

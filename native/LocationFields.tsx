@@ -87,7 +87,7 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
       <TextInput accessibilityLabel={label} value={text} onChangeText={change} editable={!busy && !disabled}
         placeholder={inline ? label : undefined}
         underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText}
-        selectionColor={colors.primary} style={[themeStyles.input, styles.input]} />
+        selectionColor={colors.primary} style={[themeStyles.input, styles.input, disabled && styles.locked]} />
     </View>;
   }
 
@@ -95,6 +95,7 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
     field: { gap: 4 },
     fieldLabel: { color: colors.secondaryText, fontSize: 11 },
     input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
+    locked: { color: colors.secondaryText, backgroundColor: colors.card, borderColor: colors.border },
   });
   return <View style={{ gap: 8 }}>
     {field("Venue", venueQuery, (text) => {

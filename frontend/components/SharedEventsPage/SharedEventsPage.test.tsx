@@ -693,7 +693,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: applicationId ? [{
           id: applicationId,
           event_id: eventRow.id,
-          slot_id: null,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -701,7 +700,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: null,
           responded_at: null,
-          offered_terms: null,
+          invitation: null,
           confirmed_bookings: [],
         }] : [] };
       }
@@ -884,7 +883,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: "33333333-3333-4333-8333-333333333333",
           event_id: eventRow.id,
-          slot_id: invited ? eventRow.performance_slots[0].id : null,
           band_id: band.id,
           band_name: band.username,
           message: "We would love to play.",
@@ -892,7 +890,9 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: invited ? "2027-01-02T10:00:00Z" : null,
           responded_at: null,
-          offered_terms: invited ? { type: "percentage_ticket_revenue", percentage: 30, basis: "net" } : null,
+          invitation: invited ? { id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
+            slot_id: eventRow.performance_slots[0].id,
+            offered_terms: { type: "percentage_ticket_revenue", percentage: 30, basis: "net" } } : null,
           confirmed_bookings: [],
         }] };
       }
@@ -933,7 +933,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: "33333333-3333-4333-8333-333333333333",
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -941,7 +940,8 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: declined ? "2027-01-03T10:00:00Z" : null,
-          offered_terms: eventRow.performance_slots[0].financial_terms,
+          invitation: { id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
+            slot_id: eventRow.performance_slots[0].id, offered_terms: eventRow.performance_slots[0].financial_terms },
           confirmed_bookings: [],
         }] };
       }
@@ -971,7 +971,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: applicationId,
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -979,14 +978,14 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: accepted ? "2027-01-03T10:00:00Z" : null,
-          offered_terms: eventRow.performance_slots[0].financial_terms,
+          invitation: { id: applicationId, event_id: eventRow.id,
+            slot_id: eventRow.performance_slots[0].id, offered_terms: eventRow.performance_slots[0].financial_terms },
           confirmed_bookings: accepted ? [{
             id: "44444444-4444-4444-8444-444444444444",
             application_id: applicationId,
             event_id: eventRow.id,
             event_title: eventRow.title,
             slot_id: eventRow.performance_slots[0].id,
-            slot_title: eventRow.performance_slots[0].title,
             promoter_id: promoter.id,
             band_id: band.id,
             band_name: band.username,
@@ -1027,7 +1026,8 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: null,
-          offered_terms: eventRow.performance_slots[0].financial_terms,
+          invitation: { id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
+            slot_id: eventRow.performance_slots[0].id, offered_terms: eventRow.performance_slots[0].financial_terms },
           confirmed_bookings: [],
         }],
       });
@@ -1053,7 +1053,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: "33333333-3333-4333-8333-333333333333",
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -1061,7 +1060,8 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: null,
-          offered_terms: eventRow.performance_slots[0].financial_terms,
+          invitation: { id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
+            slot_id: eventRow.performance_slots[0].id, offered_terms: eventRow.performance_slots[0].financial_terms },
           confirmed_bookings: [],
         }] };
       }
@@ -1084,7 +1084,6 @@ describe("SharedEventsPage", () => {
       : { gig_applications: [{
         id: "33333333-3333-4333-8333-333333333333",
         event_id: eventRow.id,
-        slot_id: null,
         band_id: band.id,
         band_name: band.username,
         message: "Private message",
@@ -1092,7 +1091,7 @@ describe("SharedEventsPage", () => {
         created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
         invited_at: null,
         responded_at: null,
-        offered_terms: null,
+        invitation: null,
         confirmed_bookings: [],
       }] });
     render(
@@ -1117,7 +1116,6 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: applicationId,
           event_id: eventRow.id,
-          slot_id: null,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -1125,7 +1123,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: null,
           responded_at: declined ? "2027-01-03T10:00:00Z" : null,
-          offered_terms: null,
+          invitation: null,
           confirmed_bookings: [],
         }] };
       }

@@ -24,11 +24,14 @@ const eventRow = {
 };
 const applicationRow = {
   id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
-  slot_id: null, band_id: band.id, band_name: band.username,
+  band_id: band.id, band_name: band.username,
   message: "", status: "pending", created_at: "2027-01-01T10:00:00Z",
   status_before_cancellation: null,
-  invited_at: null, responded_at: null, offered_terms: null, confirmed_bookings: [],
+  invited_at: null, responded_at: null, invitation: null, confirmed_bookings: [],
 };
+const invitationRow = (id = applicationRow.id, eventId = eventRow.id, slotId = eventRow.performance_slots[0].id) => ({
+  id, event_id: eventId, slot_id: slotId, offered_terms: { type: "no_guarantee" },
+});
 const venueRequestRow = {
   id: "44444444-4444-4444-8444-444444444444", event_id: eventRow.id,
   event_title: eventRow.title, venue_id: venue.id, promoter_name: promoter.username,
@@ -165,14 +168,13 @@ describe("SharedDashboard", () => {
     const invitation = {
       ...applicationRow,
       status: "invited",
-      slot_id: eventRow.performance_slots[0].id,
-      offered_terms: { type: "no_guarantee" },
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
     };
     mount(band, clientFor(async (query) => query.includes("BookingApplications")
       ? { gig_applications: [
-        { ...invitation, id: "missing-event", event_id: "missing-event" },
-        { ...invitation, id: "missing-slot", slot_id: "missing-slot" },
+        { ...invitation, id: "missing-event", event_id: "missing-event", invitation: invitationRow("missing-event", "missing-event") },
+        { ...invitation, id: "missing-slot", invitation: invitationRow("missing-slot", eventRow.id, "missing-slot") },
       ] } : result(query)));
 
     const invitations = await screen.findByRole("region", { name: "Invitations" });
@@ -208,8 +210,7 @@ describe("SharedDashboard", () => {
     const application = {
       ...applicationRow,
       status,
-      slot_id: status === "pending" ? null : eventRow.performance_slots[0].id,
-      offered_terms: status === "pending" ? null : { type: "no_guarantee" },
+      invitation: status === "pending" ? null : invitationRow(),
       invited_at: status === "pending" ? null : "2027-01-02T10:00:00Z",
       responded_at: status === "declined" ? "2027-01-03T10:00:00Z" : null,
     };
@@ -222,8 +223,8 @@ describe("SharedDashboard", () => {
   });
 
   it("explains when a band application references a missing performance slot", async () => {
-    const application = { ...applicationRow, status: "invited", slot_id: "missing-slot",
-      invited_at: "2027-01-02T10:00:00Z", offered_terms: { type: "no_guarantee" } };
+    const application = { ...applicationRow, status: "invited",
+      invited_at: "2027-01-02T10:00:00Z", invitation: invitationRow(applicationRow.id, eventRow.id, "missing-slot") };
     const client = clientFor(async (query) => query.includes("BookingApplications")
       ? { gig_applications: [application] } : result(query));
     mount(promoter, client);
@@ -443,8 +444,7 @@ describe("SharedDashboard", () => {
     const invitation = {
       ...applicationRow,
       status: "invited",
-      slot_id: eventRow.performance_slots[0].id,
-      offered_terms: { type: "no_guarantee" },
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
     };
     mount(band, clientFor(async (query) => query.includes("BookingApplications")
@@ -462,8 +462,7 @@ describe("SharedDashboard", () => {
     const acceptedApplication = {
       ...applicationRow,
       status: "accepted",
-      slot_id: eventRow.performance_slots[0].id,
-      offered_terms: { type: "no_guarantee" },
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
       responded_at: "2027-01-03T10:00:00Z",
       confirmed_bookings: [{

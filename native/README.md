@@ -23,8 +23,11 @@ disabled because no run-scoped grant cleanup is available.
 booking, venue availability and venue request operations. Promoters can save
 incomplete private gig drafts, reopen them and publish once the required fields
 are complete. Draft data is visible only to its creating promoter.
-Slot titles and genres are not stored. The shared legacy event contract still
-receives `Slot` and `Unspecified` compatibility values; they are not gig data.
+Slot titles and genres are not part of the shared event model. Legacy local
+event snapshots are normalized when read or saved.
+Booking slot titles are removed by migration `179676`; deploy its metadata and
+matching clients together, because older clients still request that column.
+The removed titles cannot be recovered by rolling the migration back.
 The native marketplace screens have not been verified against live services.
 The gig editor uses the location Worker for venue, city and postcode suggestions.
 Venue owners can supply city and postcode in their profiles; selecting one fills
@@ -32,7 +35,11 @@ and locks those gig fields. Saved gig locations are snapshots and do not update
 automatically if a venue later changes its profile. Suggestions are UK-only and may be incomplete or
 approximate. The database currently assigns GBP to any entered non-empty city;
 it does not verify that a manually entered city is in the UK or that a postcode
-matches it. The location migration, metadata and Worker venue route must be
+matches it. The native editor checks manually entered postcodes against the
+Worker before publishing and asks for confirmation if the Worker cannot suggest
+the entered city. A suggestion is approximate, not proof of a match; incomplete
+drafts can still be saved. Other clients and direct API calls do not perform this
+check. The location migration, metadata and Worker venue route must be
 deployed together before this integration works against Hasura.
 On the restricted test source, gig location writes require an enrolled
 controlled-test session; ordinary sessions cannot execute the location mutation.
@@ -47,11 +54,13 @@ past midnight; the event editor still accepts durations in minutes.
 Bands apply to gigs without seeing slots or advertised deals. Promoters choose
 an available slot and a deal for each invitation; bands see that offer before
 accepting. Only one application per band and gig and one active invitation per
-slot are allowed. Percentage deals record gross or net as a label; no revenue or
+slot are allowed. Offers can use fixed fees, ticket percentages, a guarantee
+plus percentage, a door split or no guarantee. Percentage deals record gross or net as a label; no revenue or
 deduction calculation is performed. Older percentage deals are migrated as gross.
-New percentage deals require a gross/net selection. Incomplete drafts can leave
-that selection empty; migrations `179672` and `179673` must be applied before
-using this version of the editor.
+New or changed percentage deals require a gross/net selection. Existing door
+splits with no recorded basis remain unspecified until their terms change.
+Incomplete drafts can leave that selection empty; migrations `179672`,
+`179673`, and `179675` must be applied before using this version of the editor.
 
 The `179665`–`179668` migrations require a backup and coordinated deployment
 of the matching metadata and clients. They remove slot titles and genres, and
@@ -63,6 +72,12 @@ for draft, application and location operations in controlled mode.
 The shared-backend web screens use gig applications and per-invitation offers;
 private draft management remains available in the native app only. Older
 clients using slot-based mutations must be updated before deployment.
+The local preview discards unconfirmed legacy slot applications when its
+application store is read; confirmed bookings and their terms are retained.
+Migration `179677` separates invitations into their own table and cannot be
+rolled back automatically. It refuses to run on a controlled-test database
+until its provenance, cancellation and cleanup safeguards are updated for
+the new table. Do not deploy the migration or matching clients independently.
 Bands and promoters can view confirmed bookings from accepted invitations,
 including the agreed booking snapshot and current event and counterpart profile
 details. Pull down to refresh. Cancelled bookings remain in booking history and are not shown on

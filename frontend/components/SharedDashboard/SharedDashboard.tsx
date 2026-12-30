@@ -203,7 +203,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                     <strong>{state.events.find((event) => event.id === invitation.eventId)?.title ??
                       "Event details unavailable"}</strong>
                     <p>{state.events.find((event) => event.id === invitation.eventId)?.slots
-                      .find((slot) => slot.id === invitation.slotId)?.startTime ?? "Performance slot unavailable"}</p>
+                      .find((slot) => slot.id === invitation.invitation?.slotId)?.startTime ?? "Performance slot unavailable"}</p>
                     <p>Invitation received</p>
                   </li>
                 ))}</ul>
@@ -214,7 +214,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
             {upcomingBookings.length === 0 ? <p>No upcoming bookings yet.</p> : (
               <ul>{upcomingBookings.map((booking) => (
                 <li key={booking.id}>
-                  {booking.eventTitle} · {booking.slotTitle} · {formatLondonEventTime(booking.startsAt)}
+                  {booking.eventTitle} · {formatLondonEventTime(booking.startsAt)}
                 </li>
               ))}</ul>
             )}
@@ -223,7 +223,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
             <h2>Past performances</h2>
             {pastBookings.length === 0 ? <p>No completed performances yet.</p> : (
               <ul>{pastBookings.map((booking) => (
-                <li key={booking.id}>{booking.eventTitle} · {booking.slotTitle}</li>
+                <li key={booking.id}>{booking.eventTitle}</li>
               ))}</ul>
             )}
           </section>
@@ -260,8 +260,8 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                     <ul aria-label={`${event.title} band applications`}>
                       {eventApplications.map((application) => (
                         <li key={application.id}>
-                          {application.bandName} · {application.slotId
-                            ? `${event.slots.find((slot) => slot.id === application.slotId)?.startTime ?? "Performance slot unavailable"} · ` : ""}{application.status === "accepted"
+                          {application.bandName} · {application.invitation
+                            ? `${event.slots.find((slot) => slot.id === application.invitation?.slotId)?.startTime ?? "Performance slot unavailable"} · ` : ""}{application.status === "accepted"
                               ? "Booking confirmed"
                               : application.status === "invited"
                                 ? "Invitation sent"

@@ -33,16 +33,19 @@ const venue: LocalAccount = { id: "venue", username: "Venue", email: "venue@exam
 const event: LiveEvent = {
   id: "available", promoterId: promoter.id, venueId: venue.id, title: "Available gig", description: "Live music",
   startsAt: "2030-07-01T18:00:00Z", location: "London", ticketPricePence: 0, capacity: 100, status: "open",
-  slots: [{ id: "slot", title: "hidden", genre: "hidden", startTime: "19:00", durationMinutes: 45,
+  slots: [{ id: "slot", startTime: "19:00", durationMinutes: 45,
     status: "available", financialTerms: { type: "fixed_fee", amountPence: 10000 } }],
 };
 const application: GigApplication = {
-  id: "application", eventId: "applied", slotId: "slot", bandId: band.id, bandName: "Band",
+  id: "application", eventId: "applied", bandId: band.id, bandName: "Band",
   message: "Application note", status: "pending", createdAt: "2030-01-01T12:00:00Z",
 };
+const invitation = (id: string, eventId: string, slotId = "slot") => ({
+  id, eventId, slotId, offeredTerms: event.slots[0].financialTerms,
+});
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "booking-application", eventId: "confirmed", eventTitle: "Confirmed gig",
-  slotId: "slot", slotTitle: "hidden", promoterId: promoter.id, bandId: band.id, bandName: "Band",
+  slotId: "slot", promoterId: promoter.id, bandId: band.id, bandName: "Band",
   startsAt: event.startsAt, financialTerms: { type: "no_guarantee" }, status: "confirmed", confirmedAt: event.startsAt,
 };
 const backend = {
@@ -101,7 +104,7 @@ beforeEach(() => {
   ]);
   backend.marketplace.getApplications.mockResolvedValue([
     { ...application, message: "Other gig note" },
-    { ...application, id: "invited-app", eventId: "invited", status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: event.startsAt },
+    { ...application, id: "invited-app", eventId: "invited", status: "invited", invitation: invitation("invited-app", "invited"), invitedAt: event.startsAt },
     { ...application, id: "declined-app", eventId: "declined", status: "declined" },
     { ...application, id: "other-app", eventId: "other", bandId: "other-band" },
   ]);
@@ -196,7 +199,7 @@ describe("band gig feed", () => {
 
   it("omits repeated event details and statuses from expanded cards while retaining invitation actions", async () => {
     backend.marketplace.getApplications.mockResolvedValue([{
-      ...application, eventId: "invited", status: "invited", offeredTerms: event.slots[0].financialTerms,
+      ...application, eventId: "invited", status: "invited", invitation: invitation(application.id, "invited"),
       invitedAt: event.startsAt, respondedAt: event.startsAt,
     }]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -230,7 +233,7 @@ describe("band gig feed", () => {
       { ...event.slots[0], id: "later", financialTerms: { type: "fixed_fee", amountPence: 50000 } },
     ] }]);
     backend.marketplace.getApplications.mockResolvedValue([
-      { ...application, eventId: event.id, slotId: "applied", bandId: "other-band" },
+      { ...application, eventId: event.id, bandId: "other-band" },
       { ...application, id: "other-event", eventId: "another-event" },
     ]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
@@ -456,8 +459,8 @@ describe("band gig feed", () => {
       event.slots[0], { ...event.slots[0], id: "second", startTime: "20:00" },
     ] }]);
     backend.marketplace.getApplications.mockResolvedValue([
-      { ...application, id: "first-invite", eventId: event.id, status: "invited", offeredTerms: event.slots[0].financialTerms },
-      { ...application, id: "second-invite", eventId: event.id, slotId: "second", status: "invited", offeredTerms: event.slots[0].financialTerms },
+      { ...application, id: "first-invite", eventId: event.id, status: "invited", invitation: invitation("first-invite", event.id) },
+      { ...application, id: "second-invite", eventId: event.id, status: "invited", invitation: invitation("second-invite", event.id, "second") },
     ]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     backend.marketplace.respondToInvitation.mockResolvedValue(undefined);
@@ -702,7 +705,7 @@ describe("band gig feed", () => {
   it("formats update timestamps without weekdays and observes London daylight saving time", async () => {
     backend.marketplace.getApplications.mockResolvedValue([{
       ...application, eventId: event.id, message: "", createdAt: "2026-12-28T11:09:00Z",
-      status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-07-01T18:00:00Z",
+      status: "invited", invitation: invitation(application.id, application.eventId), invitedAt: "2030-07-01T18:00:00Z",
     }]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -1055,7 +1058,7 @@ describe("band gig feed", () => {
 
   it("refreshes the feed to pick up changes made by another account", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms }]);
+    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(application.id, application.eventId) }]);
     const list = renderer?.root.findAllByType("ScrollView").find((node) => node.props.refreshControl);
     await act(async () => { list?.props.refreshControl.props.onRefresh(); });
     expect(text()).toContain("Applied gig");
@@ -1067,7 +1070,7 @@ describe("band gig feed", () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await selectOnly("Applied");
     expect(text()).toContain("Applied gig");
-    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: event.startsAt }]);
+    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitation: invitation(application.id, application.eventId), invitedAt: event.startsAt }]);
     await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
     expect(text()).not.toContain("Applied gig");
     await press("Invited");

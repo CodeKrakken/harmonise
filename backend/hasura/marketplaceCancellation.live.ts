@@ -51,8 +51,6 @@ function newEvent(): LiveEvent {
     status: "open",
     slots: [{
       id: randomUUID(),
-      title: "Test slot",
-      genre: "Test",
       startTime: "19:00",
       durationMinutes: 45,
       financialTerms: { type: "no_guarantee" },

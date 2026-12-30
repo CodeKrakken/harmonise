@@ -9,6 +9,7 @@ import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
 import { formatSlotTime } from "./formatSlotTime";
 import { LocationFields } from "./LocationFields";
+import { checkManualLocation } from "./locationService";
 
 type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getDrafts" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "saveDraft" | "publishDraft">;
 type EditorMarketplace = Pick<Marketplace, "getEvents" | "getDrafts" | "publish" | "edit" | "saveDraft" | "publishDraft">;
@@ -46,7 +47,8 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
     minimum: terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : "",
     percentage: terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage"
       ? String(terms.percentage) : terms?.type === "door_split" ? String(terms.bandPercentage) : "",
-    basis: (terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage")
+    basis: (terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ||
+      terms?.type === "door_split")
       ? terms.basis ?? "" : "",
   };
 }
@@ -67,13 +69,20 @@ function positiveInteger(value: string, label: string): number {
   return number;
 }
 
-function slotTerms(slot: SlotDraft): FinancialTerms {
+function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms {
   if (slot.arrangement === "no_guarantee") return { type: "no_guarantee" };
   if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee") };
   if (!/^\d+(?:\.\d+)?$/.test(slot.percentage.trim())) throw new Error("Enter a valid percentage.");
   const percentage = Number(slot.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
-  if (slot.arrangement === "door_split") return { type: "door_split", bandPercentage: percentage };
+  if (slot.arrangement === "door_split") {
+    if (!slot.basis) {
+      const previous = original?.financialTerms;
+      if (previous?.type === "door_split" && !previous.basis && previous.bandPercentage === percentage) return previous;
+      throw new Error("Choose gross or net ticket revenue.");
+    }
+    return { type: "door_split", bandPercentage: percentage, basis: slot.basis };
+  }
   if (!slot.basis) throw new Error("Choose gross or net ticket revenue.");
   if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage, basis: slot.basis };
   return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage, basis: slot.basis };
@@ -144,6 +153,8 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
   const [occurrence, setOccurrence] = useState(initialDraft?.data.occurrence ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [unverifiedLocation, setUnverifiedLocation] = useState(false);
+  const [acceptUnverifiedLocation, setAcceptUnverifiedLocation] = useState(false);
   const saving = useRef(false);
   const mounted = useRef(true);
   const focusedRef = useRef(focused);
@@ -233,11 +244,11 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price"),
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
-          id: slot.id, status: slot.status, title: "Slot", genre: "Unspecified",
+          id: slot.id, status: slot.status,
           startTime: slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
             ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
           durationMinutes: positiveInteger(slot.duration, "Slot duration"),
-          financialTerms: slotTerms(slot),
+          financialTerms: slotTerms(slot, initialEvent?.slots.find((original) => original.id === slot.id)),
         })),
       };
       const errors = validateEvent(event);
@@ -250,8 +261,32 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
     saving.current = true;
     setBusy(true);
     onBusyChange?.(true);
+    let saveAttempted = false;
     try {
+      const unchangedLegacyLocation = initialEvent && !initialEvent.locationDetails &&
+        locationDetails.city === initialEvent.location && !locationDetails.postcode && !locationDetails.venueId;
+      if (!locationDetails.venueId && !unchangedLegacyLocation) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10_000);
+        let checked: Awaited<ReturnType<typeof checkManualLocation>>;
+        try {
+          checked = await checkManualLocation(locationDetails.city, locationDetails.postcode, controller.signal);
+        } catch (cause) {
+          if (controller.signal.aborted) throw new Error("Location check timed out. Try again.");
+          throw cause;
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (checked.match === "uncertain" && !acceptUnverifiedLocation) {
+          setUnverifiedLocation(true);
+          setError("The location service could not confirm this city and postcode match. Check them before continuing.");
+          return;
+        }
+        event = { ...event, locationDetails: { ...locationDetails,
+          currencyCode: checked.currencyCode, currencySymbol: checked.currencySymbol } };
+      }
       await checkUnchanged();
+      saveAttempted = true;
       if (editingDraft) {
         await marketplace.publishDraft(event);
       } else if (initialEvent) {
@@ -262,7 +297,7 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       onSaved(initialEvent && !editingDraft ? "Event updated." : "Event published.");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Could not save the event.";
-      const explanation = `${message} If a save was attempted, check your events before retrying.`;
+      const explanation = saveAttempted ? `${message} If a save was attempted, check your events before retrying.` : message;
       if (mounted.current) setError(explanation);
       if (!mounted.current || !focusedRef.current) onSaveFailed(explanation);
     } finally {
@@ -311,7 +346,20 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
-    <LocationFields value={locationDetails} onChange={setLocationDetails} busy={busy} inline={inline} />
+    <LocationFields value={locationDetails} onChange={(value) => {
+      setLocationDetails(value);
+      if (value.city !== locationDetails.city || value.postcode !== locationDetails.postcode ||
+        value.venueId !== locationDetails.venueId) {
+        setUnverifiedLocation(false);
+        setAcceptUnverifiedLocation(false);
+      }
+    }} busy={busy} inline={inline} />
+    {unverifiedLocation && <Button color={colors.card} title="Use unverified location" disabled={busy}
+      onPress={() => {
+        setAcceptUnverifiedLocation(true);
+        setUnverifiedLocation(false);
+        setError("Location not verified. Publish again to continue.");
+      }} />}
     <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
       inputLabel="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} decimal={!!initialEvent} />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
@@ -375,7 +423,8 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
                 busy={busy} numeric inline={inline} decimal={!!initialEvent}
                 onChange={(value) => updateSlot(slot.id, { percentage: value })} />
             </View>}
-          {(slot.arrangement === "percentage_ticket_revenue" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
+          {(slot.arrangement === "percentage_ticket_revenue" || slot.arrangement === "guaranteed_minimum_plus_percentage" ||
+            slot.arrangement === "door_split") &&
             <View style={styles.slotValueField}>
               <Text style={inline ? styles.fieldLabel : themeStyles.text}>Basis</Text>
               <View style={styles.buttonRow}>

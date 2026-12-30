@@ -5,6 +5,14 @@ object_relationships:
   - name: event
     using:
       foreign_key_constraint_on: event_id
+  - name: invitation
+    using:
+      manual_configuration:
+        remote_table:
+          name: gig_invitations
+          schema: public
+        column_mapping:
+          id: id
 array_relationships:
   - name: confirmed_bookings
     using:
@@ -19,7 +27,6 @@ select_permissions:
       columns:
         - id
         - event_id
-        - slot_id
         - band_id
         - band_name
         - message
@@ -28,7 +35,6 @@ select_permissions:
         - created_at
         - invited_at
         - responded_at
-        - offered_terms
       filter:
         _or:
           - band_id:

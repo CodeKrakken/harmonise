@@ -40,12 +40,12 @@ const event: LiveEvent = {
   status: "open",
   slots: [
     {
-      id: "slot-1", title: "Opening act", genre: "Jazz", startTime: "19:00",
+      id: "slot-1", startTime: "19:00",
       durationMinutes: 45, financialTerms: { type: "fixed_fee", amountPence: 12500 },
       status: "available",
     },
     {
-      id: "slot-2", title: "Filled slot", genre: "Rock", startTime: "20:00",
+      id: "slot-2", startTime: "20:00",
       durationMinutes: 60, financialTerms: { type: "no_guarantee" }, status: "filled",
     },
   ],

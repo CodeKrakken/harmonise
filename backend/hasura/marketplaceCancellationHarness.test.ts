@@ -17,8 +17,6 @@ const event: LiveEvent = {
   status: "open",
   slots: [{
     id: "22222222-2222-4222-8222-222222222222",
-    title: "Slot",
-    genre: "Test",
     startTime: "19:00",
     durationMinutes: 45,
     financialTerms: { type: "no_guarantee" },

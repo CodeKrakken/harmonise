@@ -53,3 +53,25 @@ export const locationService = {
   postcodesForCity: (city: string, signal: AbortSignal) =>
     search("postcodes", "city", city, postcode, signal),
 };
+
+export async function checkManualLocation(
+  cityName: string, postcodeValue: string, signal: AbortSignal,
+): Promise<Currency & { match: "suggested" | "uncertain" }> {
+  const city = cityName.trim();
+  const postcode = postcodeValue.trim();
+  if (!city || !postcode) throw new Error("Enter both a city and postcode.");
+  if (!/^(?:[A-Z]{1,2}\d[A-Z\d]?|GIR)\s*\d[A-Z]{2}$/i.test(postcode)) {
+    throw new Error("Enter a full UK postcode.");
+  }
+  const validPostcodes = await locationService.postcodes(postcode, signal);
+  const normalized = (value: string) => value.replace(/\s+/g, "").toUpperCase();
+  const found = validPostcodes.find((item) => normalized(item.postcode) === normalized(postcode));
+  if (!found) throw new Error("This UK postcode was not found.");
+  const cities = await locationService.citiesForPostcode(postcode, signal);
+  return {
+    match: cities.some((item) => item.name.trim().toLocaleLowerCase() === city.toLocaleLowerCase())
+      ? "suggested" : "uncertain",
+    currencyCode: found.currencyCode,
+    currencySymbol: found.currencySymbol,
+  };
+}

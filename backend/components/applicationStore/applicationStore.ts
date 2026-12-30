@@ -1,6 +1,7 @@
-import { isFinancialTerms } from "../../../shared.functions";
+import { isFinancialTerms, validateFinancialTerms } from "../../../shared.functions";
 import type {
   ConfirmedBooking,
+  FinancialTerms,
   GigApplication,
   LocalAccount,
   LiveEvent,
@@ -16,7 +17,6 @@ type ApplicationStorage = {
 
 type ApplicationSubmission = {
   event: LiveEvent;
-  slot: PerformanceSlot;
   applicant: LocalAccount;
   message: string;
 };
@@ -25,6 +25,8 @@ type ApplicationInvitation = {
   applicationId: string;
   promoter: LocalAccount;
   event: LiveEvent;
+  slotId: string;
+  offeredTerms: FinancialTerms;
 };
 
 type InvitationResponse = {
@@ -88,7 +90,6 @@ function isConfirmedBooking(
     typeof value.eventId === "string" &&
     typeof value.eventTitle === "string" &&
     typeof value.slotId === "string" &&
-    typeof value.slotTitle === "string" &&
     typeof value.promoterId === "string" &&
     typeof value.bandId === "string" &&
     typeof value.bandName === "string" &&
@@ -113,7 +114,6 @@ function isGigApplication(
   const isValidBase = (
     typeof value.id === "string" &&
     typeof value.eventId === "string" &&
-    typeof value.slotId === "string" &&
     typeof value.bandId === "string" &&
     typeof value.bandName === "string" &&
     typeof value.message === "string" &&
@@ -124,8 +124,14 @@ function isGigApplication(
     return false;
   }
 
+  const invitation = value.invitation;
+  const validInvitation = isObject(invitation) && invitation.id === value.id &&
+    invitation.eventId === value.eventId && typeof invitation.slotId === "string" &&
+    isFinancialTerms(invitation.offeredTerms);
+
   if (value.status === "pending") {
     return (
+      invitation === undefined &&
       value.invitedAt === undefined &&
       value.respondedAt === undefined &&
       value.booking === undefined
@@ -135,6 +141,7 @@ function isGigApplication(
   if (value.status === "invited") {
     return (
       isTimestamp(value.invitedAt) &&
+      validInvitation &&
       value.respondedAt === undefined &&
       value.booking === undefined
     );
@@ -143,11 +150,12 @@ function isGigApplication(
   if (value.status === "accepted") {
     return (
       isTimestamp(value.invitedAt) &&
+      validInvitation &&
       isTimestamp(value.respondedAt) &&
       isConfirmedBooking(value.booking) &&
       value.booking.applicationId === value.id &&
       value.booking.eventId === value.eventId &&
-      value.booking.slotId === value.slotId &&
+      value.booking.slotId === invitation.slotId &&
       value.booking.bandId === value.bandId
     );
   }
@@ -159,7 +167,8 @@ function isGigApplication(
       value.invitedAt === undefined ||
       isTimestamp(value.invitedAt)
     ) &&
-    value.booking === undefined
+    value.booking === undefined &&
+    (value.invitedAt === undefined ? invitation === undefined : validInvitation)
   );
 }
 
@@ -183,14 +192,54 @@ function readApplications(
     );
   }
 
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every(isGigApplication)
-  ) {
+  if (!Array.isArray(parsed)) {
     throw new Error("Stored applications are invalid.");
   }
 
-  return parsed;
+  let migrated = false;
+  const applications: GigApplication[] = [];
+  for (const value of parsed) {
+    let application: unknown = value;
+    if (isObject(value) && "slotId" in value) {
+      if (typeof value.id !== "string" || typeof value.eventId !== "string" ||
+        typeof value.slotId !== "string" || typeof value.bandId !== "string" ||
+        typeof value.bandName !== "string" || typeof value.message !== "string" ||
+        !isTimestamp(value.createdAt) ||
+        !["pending", "invited", "accepted", "declined"].includes(String(value.status))) {
+        throw new Error("Stored applications are invalid.");
+      }
+      migrated = true;
+      if (value.status !== "accepted") continue;
+      if (!isConfirmedBooking(value.booking) || value.booking.slotId !== value.slotId) {
+        throw new Error("Stored applications are invalid.");
+      }
+      application = {
+        id: value.id, eventId: value.eventId, bandId: value.bandId, bandName: value.bandName,
+        message: value.message, status: value.status, createdAt: value.createdAt,
+        invitedAt: value.invitedAt, respondedAt: value.respondedAt, booking: value.booking,
+        invitation: { id: value.id, eventId: value.eventId, slotId: value.slotId,
+          offeredTerms: value.booking.financialTerms },
+      };
+    }
+    if (!isGigApplication(application)) throw new Error("Stored applications are invalid.");
+    applications.push(application);
+  }
+  const normalized = applications.map((application) => {
+    const booking = application.booking;
+    return !booking ? application : {
+      ...application,
+      booking: {
+        id: booking.id, applicationId: booking.applicationId, eventId: booking.eventId,
+        eventTitle: booking.eventTitle, slotId: booking.slotId, promoterId: booking.promoterId,
+        bandId: booking.bandId, bandName: booking.bandName,
+        ...(booking.venueId !== undefined ? { venueId: booking.venueId } : {}),
+        startsAt: booking.startsAt, financialTerms: booking.financialTerms,
+        status: booking.status, confirmedAt: booking.confirmedAt,
+      },
+    };
+  });
+  if (migrated) storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+  return normalized;
 }
 
 function createApplicationStore(
@@ -298,7 +347,6 @@ function createApplicationStore(
 
   function submit({
     event,
-    slot,
     applicant,
     message,
   }: ApplicationSubmission): GigApplication {
@@ -306,49 +354,24 @@ function createApplicationStore(
       throw new Error("Only bands can apply for gigs.");
     }
 
-    const availableSlot = event.slots.find(
-      (eventSlot) =>
-        eventSlot.id === slot.id &&
-        eventSlot.status === "available",
-    );
-
-    if (event.status !== "open" || !availableSlot) {
-      throw new Error(
-        "This performance slot is not available.",
-      );
-    }
+    if (event.status !== "open") throw new Error("This gig is not available.");
 
     const applications = getAll();
     const alreadyApplied = applications.some(
       (application) =>
         application.eventId === event.id &&
-        application.slotId === availableSlot.id &&
         application.bandId === applicant.id,
     );
 
     if (alreadyApplied) {
       throw new Error(
-        "You have already applied for this slot.",
-      );
-    }
-
-    const slotAlreadyBooked = applications.some(
-      (application) =>
-        application.eventId === event.id &&
-        application.slotId === availableSlot.id &&
-        application.status === "accepted",
-    );
-
-    if (slotAlreadyBooked) {
-      throw new Error(
-        "This performance slot is not available.",
+        "You have already applied for this gig.",
       );
     }
 
     const application: GigApplication = {
       id: globalThis.crypto.randomUUID(),
       eventId: event.id,
-      slotId: availableSlot.id,
       bandId: applicant.id,
       bandName: applicant.username,
       message: message.trim(),
@@ -368,6 +391,8 @@ function createApplicationStore(
     applicationId,
     promoter,
     event,
+    slotId,
+    offeredTerms,
   }: ApplicationInvitation): GigApplication {
     assertPromoter(promoter);
     const applications = getAll();
@@ -392,14 +417,17 @@ function createApplicationStore(
       );
     }
 
-    if (!application.slotId) {
-      throw new Error("This legacy application does not have a performance slot.");
+    const slot = getAvailableSlot(event, slotId);
+    if (!isFinancialTerms(offeredTerms) || validateFinancialTerms(offeredTerms).length ||
+      ((offeredTerms.type === "percentage_ticket_revenue" ||
+        offeredTerms.type === "guaranteed_minimum_plus_percentage" || offeredTerms.type === "door_split") &&
+        offeredTerms.basis !== "gross" && offeredTerms.basis !== "net")) {
+      throw new Error("Enter valid invitation terms.");
     }
-    const slot = getAvailableSlot(event, application.slotId);
     const anotherInvitationIsPending = applications.some(
       (item) =>
         item.eventId === event.id &&
-        item.slotId === slot.id &&
+        item.invitation?.slotId === slot.id &&
         (
           item.status === "invited" ||
           item.status === "accepted"
@@ -416,6 +444,7 @@ function createApplicationStore(
       ...application,
       status: "invited",
       invitedAt: new Date().toISOString(),
+      invitation: { id: application.id, eventId: event.id, slotId: slot.id, offeredTerms },
     };
     const updated = applications.map((item, itemIndex) =>
       itemIndex === index ? invited : item,
@@ -443,6 +472,7 @@ function createApplicationStore(
       applicationId,
     );
     const application = applications[index];
+    const invitation = application.invitation;
 
     if (application.bandId !== band.id) {
       throw new Error(
@@ -451,14 +481,14 @@ function createApplicationStore(
     }
 
     if (
-      application.status !== "invited" ||
+      application.status !== "invited" || !invitation ||
       application.eventId !== event.id
     ) {
       throw new Error("This invitation is no longer active.");
     }
 
     const slot = event.slots.find(
-      (item) => item.id === application.slotId,
+      (item) => item.id === invitation.slotId,
     );
 
     if (!slot) {
@@ -484,7 +514,7 @@ function createApplicationStore(
       const alreadyBooked = applications.some(
         (item) =>
           item.eventId === event.id &&
-          item.slotId === availableSlot.id &&
+          item.invitation?.slotId === availableSlot.id &&
           item.status === "accepted",
       );
 
@@ -500,7 +530,6 @@ function createApplicationStore(
         eventId: event.id,
         eventTitle: event.title,
         slotId: availableSlot.id,
-        slotTitle: availableSlot.title,
         promoterId: event.promoterId,
         bandId: band.id,
         bandName: band.username,
@@ -508,7 +537,7 @@ function createApplicationStore(
           ? { venueId: event.venueId }
           : {}),
         startsAt: event.startsAt,
-        financialTerms: availableSlot.financialTerms,
+        financialTerms: invitation.offeredTerms,
         status: "confirmed",
         confirmedAt: respondedAt,
       };

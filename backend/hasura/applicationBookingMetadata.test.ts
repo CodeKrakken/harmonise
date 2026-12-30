@@ -15,8 +15,13 @@ describe("active application and booking Hasura metadata", () => {
       `${metadataPath}/tables/public_confirmed_bookings.yaml`,
       "utf8",
     );
+    const invitation = await readFile(
+      `${metadataPath}/tables/public_gig_invitations.yaml`,
+      "utf8",
+    );
 
     expect(tables).toContain("!include public_gig_applications.yaml");
+    expect(tables).toContain("!include public_gig_invitations.yaml");
     expect(tables).toContain("!include public_confirmed_bookings.yaml");
     expect(application).toContain("name: gig_applications");
     expect(application).toContain("name: confirmed_bookings");
@@ -25,7 +30,13 @@ describe("active application and booking Hasura metadata", () => {
     expect(application).toContain("X-Hasura-User-Id");
     expect(application).toContain("band_id:");
     expect(application).toContain("promoter_id:");
-    expect(application).toContain("offered_terms");
+    expect(application).not.toContain("offered_terms");
+    expect(application).not.toContain("slot_id");
+    expect(invitation).toContain("offered_terms");
+    expect(invitation).toContain("slot_id");
+    expect(invitation).toContain("band_id:");
+    expect(invitation).toContain("promoter_id:");
+    expect(invitation).not.toMatch(/^\s+(insert|update|delete)_permissions:/m);
     expect(application).not.toMatch(/^\s+(insert|update|delete)_permissions:/m);
     expect(booking).toContain("name: confirmed_bookings");
     expect(booking).toContain("name: event");
@@ -74,7 +85,7 @@ describe("active application and booking Hasura metadata", () => {
     const slots = await readFile(`${metadataPath}/tables/public_performance_slots.yaml`, "utf8");
     const events = await readFile(`${metadataPath}/tables/public_events.yaml`, "utf8");
     expect(slots).toContain("_is_null: true");
-    expect(slots).toContain("name: applications");
+    expect(slots).toContain("name: invitations");
     expect(slots).toContain("band_id:");
     expect(slots).toContain("invited_at:");
     expect(slots).toContain("_is_null: false");
