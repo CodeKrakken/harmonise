@@ -92,14 +92,14 @@ function comparableEvent(event: LiveEvent): string {
   return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
 }
 
-function Field({ label, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false }: {
+function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false }: {
   label: string; value: string; onChange: (value: string) => void; busy: boolean;
-  numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean;
+  inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean;
 }) {
   return <View style={styles.field}>
     <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
     <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
-      accessibilityLabel={label} placeholder={inline ? label : undefined} value={value}
+      accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
       onChangeText={(text) => {
         if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
       }} editable={!busy}
@@ -108,12 +108,10 @@ function Field({ label, value, onChange, busy, numeric = false, multiline = fals
   </View>;
 }
 
-const arrangements: { type: FinancialTerms["type"]; label: string }[] = [
-  { type: "fixed_fee", label: "Fixed fee" },
-  { type: "percentage_ticket_revenue", label: "Percentage of ticket revenue" },
-  { type: "door_split", label: "Door split" },
-  { type: "guaranteed_minimum_plus_percentage", label: "Guarantee plus percentage" },
-  { type: "no_guarantee", label: "No guarantee" },
+const arrangements: { type: FinancialTerms["type"]; symbol: string; label: string }[] = [
+  { type: "fixed_fee", symbol: "£", label: "Fee" },
+  { type: "percentage_ticket_revenue", symbol: "%", label: "Percentage ticket sales" },
+  { type: "guaranteed_minimum_plus_percentage", symbol: "£ + %", label: "Fee plus percentage ticket sales" },
 ];
 
 function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused, inline = false, onBusyChange }: {
@@ -196,7 +194,7 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
           id: slot.id, status: slot.status, title: slot.title.trim(), genre: slot.genre.trim(),
-          startTime: inline && slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
+          startTime: slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
             ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
           durationMinutes: positiveInteger(slot.duration, "Slot duration"),
           financialTerms: slotTerms(slot),
@@ -281,36 +279,63 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
       return <View key={slot.id} style={styles.card}>
-        <Text style={[themeStyles.text, styles.heading]}>{prefix} ({slot.status})</Text>
-        {inline ? <View style={styles.slotTimeRow}>
-          {(["hour", "minute"] as const).map((part, partIndex) => <View key={part} style={styles.slotTimeField}>
-            <Text accessible={false} style={styles.fieldLabel}>Start {part}</Text>
-            <TextInput accessibilityLabel={`${prefix} start ${part}`} placeholder={`${prefix} start ${part}`}
-              placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
-              value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
-              onChangeText={(value) => {
-                if (!/^\d*$/.test(value) || value.length > 2) return;
-                const parts = slot.startTime.split(":");
-                parts[partIndex] = value;
-                updateSlot(slot.id, { startTime: `${parts[0] ?? ""}:${parts[1] ?? ""}` });
-              }} style={[themeStyles.input, styles.input, styles.slotTimeInput]} />
-          </View>)}
-        </View> : <Field label={`${prefix} start time (HH:MM)`} value={slot.startTime} busy={busy}
-          onChange={(value) => updateSlot(slot.id, { startTime: value })} />}
-        <Field label={`${prefix} duration (minutes)`} value={slot.duration} busy={busy} numeric inline={inline}
-          onChange={(value) => updateSlot(slot.id, { duration: value })} />
-        <Text style={themeStyles.text}>Financial arrangement: {arrangements.find((item) => item.type === slot.arrangement)?.label}</Text>
-        {arrangements.map((item) => <Button color={colors.card} key={item.type} title={`${prefix}: ${item.label}`} disabled={busy}
-          accessibilityState={{ selected: slot.arrangement === item.type }}
-          onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
-        {slot.arrangement === "fixed_fee" && <Field label={`${prefix} fixed fee (GBP)`} value={slot.fee}
-          busy={busy} numeric inline={inline} decimal={!!initialEvent} onChange={(value) => updateSlot(slot.id, { fee: value })} />}
-        {slot.arrangement === "guaranteed_minimum_plus_percentage" &&
-          <Field label={`${prefix} guaranteed minimum (GBP)`} value={slot.minimum} busy={busy} numeric
-            inline={inline} decimal={!!initialEvent} onChange={(value) => updateSlot(slot.id, { minimum: value })} />}
-        {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
-          <Field label={`${prefix} percentage`} value={slot.percentage} busy={busy} numeric
-            inline={inline} decimal={!!initialEvent} onChange={(value) => updateSlot(slot.id, { percentage: value })} />}
+        <Text style={[themeStyles.text, styles.heading]}>{prefix}</Text>
+        <View style={styles.slotTimeRow}>
+          <View style={styles.dateGroup}>
+            {(["hour", "minute"] as const).map((part, partIndex) => <View key={part} style={styles.dateItem}>
+              {partIndex === 1 && <View style={[styles.dateSeparator, { height: dateBoxHeight ?? 44 }]}>
+                <Text accessible={false} style={themeStyles.text}>:</Text>
+              </View>}
+              <View style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
+                <Text accessible={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+                  style={[styles.fieldLabel, styles.dateLabel]}>{part === "hour" ? "Hour" : "Minute"}</Text>
+                <TextInput accessibilityLabel={`${prefix} start ${part}`} placeholder={part === "hour" ? "HH" : "MM"}
+                  placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
+                  value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
+                  onLayout={index === 0 && partIndex === 0 ? (event) => {
+                    const height = event.nativeEvent.layout.height;
+                    if (height > 0) setDateBoxHeight(height);
+                  } : undefined}
+                  onChangeText={(value) => {
+                    if (!/^\d*$/.test(value) || value.length > 2) return;
+                    const parts = slot.startTime.split(":");
+                    parts[partIndex] = value;
+                    updateSlot(slot.id, { startTime: `${parts[0] ?? ""}:${parts[1] ?? ""}` });
+                  }} style={[themeStyles.input, styles.dateInput, dateBoxHeight !== undefined && { width: dateBoxHeight }]} />
+              </View>
+            </View>)}
+          </View>
+          <View style={styles.slotValueField}>
+            <Field label="Duration (minutes)" inputLabel={`${prefix} duration (minutes)`}
+              value={slot.duration} busy={busy} numeric inline={inline}
+              onChange={(value) => updateSlot(slot.id, { duration: value })} />
+          </View>
+        </View>
+        <Text style={inline ? styles.fieldLabel : themeStyles.text}>Fee</Text>
+        <View style={styles.buttonRow}>
+          {arrangements.map((item) => <Button color={colors.card} key={item.type} title={item.symbol}
+            accessibilityLabel={`${prefix}: ${item.label}`} style={styles.rowButton} fitText disabled={busy}
+            accessibilityState={{ selected: slot.arrangement === item.type }}
+            onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
+        </View>
+        <Text style={themeStyles.secondaryText}>
+          {arrangements.find((item) => item.type === slot.arrangement)?.label ??
+            (slot.arrangement === "door_split" ? "Existing terms: Door split" : "Existing terms: No guarantee")}
+        </Text>
+        <View style={styles.slotTermsRow}>
+          {(slot.arrangement === "fixed_fee" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
+            <View style={styles.slotValueField}>
+              <Field label="Fee (GBP)" inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (GBP)`}
+                value={slot.arrangement === "fixed_fee" ? slot.fee : slot.minimum} busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                onChange={(value) => updateSlot(slot.id, slot.arrangement === "fixed_fee" ? { fee: value } : { minimum: value })} />
+            </View>}
+          {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
+            <View style={styles.slotValueField}>
+              <Field label="Percentage" inputLabel={`${prefix} percentage`} value={slot.percentage}
+                busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                onChange={(value) => updateSlot(slot.id, { percentage: value })} />
+            </View>}
+        </View>
       </View>;
     })}
     {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
@@ -552,9 +577,9 @@ const styles = StyleSheet.create({
   dateLabel: { textAlign: "center" },
   dateSeparator: { marginHorizontal: 5.5, justifyContent: "center" },
   dateInput: { width: 44, minWidth: 0, paddingVertical: 8, paddingHorizontal: 0, textAlign: "center" },
-  slotTimeRow: { flexDirection: "row", gap: 12 },
-  slotTimeField: { flex: 1, gap: 4 },
-  slotTimeInput: { minWidth: 0, paddingVertical: 2 },
+  slotTimeRow: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
+  slotTermsRow: { flexDirection: "row", gap: 8 },
+  slotValueField: { flex: 1, minWidth: 0 },
   buttonRow: { flexDirection: "row", gap: 8 },
   rowButton: { flex: 1 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },

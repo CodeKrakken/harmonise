@@ -66,6 +66,11 @@ async function render(account: LocalAccount = promoter): Promise<void> {
 async function press(title: string): Promise<void> {
   await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); });
 }
+async function pressOption(label: string): Promise<void> {
+  const option = renderer?.root.findAllByType(Button).find((button) => button.props.accessibilityLabel === label);
+  expect(option).toBeDefined();
+  await act(async () => { option?.props.onPress(); });
+}
 async function enter(label: string, value: string): Promise<void> {
   await act(async () => { renderer?.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value); });
 }
@@ -78,7 +83,8 @@ async function fillEvent(): Promise<void> {
   await enter("Location", "Manchester");
   await enter("Ticket price (GBP)", "12.50");
   await enter("Capacity", "200");
-  await enter("Slot 1 start time (HH:MM)", "19:30");
+  await enter("Slot 1 start hour", "19");
+  await enter("Slot 1 start minute", "30");
   await enter("Slot 1 duration (minutes)", "45");
   await enter("Slot 1 fixed fee (GBP)", "125.00");
 }
@@ -279,15 +285,16 @@ describe("native promoter event management", () => {
     await press("Publish event");
     expect(content()).toContain("valid London date and time");
     await fillEvent();
-    await enter("Slot 1 start time (HH:MM)", "25:00");
+    await enter("Slot 1 start hour", "25");
     await press("Publish event");
     expect(content()).toContain("valid slot start time");
     expect(marketplace.publish).not.toHaveBeenCalled();
-    await enter("Slot 1 start time (HH:MM)", "19:30");
+    await enter("Slot 1 start hour", "19");
     await press("Add slot");
-    await enter("Slot 2 start time (HH:MM)", "20:30");
+    await enter("Slot 2 start hour", "20");
+    await enter("Slot 2 start minute", "30");
     await enter("Slot 2 duration (minutes)", "60");
-    await press("Slot 2: Door split");
+    await pressOption("Slot 2: Percentage ticket sales");
     await enter("Slot 2 percentage", "55");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledOnce();
@@ -296,7 +303,7 @@ describe("native promoter event management", () => {
       ticketPricePence: 1250, capacity: 200,
       slots: [
         expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "door_split", bandPercentage: 55 } }),
+        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55 } }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();
@@ -326,16 +333,15 @@ describe("native promoter event management", () => {
   });
 
   it.each([
-    ["Percentage of ticket revenue", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5 }],
-    ["Guarantee plus percentage", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20 }],
-    ["No guarantee", "", { type: "no_guarantee" }],
+    ["Percentage ticket sales", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5 }],
+    ["Fee plus percentage ticket sales", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20 }],
   ])("publishes the %s financial arrangement", async (label, percentage, terms) => {
     await render();
     await press("Create event");
     await fillEvent();
-    await press(`Slot 1: ${label}`);
+    await pressOption(`Slot 1: ${label}`);
     if (percentage) await enter("Slot 1 percentage", percentage);
-    if (label === "Guarantee plus percentage") await enter("Slot 1 guaranteed minimum (GBP)", "50");
+    if (label === "Fee plus percentage ticket sales") await enter("Slot 1 guaranteed minimum (GBP)", "50");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       slots: [expect.objectContaining({ financialTerms: terms })],
@@ -346,7 +352,7 @@ describe("native promoter event management", () => {
     await render();
     await press("Create event");
     await fillEvent();
-    await press("Slot 1: Door split");
+    await pressOption("Slot 1: Percentage ticket sales");
     await enter("Slot 1 percentage", "101");
     await press("Publish event");
     expect(content()).toContain("between 0 and 100");

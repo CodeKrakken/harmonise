@@ -1,0 +1,9 @@
+Backend changes needed to update features in front end
+
+Bands cannot apply to specific slot. They have no slot knowledge. They apply to a gig, then the promoter invites them to play a specific slot for a specific fee deal.
+Slots do not have titles or genres.
+Promoters can save drafts of their gigs. They behave like published gigs except there are no compulsory fields and they are invisible to all users except the creating promoter.
+Gross/Net percentages need to be specified by promoters on relevant fee deals.
+Gigs need a field for Venue. When clicked, the textbox becomes a searchbox with a dropdown of options below, populated as the user types.
+Gigs need a field for city and postcode. If Venue is filled, venue's city and postcode are automatically populated and the boxes are greyed out and uneditable. Otherwise the boxes can be manually filled.The contents of one determines the options that appear when the other is clicked.
+Currency should be selected based on city. Symbol for that currency should appear in the fee box, slightly greyer than input colour.

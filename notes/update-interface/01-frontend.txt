@@ -1160,3 +1160,38 @@ Filters should be inactive, just as when creating a new gig.
 Add small unobtrusive labels to fields on New Gig and Edit Gig form.
 Change ADD PERFORMANCE SLOT to ADD SLOT.
 Style ADD SLOT like NEW GIG button.
+
+========
+RESPONSE
+========
+
+Updated the editing controls, field labels and slot button.
+
+All 399 native tests and TypeScript checks pass. Android visual verification remains outstanding.
+
+========
+PROMPT
+=======
+
+Slot manager
+
+Change Slot 1 (available) to Slot 1.
+Style hour and minute boxes like gig start time boxes.
+Change Slot 1 duration (minutes) to Duration (minutes).
+Put Duration input on same line as start hour and minute.
+Remove 'Financial arrangement: ...'.
+Add label 'Fee' above fee options.
+Get rid of Door Split and No Guarantee.
+Change remaining buttons to '£', '%' and '£ + %'.
+Put these buttons on one row.
+Add an indicator below to explain selected button - 'Fee', 'Percentage ticket sales', 'Fee plus percentage ticket sales'.
+Add gross/net selector to percentage and fee + percentage options, next to percentage input box.
+Fee plus percentage inputs should all be on 1 row - fee, percentage, gross/net selector.
+
+=========
+RESPONSE
+=========
+
+Updated the slot layout and fee options. Existing Door Split and No Guarantee terms are preserved when editing.
+
+Gross/net remains deferred, as agreed. All 401 native tests and TypeScript checks pass; Android visual verification remains outstanding.

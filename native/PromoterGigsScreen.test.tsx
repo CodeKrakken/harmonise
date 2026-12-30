@@ -93,6 +93,11 @@ beforeEach(() => {
 });
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
+async function pressOption(label: string) {
+  const option = renderer?.root.findAllByType(Button).find((button) => button.props.accessibilityLabel === label);
+  expect(option).toBeDefined();
+  await act(async () => { option?.props.onPress(); });
+}
 async function enter(label: string, value: string) {
   await act(async () => { renderer?.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value); });
 }
@@ -352,7 +357,7 @@ describe("promoter gig feed", () => {
     await enter("Location", "Bristol");
     await enter("Description", "New description");
     await enter("Slot 1 start minute", "15");
-    await press("Slot 2: Fixed fee");
+    await pressOption("Slot 2: Fee");
     await enter("Slot 2 fixed fee (GBP)", "75.50");
     await press("Save");
     expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
@@ -511,9 +516,12 @@ describe("promoter gig feed", () => {
     await press("New gig");
     now.mockRestore();
     const card = renderer?.root.findByProps({ testID: "new-gig-card" });
-    for (const label of ["Event title", "Description", "Location", "Ticket price (GBP)", "Capacity",
-      "Slot 1 duration (minutes)", "Slot 1 fixed fee (GBP)"]) {
-      const input = card?.findByProps({ accessibilityLabel: label });
+    for (const [accessibilityLabel, label] of [
+      ["Event title", "Event title"], ["Description", "Description"], ["Location", "Location"],
+      ["Ticket price (GBP)", "Ticket price (GBP)"], ["Capacity", "Capacity"],
+      ["Slot 1 duration (minutes)", "Duration (minutes)"], ["Slot 1 fixed fee (GBP)", "Fee (GBP)"],
+    ]) {
+      const input = card?.findByProps({ accessibilityLabel });
       expect(input?.props.placeholder).toBe(label);
       expect(input?.parent?.findAllByType("Text").some((text) => text.children.join("") === label)).toBe(true);
     }
@@ -530,7 +538,8 @@ describe("promoter gig feed", () => {
     }
     for (const part of ["hour", "minute"]) {
       const input = card?.findByProps({ accessibilityLabel: `Slot 1 start ${part}` });
-      expect(input?.parent?.findAllByType("Text").some((text) => text.children.join("") === `Start ${part}`)).toBe(true);
+      expect(input?.parent?.findAllByType("Text").some((text) =>
+        text.children.join("") === part[0].toUpperCase() + part.slice(1))).toBe(true);
     }
     const addSlot = card?.findByProps({ title: "Add slot" });
     const publish = card?.findByProps({ title: "Publish" });
@@ -546,12 +555,62 @@ describe("promoter gig feed", () => {
       expect(card?.findByProps({ accessibilityLabel: `Event ${part} (London time)` }).props.style)
         .toContainEqual({ width: 38 });
     }
-    const separators = card?.findAllByType("Text").filter((text) => text.children.join("") === "/" || text.children.join("") === ":");
+    const row = card?.findByProps({ accessibilityLabel: "Event day (London time)" }).parent?.parent?.parent?.parent;
+    const separators = row?.findAllByType("Text").filter((text) => text.children.join("") === "/" || text.children.join("") === ":");
     expect(separators).toHaveLength(3);
     for (const separator of separators ?? []) expect(separator.parent?.props.style).toContainEqual({ marginHorizontal: 5.5, justifyContent: "center" });
-    const row = card?.findByProps({ accessibilityLabel: "Event day (London time)" }).parent?.parent?.parent?.parent;
     expect(row?.props.style.justifyContent).toBe("space-between");
     expect(row?.props.style.flexWrap).toBe("wrap");
+  });
+
+  it("lays out slot time and fee options and updates the selected explanation", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    const root = renderer!.root;
+    expect(content()).toContain("Slot 1");
+    expect(content()).not.toContain("Slot 1 (available)");
+    expect(content()).not.toContain("Financial arrangement:");
+    const day = root.findByProps({ accessibilityLabel: "Event hour (London time)" });
+    const hour = root.findByProps({ accessibilityLabel: "Slot 1 start hour" });
+    const duration = root.findByProps({ accessibilityLabel: "Slot 1 duration (minutes)" });
+    expect(hour.props.style).toEqual(day.props.style);
+    expect(hour.parent?.parent?.parent?.parent).toBe(duration.parent?.parent?.parent?.parent);
+    expect(duration.parent?.parent?.parent?.parent?.props.style.flexDirection).toBe("row");
+    const options = root.findAllByType(Button).filter((button) => String(button.props.accessibilityLabel).startsWith("Slot 1:"));
+    expect(options.map((button) => button.props.title)).toEqual(["£", "%", "£ + %"]);
+    expect(options.every((button) => button.parent === options[0].parent)).toBe(true);
+    expect(options[0].parent?.props.style.flexDirection).toBe("row");
+    expect(options[0].props.accessibilityState.selected).toBe(true);
+    expect(content()).toContain("Fee");
+    await pressOption("Slot 1: Percentage ticket sales");
+    expect(content()).toContain("Percentage ticket sales");
+    expect(root.findAllByType(Button).find((button) =>
+      button.props.accessibilityLabel === "Slot 1: Percentage ticket sales")?.props.accessibilityState.selected).toBe(true);
+    await pressOption("Slot 1: Fee plus percentage ticket sales");
+    expect(content()).toContain("Fee plus percentage ticket sales");
+    const fee = root.findByProps({ accessibilityLabel: "Slot 1 guaranteed minimum (GBP)" });
+    const percentage = root.findByProps({ accessibilityLabel: "Slot 1 percentage" });
+    expect(fee.parent?.parent?.parent?.parent).toBe(percentage.parent?.parent?.parent?.parent);
+    expect(fee.parent?.parent?.parent?.parent?.props.style.flexDirection).toBe("row");
+    expect(root.findAllByType(Button).some((button) =>
+      String(button.props.accessibilityLabel).includes("Door split") ||
+      String(button.props.accessibilityLabel).includes("No guarantee"))).toBe(false);
+  });
+
+  it.each([
+    ["Door split", { type: "door_split" as const, bandPercentage: 55 }],
+    ["No guarantee", { type: "no_guarantee" as const }],
+  ])("preserves existing %s terms when editing without selecting them", async (label, financialTerms) => {
+    const original: LiveEvent = { ...event, slots: [{ ...event.slots[0], financialTerms }] };
+    backend.marketplace.getEvents.mockResolvedValue([original]);
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    await press("Edit");
+    expect(content()).toContain(`Existing terms: ${label}`);
+    expect(renderer?.root.findAllByType(Button).some((button) =>
+      String(button.props.accessibilityLabel).includes(label))).toBe(false);
+    await press("Save");
+    expect(backend.marketplace.edit).toHaveBeenCalledWith(original);
   });
 
   it("rejects non-digits in numeric fields and preserves whole-pound amounts", async () => {
@@ -576,11 +635,11 @@ describe("promoter gig feed", () => {
       expect(input?.props.value).toBe(valid);
       expect(input?.props.keyboardType).toBe("number-pad");
     }
-    await press("Slot 1: Door split");
+    await pressOption("Slot 1: Percentage ticket sales");
     await enter("Slot 1 percentage", "55");
     await enter("Slot 1 percentage", "55.5");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 percentage" }).props.value).toBe("55");
-    await press("Slot 1: Guarantee plus percentage");
+    await pressOption("Slot 1: Fee plus percentage ticket sales");
     await enter("Slot 1 guaranteed minimum (GBP)", "25");
     await enter("Slot 1 guaranteed minimum (GBP)", "25.50");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 guaranteed minimum (GBP)" }).props.value).toBe("25");
