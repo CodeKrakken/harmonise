@@ -406,3 +406,50 @@ RESPONSE
 Native tests passed: **431**. TypeScript, web build and Android export passed. The full repository run failed on dashboard fixtures; those targeted tests now pass, but the full suite has not been rerun.
 
 Deployment and Android live testing remain blocked by unfinished controlled-test provenance and cleanup changes. Direct API location validation also remains incomplete. No migrations were deployed.
+
+==========
+PROMPT
+=======
+
+**General implementation requirements**
+
+- Treat this as a focused change to the existing application, not an opportunity to redesign unrelated functionality.
+- Inspect the existing database schema and relevant application code before making changes.
+- Update the database, Hasura metadata, API operations, shared types and React Native interface consistently.
+- Preserve existing functionality that is not directly affected by this change.
+- Create and apply the necessary database migration to the verified development/test database.
+- Update relevant tests and run them; do not undertake unrelated repository-wide testing.
+- Do not leave deprecated slot references, fields or obsolete application logic behind.
+- Report exactly what changed, which migration was applied and which tests passed.
+- Do not expand the scope or start the next numbered requirement.
+
+Gig-level applications, slot-specific invitations
+- Remove slot_id from the application database table.
+- Remove slot selection from the band's application interface.
+- Update application API operations, GraphQL queries, mutations, permissions and generated types to remove slot references.
+- Keep slot_id on invitations.
+- Ensure promoters can invite an applicant to a particular slot, specifying a fee deal.
+- Ensure accepting an invitation creates a booking for the correct slot, carrying over the agreed fee deal.
+- Update relevant tests and existing application data.
+
+=========
+RESPONSE
+========
+
+Implemented and committed as `d816fcf`.
+
+- Applications are gig-level; invitations retain the slot and fee. Five existing invitations were preserved.
+- Test sessions can be reused for 24 hours, subject to Clerk expiry and run isolation.
+- Applied migration `1796770000000` and test-only migrations `1796680000000`, `1796720000000`, and `1796730000000`.
+- **Passed:** 281 focused tests, both typechecks, and the authenticated live workflow twice.
+- An earlier broader live test failed at an unrelated venue-request step; it remains unresolved.
+
+========
+PROMPT
+========
+
+Remove slot titles and genres
+- Remove title and genre columns from the slot database table.
+- Remove these fields from GraphQL operations, permissions, metadata and generated types.
+- Remove title and genre inputs and displays from the application.
+- Update fixtures, validation and tests.
