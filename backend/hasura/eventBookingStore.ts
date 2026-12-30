@@ -38,9 +38,7 @@ type Mutation =
   | "publish_event_draft"
   | "complete_event"
   | "cancel_event"
-  | "apply_to_slot"
   | "apply_to_event"
-  | "invite_application"
   | "invite_to_slot"
   | "respond_to_invitation"
   | "decline_applications"
@@ -682,24 +680,6 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     }, eventId);
   }
 
-  async function apply(
-    applicationId: string,
-    slotId: string,
-    message: string,
-  ): Promise<void> {
-    await mutateOne("apply_to_slot", {
-      application_id: applicationId,
-      requested_slot_id: slotId,
-      application_message: message,
-    }, applicationId);
-  }
-
-  async function invite(applicationId: string): Promise<void> {
-    await mutateOne("invite_application", {
-      requested_application_id: applicationId,
-    }, applicationId);
-  }
-
   async function applyToGig(applicationId: string, eventId: string, message: string): Promise<void> {
     await mutateOne("apply_to_event", {
       application_id: applicationId,
@@ -795,9 +775,7 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     publishDraft,
     complete,
     cancel,
-    apply,
     applyToGig,
-    invite,
     inviteToSlot,
     respondToInvitation,
     declineMany,

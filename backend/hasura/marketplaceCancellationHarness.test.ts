@@ -36,11 +36,13 @@ describe("marketplace cancellation test mutations", () => {
       { requested_event_id: event.id }],
     ["cancel_event", event.id, (s: ReturnType<typeof createEventBookingStore>) => s.cancel(event.id),
       { requested_event_id: event.id }],
-    ["apply_to_slot", application, (s: ReturnType<typeof createEventBookingStore>) =>
-      s.apply(application, event.slots[0].id, "hello"),
-    { application_id: application, requested_slot_id: event.slots[0].id, application_message: "hello" }],
-    ["invite_application", application, (s: ReturnType<typeof createEventBookingStore>) => s.invite(application),
-      { requested_application_id: application }],
+    ["apply_to_event", application, (s: ReturnType<typeof createEventBookingStore>) =>
+      s.applyToGig(application, event.id, "hello"),
+    { application_id: application, requested_event_id: event.id, application_message: "hello" }],
+    ["invite_to_slot", application, (s: ReturnType<typeof createEventBookingStore>) =>
+      s.inviteToSlot(application, event.slots[0].id, { type: "no_guarantee" }),
+    { requested_application_id: application, requested_slot_id: event.slots[0].id,
+      requested_terms: { type: "no_guarantee" } }],
     ["respond_to_invitation", application, (s: ReturnType<typeof createEventBookingStore>) =>
       s.respondToInvitation(application, "accept"), { requested_application_id: application, decision: "accept" }],
     ["decline_applications", application, (s: ReturnType<typeof createEventBookingStore>) =>

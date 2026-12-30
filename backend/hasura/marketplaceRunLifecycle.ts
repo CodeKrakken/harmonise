@@ -59,8 +59,8 @@ const RUNTIME_PRIVILEGES_SQL = `SELECT pg_role.rolsuper, pg_role.rolcreaterole, 
       AND pg_catalog.has_function_privilege(pg_role.oid, routine.oid, 'EXECUTE')) AS reconcile_run
 FROM pg_catalog.pg_roles AS pg_role WHERE pg_role.rolname = current_user`;
 const TEST_FUNCTIONS = [
-  "test_apply_to_slot", "test_cancel_event", "test_complete_event", "test_decline_applications",
-  "test_edit_event", "test_invite_application", "test_publish_event", "test_request_venue",
+  "test_apply_to_event", "test_cancel_event", "test_complete_event", "test_decline_applications",
+  "test_edit_event", "test_invite_to_slot", "test_publish_event", "test_request_venue",
   "test_respond_to_invitation", "test_respond_to_venue_request", "test_save_venue_availability",
   "test_create_ticket_type", "test_reserve_tickets", "test_submit_review", "test_submit_venue_review",
 ];
@@ -73,6 +73,7 @@ const SNAPSHOT_SQL = `SELECT
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.events r) AS events,
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.performance_slots r) AS performance_slots,
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.gig_applications r) AS gig_applications,
+  (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.gig_invitations r) AS gig_invitations,
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.confirmed_bookings r) AS confirmed_bookings,
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.venue_id), '[]'::jsonb) FROM public.venue_availability r) AS venue_availability,
   (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.id), '[]'::jsonb) FROM public.venue_booking_requests r) AS venue_booking_requests,

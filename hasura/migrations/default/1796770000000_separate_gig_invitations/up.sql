@@ -2,7 +2,8 @@ LOCK TABLE public.events, public.performance_slots, public.gig_applications, pub
 
 DO $$
 BEGIN
-  IF to_regprocedure('harmonise_test.assert_cancellable(uuid,uuid)') IS NOT NULL THEN
+  IF to_regprocedure('harmonise_test.assert_cancellable(uuid,uuid)') IS NOT NULL
+    AND to_regprocedure('harmonise_test.install_invitation_provenance()') IS NULL THEN
     RAISE EXCEPTION 'Controlled-test provenance and cleanup must be migrated before separating invitations.';
   END IF;
 END;
@@ -38,7 +39,7 @@ CREATE TRIGGER protect_gig_invitation
   BEFORE UPDATE ON public.gig_invitations
   FOR EACH ROW EXECUTE FUNCTION public.protect_gig_invitation();
 
-DROP TRIGGER require_door_split_basis ON public.gig_applications;
+DROP TRIGGER IF EXISTS require_door_split_basis ON public.gig_applications;
 ALTER TABLE public.gig_applications
   DROP CONSTRAINT gig_applications_state_valid,
   DROP CONSTRAINT gig_applications_percentage_basis_valid,
@@ -227,11 +228,21 @@ BEGIN
   IF decision = 'accept' THEN
     IF selected_event.status <> 'open' OR selected_slot.status <> 'available'
     THEN RAISE EXCEPTION 'This performance slot is not available.'; END IF;
-    INSERT INTO public.confirmed_bookings
-      (application_id, event_id, event_title, slot_id, promoter_id, band_id, band_name, starts_at, financial_terms)
-      SELECT selected_application.id, selected_event.id, selected_event.title, selected_slot.id,
-        selected_event.promoter_id, actor, account.name, selected_event.starts_at, selected_invitation.offered_terms
-      FROM public.user_accounts account WHERE account.id = actor;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+      AND table_name = 'confirmed_bookings' AND column_name = 'slot_title') THEN
+      EXECUTE 'INSERT INTO public.confirmed_bookings
+        (application_id, event_id, event_title, slot_id, slot_title, promoter_id, band_id, band_name, starts_at, financial_terms)
+        SELECT $1, $2, $3, $4, ''Performance slot'', $5, $6, account.name, $7, $8
+        FROM public.user_accounts account WHERE account.id = $6'
+      USING selected_application.id, selected_event.id, selected_event.title, selected_slot.id,
+        selected_event.promoter_id, actor, selected_event.starts_at, selected_invitation.offered_terms;
+    ELSE
+      INSERT INTO public.confirmed_bookings
+        (application_id, event_id, event_title, slot_id, promoter_id, band_id, band_name, starts_at, financial_terms)
+        SELECT selected_application.id, selected_event.id, selected_event.title, selected_slot.id,
+          selected_event.promoter_id, actor, account.name, selected_event.starts_at, selected_invitation.offered_terms
+        FROM public.user_accounts account WHERE account.id = actor;
+    END IF;
     UPDATE public.performance_slots SET status = 'filled' WHERE id = selected_slot.id;
   END IF;
   RETURN QUERY UPDATE public.gig_applications
@@ -239,3 +250,16 @@ BEGIN
     WHERE id = requested_application_id RETURNING *;
 END;
 $$;
+
+DO $$
+BEGIN
+  IF to_regprocedure('harmonise_test.install_invitation_provenance()') IS NOT NULL THEN
+    PERFORM harmonise_test.install_invitation_provenance();
+  END IF;
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public.test_apply_to_slot(uuid, uuid, text, json);
+DROP FUNCTION IF EXISTS public.test_invite_application(uuid, json);
+DROP FUNCTION IF EXISTS public.apply_to_slot(uuid, uuid, text, json);
+DROP FUNCTION IF EXISTS public.invite_application(uuid, json);
