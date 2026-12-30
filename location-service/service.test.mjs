@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import { createService } from './service.mjs';
 
 const northernIreland = [
@@ -8,8 +7,6 @@ const northernIreland = [
   { name: 'Belfast', outcode: 'BT2' },
   { name: 'Other place', outcode: 'BT1' },
 ];
-let server;
-let base;
 let failUpstream = false;
 let failJson = false;
 
@@ -42,15 +39,10 @@ const fetchImpl = async url => {
   return { ok: true, status: 200, json: async () => ({ result }) };
 };
 
-before(async () => {
-  server = createServer(createService({ northernIreland, fetchImpl }));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(() => new Promise(resolve => server.close(resolve)));
+const handle = createService({ northernIreland, fetchImpl });
 
 async function get(path) {
-  const response = await fetch(base + path);
+  const response = await handle(new Request('https://location.example' + path));
   return { status: response.status, body: await response.json() };
 }
 
@@ -59,7 +51,7 @@ test('health and input validation', async () => {
   assert.equal((await get('/cities?q=x')).status, 400);
   assert.equal((await get('/postcodes')).status, 400);
   assert.equal((await get('/unknown')).status, 404);
-  assert.equal((await fetch(base + '/health', { method: 'POST' })).status, 405);
+  assert.equal((await handle(new Request('https://location.example/health', { method: 'POST' }))).status, 405);
 });
 
 test('city search combines Postcodes.io and Northern Ireland data', async () => {
@@ -102,6 +94,29 @@ test('city to postcode filters neighbouring districts and labels results as appr
   assert.equal(response.results[0].match, 'outcode');
   assert.equal(response.partial, true);
   assert.deepEqual((await get('/postcodes?city=Nonexistent')).body.results, []);
+});
+
+test('city lookup limits concurrent upstream calls on Workers', async () => {
+  const places = Array.from({ length: 8 }, (_, i) => ({ name: 'Belfast', outcode: `BT${i + 1}` }));
+  let active = 0;
+  let maxActive = 0;
+  let calls = 0;
+  const limitedFetch = async url => {
+    calls++;
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    active--;
+    const result = url.pathname === '/places' ? []
+      : url.pathname.startsWith('/outcodes/') ? { latitude: 54, longitude: -5 }
+        : [];
+    return { ok: true, status: 200, json: async () => ({ result }) };
+  };
+  const worker = createService({ northernIreland: places, fetchImpl: limitedFetch });
+  const response = await worker(new Request('https://location.example/postcodes?city=Belfast'));
+  assert.equal(response.status, 200);
+  assert.equal(calls, 17);
+  assert.ok(maxActive <= 4);
 });
 
 test('upstream failures are surfaced', async () => {

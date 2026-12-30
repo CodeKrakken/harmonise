@@ -1,6 +1,6 @@
 # UK location lookup service
 
-This standalone, read-only Node.js service is not yet integrated with Harmonise.
+This standalone, read-only Cloudflare Worker is not yet integrated with Harmonise.
 It uses [Postcodes.io](https://postcodes.io/) and supplements Northern Ireland
 place names with [GeoNames UK postcode data](https://www.geonames.org/export/).
 GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
@@ -48,24 +48,69 @@ It has no secrets or database access.
 
 ## Local operation
 
-Requires Node.js 22+, `curl`, `unzip`, and network access. From this directory:
+Requires Node.js 22.19+, npm, `curl`, `unzip`, and network access.
+From this directory:
 
 ```sh
+npm ci
 npm run build
 npm test
 npm start
 ```
 
-`PORT` is optional and defaults to `10000`; the service listens on `0.0.0.0`.
-The generated `data/` directory is ignored by Git.
+`npm start` starts the local Node HTTP adapter on port 10000 (or `PORT`).
+For the local Cloudflare Workers runtime, run `npm run dev`. Wrangler runs the
+configured data build first. `npm run check:worker` builds and bundles with
+Wrangler in dry-run mode without deploying. The generated `data/` directory is
+ignored by Git and bundled into the Worker at build time.
 
-## Render deployment
+## Cloudflare Workers deployment
 
-Commit and push these files to the branch that Render will deploy. In Render,
-connect the repository and create a Blueprint from the root `render.yaml`,
-or create a Docker web service with root directory `location-service` and
-health check path `/health`. The Dockerfile runs `npm run build` at image build
-time and `npm start` at runtime. Render sets `PORT`; no other environment
-variables or credentials are required. Check `/health` and exercise the lookup
-routes on the deployed HTTPS URL before integrating it with the application.
-Render and Postcodes.io availability, limits and pricing apply independently.
+The [Workers Free plan](https://developers.cloudflare.com/workers/platform/pricing/)
+does not require a paid subscription or payment details for this Worker.
+It uses no paid services, storage bindings, custom domains or secrets.
+The free allowance is shared across the account: currently 100,000 requests
+per day, 10 ms CPU per request and 50 subrequests per request. A city-to-postcode
+lookup makes at most 17 fetches (excluding upstream redirects), with at most
+four active at once. Exceeding free limits causes requests to fail; availability
+and limits of Postcodes.io are independent.
+
+Do not deploy until the account is connected and deployment is explicitly
+authorised:
+
+1. Create a Cloudflare account and select the **Workers Free** plan. Register a
+   free `workers.dev` subdomain if prompted; no domain purchase is required.
+2. From this directory, run `npm ci`, then `npx wrangler login` and complete the
+   Cloudflare authorisation in your browser. Do not share tokens or passwords.
+3. Run `npm test` and `npm run check:worker`. The latter downloads the GeoNames
+   data and checks the bundle but does not deploy.
+4. Only after explicit authorisation, run `npx wrangler deploy`. Wrangler runs
+   the configured data build and deploys to `workers.dev`; no account ID,
+   environment variables or bindings are needed in the repository.
+5. Check `/health`, `/cities?q=Belfast`, `/cities?postcode=BT1%205GS`,
+   `/postcodes?q=BT1%205GS` and `/postcodes?city=Belfast` on the HTTPS URL
+   before integrating it.
+
+Do not enable Git-based automatic deployment before authorisation: connecting
+a repository to Workers Builds can trigger deployments.
+
+### Dashboard deployment
+
+After authorisation, the GitHub dashboard route is an alternative to Wrangler
+login and CLI deployment:
+
+1. In Cloudflare, select **Workers & Pages > Create application > GitHub**.
+   Install and authorise the Cloudflare Workers & Pages GitHub app, granting
+   access to `CodeKrakken/harmonise`.
+2. Select that repository and set the production branch to `backend-changes`.
+   Set the Worker name to `harmonise-location` and the root directory to
+   `location-service`.
+3. Leave the optional build command empty and set the deploy command to
+   `npx wrangler deploy`. Wrangler runs the configured data build during
+   deployment. Cloudflare's build image must have Node.js 22.19 or later,
+   `curl` and `unzip`; set the build variable `NODE_VERSION` to `24` if needed.
+   No runtime variables, secrets or bindings are required.
+4. Review the Free plan and select **Save and Deploy**. This deploys immediately
+   and enables subsequent deployments from the connected branch. Inspect the
+   build logs if it fails.
+5. Once deployed, obtain the `workers.dev` URL and check the endpoints above.

@@ -123,7 +123,10 @@ export function createService({ northernIreland, fetchImpl = fetch }) {
         const options = (await places(name)).filter(place => place.name.toLowerCase() === name.toLowerCase());
         const outcodes = [...new Set(options.map(place => place.outcode))];
         const selected = outcodes.slice(0, 8);
-        const lists = await Promise.all(selected.map(postcodesForOutcode));
+        const lists = [];
+        for (let i = 0; i < selected.length; i += 4) {
+          lists.push(...await Promise.all(selected.slice(i, i + 4).map(postcodesForOutcode)));
+        }
         const matches = lists.flat();
         return {
           results: matches.slice(0, MAX_RESULTS),
@@ -155,17 +158,16 @@ export function createService({ northernIreland, fetchImpl = fetch }) {
     throw new HttpError(404, 'Not found');
   }
 
-  return async function handle(request, response) {
-    response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    response.setHeader('Cache-Control', 'no-store');
+  return async function handle(request) {
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
     try {
       if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-      const result = await route(new URL(request.url, 'http://localhost'));
-      response.writeHead(200).end(JSON.stringify(result));
+      const result = await route(new URL(request.url));
+      return new Response(JSON.stringify(result), { status: 200, headers });
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
       if (status === 500) console.error('Unexpected location service error:', error);
-      response.writeHead(status).end(JSON.stringify({ error: status === 500 ? 'Internal server error' : error.message }));
+      return new Response(JSON.stringify({ error: status === 500 ? 'Internal server error' : error.message }), { status, headers });
     }
   };
 }

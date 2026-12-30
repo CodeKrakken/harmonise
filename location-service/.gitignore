@@ -1,1 +1,3 @@
 data/
+.wrangler/
+node_modules/
