@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { after, before, test } from 'node:test';
+import { createService } from './service.mjs';
+
+const northernIreland = [
+  { name: 'Belfast', outcode: 'BT1' },
+  { name: 'Belfast', outcode: 'BT2' },
+  { name: 'Other place', outcode: 'BT1' },
+];
+let server;
+let base;
+let failUpstream = false;
+let failJson = false;
+
+const fetchImpl = async url => {
+  if (failUpstream) throw new Error('offline');
+  if (failJson) return { ok: true, json: async () => { throw new Error('bad JSON'); } };
+  let result = null;
+  if (url.pathname === '/places') {
+    result = url.searchParams.get('q').toLowerCase().includes('bristol')
+      ? [{ name_1: 'Bristol', outcode: 'BS1', country: 'England' }] : [];
+  } else if (url.pathname === '/postcodes/BT15GS') {
+    result = { postcode: 'BT1 5GS', outcode: 'BT1', country: 'Northern Ireland', bua: null, admin_district: 'Belfast' };
+  } else if (url.pathname === '/postcodes/SW1A1AA') {
+    result = { postcode: 'SW1A 1AA', outcode: 'SW1A', country: 'England', bua: 'City of Westminster' };
+  } else if (url.pathname.startsWith('/outcodes/')) {
+    result = { latitude: 54.59, longitude: url.pathname.endsWith('BT2') ? -5.94 : -5.93 };
+  } else if (url.pathname === '/postcodes' && url.searchParams.has('lon')) {
+    result = [
+      { postcode: 'BT1 5GS', country: 'Northern Ireland' },
+      { postcode: 'BT10 0AA', country: 'Northern Ireland' },
+    ];
+  } else if (url.pathname === '/postcodes') {
+    result = url.searchParams.get('q') === 'BT1 5'
+      ? [{ postcode: 'BT15 1AA', country: 'Northern Ireland' }]
+      : [
+        { postcode: 'BT1 5GS', country: 'Northern Ireland' },
+        { postcode: 'JE1 1AA', country: 'Jersey' },
+      ];
+  }
+  return { ok: true, status: 200, json: async () => ({ result }) };
+};
+
+before(async () => {
+  server = createServer(createService({ northernIreland, fetchImpl }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => new Promise(resolve => server.close(resolve)));
+
+async function get(path) {
+  const response = await fetch(base + path);
+  return { status: response.status, body: await response.json() };
+}
+
+test('health and input validation', async () => {
+  assert.deepEqual(await get('/health'), { status: 200, body: { status: 'ok' } });
+  assert.equal((await get('/cities?q=x')).status, 400);
+  assert.equal((await get('/postcodes')).status, 400);
+  assert.equal((await get('/unknown')).status, 404);
+  assert.equal((await fetch(base + '/health', { method: 'POST' })).status, 405);
+});
+
+test('city search combines Postcodes.io and Northern Ireland data', async () => {
+  const bristol = (await get('/cities?q=Bristol')).body.results[0];
+  assert.equal(bristol.name, 'Bristol');
+  assert.equal(bristol.outcode, 'BS1');
+  assert.equal(bristol.currencySymbol, '£');
+  const belfast = (await get('/cities?q=Belfast')).body.results;
+  assert.deepEqual(belfast.map(place => place.outcode), ['BT1', 'BT2']);
+  assert.ok(belfast.every(place => place.source === 'geonames' && place.match === 'place-outcode'));
+});
+
+test('postcode search excludes non-UK dependencies and supplies currency', async () => {
+  const results = (await get('/postcodes?q=BT1')).body.results;
+  assert.deepEqual(results, [{ postcode: 'BT1 5GS', country: 'Northern Ireland', currencyCode: 'GBP', currencySymbol: '£' }]);
+  const exact = (await get('/postcodes?q=BT1%205GS')).body.results;
+  assert.equal(exact[0].postcode, 'BT1 5GS');
+});
+
+test('spaced postcode prefixes do not return a different outcode', async () => {
+  const response = (await get('/postcodes?q=BT1%205')).body;
+  assert.deepEqual(response.results.map(item => item.postcode), ['BT1 5GS']);
+  assert.equal(response.partial, true);
+});
+
+test('postcode to city returns provenance and does not claim an exact outcode match', async () => {
+  const ni = (await get('/cities?postcode=BT1%205GS')).body;
+  assert.equal(ni.postcode, 'BT1 5GS');
+  assert.deepEqual(ni.results.map(item => [item.name, item.match]), [['Belfast', 'outcode'], ['Other place', 'outcode']]);
+  const gb = (await get('/cities?postcode=SW1A1AA')).body;
+  assert.equal(gb.results[0].match, 'built-up-area');
+  assert.equal(gb.results[0].name, 'City of Westminster');
+  assert.equal((await get('/cities?postcode=ZZ99')).status, 400);
+  assert.deepEqual((await get('/cities?postcode=ZZ99%209ZZ')).body.results, []);
+});
+
+test('city to postcode filters neighbouring districts and labels results as approximate', async () => {
+  const response = (await get('/postcodes?city=Belfast')).body;
+  assert.deepEqual(response.results.map(item => item.postcode), ['BT1 5GS']);
+  assert.equal(response.results[0].match, 'outcode');
+  assert.equal(response.partial, true);
+  assert.deepEqual((await get('/postcodes?city=Nonexistent')).body.results, []);
+});
+
+test('upstream failures are surfaced', async () => {
+  failUpstream = true;
+  assert.equal((await get('/postcodes?q=BT')).status, 502);
+  failUpstream = false;
+  failJson = true;
+  assert.equal((await get('/cities?q=Belfast')).status, 502);
+  failJson = false;
+});

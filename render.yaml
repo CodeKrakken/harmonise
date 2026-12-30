@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: harmonise-location
+    runtime: docker
+    rootDir: location-service
+    healthCheckPath: /health

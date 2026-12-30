@@ -1,0 +1,13 @@
+{
+  "name": "harmonise-location-service",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node prepare-data.mjs",
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
