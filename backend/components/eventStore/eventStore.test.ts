@@ -165,24 +165,17 @@ describe("createEventStore", () => {
     })).toThrow("Slot duration must be positive.");
   });
 
-  it("requires slot title, genre and a valid start time", () => {
+  it("accepts slots without labels but requires a valid start time", () => {
     const store = createEventStore(localStorage);
 
     expect(() => store.save({
       ...event,
       slots: [{
         ...event.slots[0],
-        title: " ",
-      }],
-    })).toThrow("Add a performance slot title.");
-
-    expect(() => store.save({
-      ...event,
-      slots: [{
-        ...event.slots[0],
+        title: "",
         genre: "",
       }],
-    })).toThrow("Add a performance genre.");
+    })).not.toThrow();
 
     expect(() => store.save({
       ...event,

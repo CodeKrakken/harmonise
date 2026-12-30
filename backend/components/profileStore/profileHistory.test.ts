@@ -34,6 +34,12 @@ describe("completed local profile history", () => {
     ], [], [])).toEqual([]);
   });
 
+  it("uses the slot identity rather than a historical slot title", () => {
+    const updated = { ...event, slots: [{ ...event.slots[0], title: "" }] };
+    expect(getCompletedProfileEvents("band", [updated], [booking], []))
+      .toEqual([{ id: event.id, name: event.title, date: event.startsAt }]);
+  });
+
   it("reports inconsistent booking or venue records instead of attributing the event", () => {
     expect(() => getCompletedProfileEvents("band", [event], [{ ...booking, promoterId: "other" }], []))
       .toThrow("inconsistent");

@@ -392,6 +392,9 @@ function createApplicationStore(
       );
     }
 
+    if (!application.slotId) {
+      throw new Error("This legacy application does not have a performance slot.");
+    }
     const slot = getAvailableSlot(event, application.slotId);
     const anotherInvitationIsPending = applications.some(
       (item) =>

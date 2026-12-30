@@ -8,7 +8,7 @@ if (!Array.isArray(northernIreland) || northernIreland.length === 0) {
 }
 const port = Number(process.env.PORT ?? 10000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port');
-const handle = createService({ northernIreland });
+const handle = createService({ northernIreland, hasuraEndpoint: process.env.HASURA_GRAPHQL_ENDPOINT });
 createServer(async (request, response) => {
   try {
     const result = await handle(new Request(new URL(request.url, 'http://localhost'), { method: request.method }));

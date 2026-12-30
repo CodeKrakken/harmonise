@@ -57,6 +57,8 @@ export type VenueProfile = ProfileBase & {
   accountType: "venue";
   capacity: number;
   address: string;
+  city?: string;
+  postcode?: string;
   facilities: string[];
 };
 
@@ -80,6 +82,7 @@ export type FinancialTerms =
   | {
       type: "percentage_ticket_revenue";
       percentage: number;
+      basis?: "gross" | "net";
     }
   | {
       type: "door_split";
@@ -89,6 +92,7 @@ export type FinancialTerms =
       type: "guaranteed_minimum_plus_percentage";
       minimumPence: number;
       percentage: number;
+      basis?: "gross" | "net";
     }
   | {
       type: "no_guarantee";
@@ -104,6 +108,15 @@ export type PerformanceSlot = {
   status: "available" | "filled" | "cancelled";
 };
 
+export type EventLocation = {
+  venueId?: string;
+  venueName?: string;
+  city: string;
+  postcode: string;
+  currencyCode?: string;
+  currencySymbol?: string;
+};
+
 export type LiveEvent = {
   id: string;
   promoterId: string;
@@ -111,6 +124,7 @@ export type LiveEvent = {
   description: string;
   startsAt: string;
   location: string;
+  locationDetails?: EventLocation;
   venueId?: string;
   ticketPricePence: number;
   capacity: number;
@@ -118,6 +132,38 @@ export type LiveEvent = {
   cancelledAt?: string;
   statusBeforeCancellation?: "draft" | "open";
   slots: PerformanceSlot[];
+};
+
+export type GigDraftData = {
+  title: string;
+  description: string;
+  startsAt: string;
+  dateParts: { day: string; month: string; year: string; hour: string; minute: string };
+  yearCentury: string;
+  location: string;
+  locationDetails?: EventLocation;
+  price: string;
+  capacity: string;
+  occurrence: string;
+  slots: {
+    id: string;
+    status: PerformanceSlot["status"];
+    startTime: string;
+    duration: string;
+    arrangement: FinancialTerms["type"];
+    fee: string;
+    minimum: string;
+    percentage: string;
+    basis: "" | "gross" | "net";
+  }[];
+};
+
+export type GigDraft = {
+  id: string;
+  promoterId: string;
+  status: "draft" | "cancelled";
+  data: GigDraftData;
+  cancelledAt?: string;
 };
 
 export type TicketOrder = {
@@ -211,7 +257,7 @@ export type Review = {
 export type GigApplication = {
   id: string;
   eventId: string;
-  slotId: string;
+  slotId?: string;
   bandId: string;
   bandName: string;
   message: string;
@@ -220,6 +266,7 @@ export type GigApplication = {
   createdAt: string;
   invitedAt?: string;
   respondedAt?: string;
+  offeredTerms?: FinancialTerms;
   booking?: ConfirmedBooking;
 };
 

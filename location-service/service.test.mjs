@@ -6,6 +6,7 @@ const northernIreland = [
   { name: 'Belfast', outcode: 'BT1' },
   { name: 'Belfast', outcode: 'BT2' },
   { name: 'Other place', outcode: 'BT1' },
+  { name: 'Lisburn', outcode: 'BT28' },
 ];
 let failUpstream = false;
 let failJson = false;
@@ -62,6 +63,9 @@ test('city search combines Postcodes.io and Northern Ireland data', async () => 
   const belfast = (await get('/cities?q=Belfast')).body.results;
   assert.deepEqual(belfast.map(place => place.outcode), ['BT1', 'BT2']);
   assert.ok(belfast.every(place => place.source === 'geonames' && place.match === 'place-outcode'));
+  const lisburn = (await get('/cities?q=Lisburn')).body.results;
+  assert.deepEqual(lisburn.map(place => place.outcode), ['BT28']);
+  assert.equal(lisburn[0].country, 'Northern Ireland');
 });
 
 test('postcode search excludes non-UK dependencies and supplies currency', async () => {
@@ -126,4 +130,35 @@ test('upstream failures are surfaced', async () => {
   failJson = true;
   assert.equal((await get('/cities?q=Belfast')).status, 502);
   failJson = false;
+});
+
+test('venue search requests matching complete venue profiles without credentials', async () => {
+  let request;
+  const service = createService({
+    northernIreland,
+    hasuraEndpoint: 'https://hasura.example/v1/graphql',
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return { ok: true, json: async () => ({ data: { profiles: [{
+        id: 'venue-1', name: 'Belfast Stage', venue_profile: [{ city: 'Belfast', postcode: 'BT1 5GS' }],
+      }] } }) };
+    },
+  });
+  const response = await service(new Request('https://location.example/venues?q=Belfast'));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).results, [{
+    id: 'venue-1', name: 'Belfast Stage', city: 'Belfast', postcode: 'BT1 5GS', currencyCode: 'GBP', currencySymbol: '£',
+  }]);
+  assert.equal(request.options.headers['Content-Type'], 'application/json');
+  assert.equal(JSON.parse(request.options.body).variables.name, '%Belfast%');
+  assert.equal((await handle(new Request('https://location.example/venues?q=ab'))).status, 503);
+});
+
+test('venue search reports GraphQL errors instead of returning empty results', async () => {
+  const service = createService({
+    northernIreland,
+    hasuraEndpoint: 'https://hasura.example/v1/graphql',
+    fetchImpl: async () => ({ ok: true, json: async () => ({ errors: [{ message: 'unavailable' }] }) }),
+  });
+  assert.equal((await service(new Request('https://location.example/venues?q=ab'))).status, 502);
 });

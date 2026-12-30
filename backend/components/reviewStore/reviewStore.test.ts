@@ -153,6 +153,15 @@ describe("createReviewStore", () => {
     );
   });
 
+  it("allows reviews when the booked slot no longer has a title", () => {
+    createEventStore(localStorage).save({
+      ...event,
+      slots: [{ ...event.slots[0], title: "" }],
+    });
+    expect(createReviewStore(localStorage).submit(submission(band, promoter.id)))
+      .toMatchObject({ bookingId: booking.id, reviewerId: band.id, revieweeId: promoter.id });
+  });
+
   it("allows one reciprocal promoter–venue review per completed event without a band booking", () => {
     localStorage.setItem("live-music-applications", "[]");
     const store = createReviewStore(localStorage);

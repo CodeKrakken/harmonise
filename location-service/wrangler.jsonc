@@ -4,6 +4,9 @@
   "compatibility_date": "2025-03-01",
   "workers_dev": true,
   "send_metrics": false,
+  "vars": {
+    "HASURA_GRAPHQL_ENDPOINT": "https://harmonise-test.hasura.app/v1/graphql"
+  },
   "build": {
     "command": "npm run build",
     "watch_dir": ["service.mjs", "worker.mjs", "prepare-data.mjs"]

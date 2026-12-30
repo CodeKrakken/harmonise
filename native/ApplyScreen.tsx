@@ -6,18 +6,16 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput } from "reac
 import type { GigApplication, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
-import { formatSlotFee } from "./formatSlotFee";
-import { formatSlotTime } from "./formatSlotTime";
 
-type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "apply">;
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getApplications" | "applyToGig">;
 type LoadState = { accountId?: string } & (
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "loaded"; event?: LiveEvent; applications: GigApplication[] }
 );
 
-function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChanged, onMutationError, onCancel }: {
-  account: LocalAccount | undefined; marketplace: Marketplace; eventId: string; slotId: string;
+function ApplyScreen({ account, marketplace, eventId, onMarketplaceChanged, onMutationError, onCancel }: {
+  account: LocalAccount | undefined; marketplace: Marketplace; eventId: string;
   onMarketplaceChanged: () => void; onMutationError: (message: string) => void; onCancel: () => void;
 }) {
   const focused = useIsFocused();
@@ -59,7 +57,7 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
       if (active) {
         setState({
           status: "error", accountId: bandId,
-          message: cause instanceof Error ? cause.message : "Could not load the slot.",
+          message: cause instanceof Error ? cause.message : "Could not load the gig.",
         });
         if (releasesMutation) { refreshAfterMutation.current = false; working.current = false; }
       }
@@ -71,15 +69,14 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
     const current = latestState.current;
     if (working.current || !bandId || current.accountId !== bandId || current.status !== "loaded") return;
     const event = current.event;
-    const slot = event?.slots.find((item) => item.id === slotId);
-    if (!event || event.status !== "open" || !slot || slot.status !== "available" ||
+    if (!event || event.status !== "open" ||
         current.applications.some((item) => item.eventId === eventId)) return;
     working.current = true;
     setBusy(true);
     setNotice("");
     setError("");
     try {
-      await marketplace.apply(crypto.randomUUID(), slotId, message.trim());
+      await marketplace.applyToGig(crypto.randomUUID(), eventId, message.trim());
       if (mounted.current) {
         setNotice("Application submitted.");
         setMessage("");
@@ -104,32 +101,29 @@ function ApplyScreen({ account, marketplace, eventId, slotId, onMarketplaceChang
 
   const current = state.accountId === bandId;
   const event = current && state.status === "loaded" ? state.event : undefined;
-  const slot = event?.slots.find((item) => item.id === slotId);
   const existing = current && state.status === "loaded"
     ? state.applications.find((item) => item.eventId === eventId) : undefined;
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
     {!account ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading account" />
-      : !bandId ? <Text style={themeStyles.text}>Only bands can apply for slots.</Text>
+      : !bandId ? <Text style={themeStyles.text}>Only bands can apply for gigs.</Text>
         : <>
           {!!notice && <Text style={themeStyles.success} accessibilityLiveRegion="polite">{notice}</Text>}
           {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
-          {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading slot" />}
+          {(!current || state.status === "loading") && <ActivityIndicator color={colors.primary} accessibilityLabel="Loading gig" />}
           {current && state.status === "error" && <>
             <Text style={themeStyles.error} accessibilityLiveRegion="polite">{state.message}</Text>
-            <Button color={colors.card} title="Retry loading slot" onPress={() => setAttempt((value) => value + 1)} />
+            <Button color={colors.card} title="Retry loading gig" onPress={() => setAttempt((value) => value + 1)} />
           </>}
-          {current && state.status === "loaded" && (!event || !slot
-            ? <Text style={themeStyles.text}>Event or slot details are unavailable.</Text>
+          {current && state.status === "loaded" && (!event
+            ? <Text style={themeStyles.text}>Gig details are unavailable.</Text>
             : <>
               <Text style={[themeStyles.text, styles.heading]}>{event.title}</Text>
               <Text style={themeStyles.text}>{formatDateTime(event.startsAt)}</Text>
               <Text style={themeStyles.text}>{event.location}</Text>
-              <Text style={themeStyles.text}>{formatSlotTime(slot)}</Text>
-              <Text style={themeStyles.text}>{formatSlotFee(slot.financialTerms)}</Text>
               {existing
                 ? <Text style={themeStyles.text}>Already applied. Application status: {existing.status}</Text>
-                : event.status !== "open" || slot.status !== "available"
-                  ? <Text style={themeStyles.text}>This slot is no longer available.</Text>
+                : event.status !== "open"
+                  ? <Text style={themeStyles.text}>This gig is no longer available.</Text>
                   : <>
                     <Text style={themeStyles.text}>Application message (optional)</Text>
                     <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} accessibilityLabel="Application message" value={message} onChangeText={setMessage}

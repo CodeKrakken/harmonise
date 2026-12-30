@@ -25,7 +25,7 @@ describe("active application and booking Hasura metadata", () => {
     expect(application).toContain("X-Hasura-User-Id");
     expect(application).toContain("band_id:");
     expect(application).toContain("promoter_id:");
-    expect(application).not.toContain("offered_terms");
+    expect(application).toContain("offered_terms");
     expect(application).not.toMatch(/^\s+(insert|update|delete)_permissions:/m);
     expect(booking).toContain("name: confirmed_bookings");
     expect(booking).toContain("name: event");
@@ -46,7 +46,9 @@ describe("active application and booking Hasura metadata", () => {
     );
     const entries = await Promise.all([
       "apply_to_slot",
+      "apply_to_event",
       "invite_application",
+      "invite_to_slot",
       "respond_to_invitation",
       "decline_applications",
     ].map((name) =>
@@ -55,7 +57,9 @@ describe("active application and booking Hasura metadata", () => {
 
     for (const [index, name] of [
       "apply_to_slot",
+      "apply_to_event",
       "invite_application",
+      "invite_to_slot",
       "respond_to_invitation",
       "decline_applications",
     ].entries()) {
@@ -64,5 +68,22 @@ describe("active application and booking Hasura metadata", () => {
       expect(entries[index]).toContain("session_argument: hasura_session");
       expect(entries[index]).toContain("- role: user");
     }
+  });
+
+  it("keeps slots private from bands until an invitation and preserves draft isolation", async () => {
+    const slots = await readFile(`${metadataPath}/tables/public_performance_slots.yaml`, "utf8");
+    const events = await readFile(`${metadataPath}/tables/public_events.yaml`, "utf8");
+    expect(slots).toContain("_is_null: true");
+    expect(slots).toContain("name: applications");
+    expect(slots).toContain("band_id:");
+    expect(slots).toContain("invited_at:");
+    expect(slots).toContain("_is_null: false");
+    expect(slots).toContain("_neq: band");
+    expect(slots).not.toContain("- title");
+    expect(slots).not.toContain("- genre");
+    expect(events).toContain("- draft_data");
+    expect(events).toContain("_nin: [draft, cancelled]");
+    expect(events).toContain("promoter_id:");
+    expect(events).toContain("X-Hasura-User-Id");
   });
 });

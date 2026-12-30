@@ -4,25 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { formatFinancialTerms, londonWallTime, validateEvent } from "../shared.functions";
-import type { ConfirmedBooking, FinancialTerms, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
+import type { ConfirmedBooking, FinancialTerms, GigDraft, GigDraftData, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
 import { formatSlotTime } from "./formatSlotTime";
+import { LocationFields } from "./LocationFields";
 
-type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getConfirmedBookings" | "publish" | "edit" | "cancel">;
-type EditorMarketplace = Pick<Marketplace, "getEvents" | "publish" | "edit">;
-type SlotDraft = {
-  id: string;
-  status: PerformanceSlot["status"];
-  title: string;
-  genre: string;
-  startTime: string;
-  duration: string;
-  arrangement: FinancialTerms["type"];
-  fee: string;
-  minimum: string;
-  percentage: string;
-};
+type Marketplace = Pick<ReturnType<typeof createNativeBackend>["marketplace"], "getEvents" | "getDrafts" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "saveDraft" | "publishDraft">;
+type EditorMarketplace = Pick<Marketplace, "getEvents" | "getDrafts" | "publish" | "edit" | "saveDraft" | "publishDraft">;
+type SlotDraft = GigDraftData["slots"][number];
 type DateParts = { day: string; month: string; year: string; hour: string; minute: string };
 type LoadState = { promoterId?: string; marketplace?: Marketplace } & (
   | { status: "loading" }
@@ -49,8 +39,6 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
   return {
     id: slot?.id ?? crypto.randomUUID(),
     status: slot?.status ?? "available",
-    title: slot?.title ?? "Slot",
-    genre: slot?.genre ?? "Unspecified",
     startTime: slot?.startTime ?? "",
     duration: slot ? String(slot.durationMinutes) : "",
     arrangement: terms?.type ?? "fixed_fee",
@@ -58,6 +46,8 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
     minimum: terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : "",
     percentage: terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage"
       ? String(terms.percentage) : terms?.type === "door_split" ? String(terms.bandPercentage) : "",
+    basis: (terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage")
+      ? terms.basis ?? "" : "",
   };
 }
 
@@ -84,8 +74,9 @@ function slotTerms(slot: SlotDraft): FinancialTerms {
   const percentage = Number(slot.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
   if (slot.arrangement === "door_split") return { type: "door_split", bandPercentage: percentage };
-  if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage };
-  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage };
+  if (!slot.basis) throw new Error("Choose gross or net ticket revenue.");
+  if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage, basis: slot.basis };
+  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage, basis: slot.basis };
 }
 
 function comparableEvent(event: LiveEvent): string {
@@ -114,36 +105,43 @@ const arrangements: { type: FinancialTerms["type"]; symbol: string; label: strin
   { type: "guaranteed_minimum_plus_percentage", symbol: "£ + %", label: "Fee plus percentage ticket sales" },
 ];
 
-function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, onSaveFailed, focused, inline = false, onBusyChange }: {
-  account: LocalAccount; marketplace: EditorMarketplace; initialEvent?: LiveEvent;
+function EventEditor({ account, marketplace, initialEvent, initialDraft, onCancel, onSaved, onSaveFailed, focused, inline = false, onBusyChange }: {
+  account: LocalAccount; marketplace: EditorMarketplace; initialEvent?: LiveEvent; initialDraft?: GigDraft;
   onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
   focused: boolean; inline?: boolean; onBusyChange?: (busy: boolean) => void;
 }) {
-  const [eventId] = useState(() => initialEvent?.id ?? crypto.randomUUID());
-  const [title, setTitle] = useState(initialEvent?.title ?? "");
-  const [description, setDescription] = useState(initialEvent?.description ?? "");
-  const [startsAt, setStartsAt] = useState(initialEvent ? londonInput(initialEvent.startsAt).replace("T", " ") : "");
+  const [eventId] = useState(() => initialEvent?.id ?? initialDraft?.id ?? crypto.randomUUID());
+  const [title, setTitle] = useState(initialDraft?.data.title ?? initialEvent?.title ?? "");
+  const [description, setDescription] = useState(initialDraft?.data.description ?? initialEvent?.description ?? "");
+  const [startsAt, setStartsAt] = useState(initialDraft?.data.startsAt ?? (initialEvent ? londonInput(initialEvent.startsAt).replace("T", " ") : ""));
   const [dateParts, setDateParts] = useState<DateParts>(() => {
+    if (initialDraft) return initialDraft.data.dateParts;
     if (!initialEvent) return { day: "", month: "", year: "", hour: "", minute: "" };
     const [date, time] = londonInput(initialEvent.startsAt).split("T");
     const [year, month, day] = date.split("-");
     const [hour, minute] = time.split(":");
     return { day, month, year: year.slice(-2), hour, minute };
   });
-  const [yearCentury] = useState(() => initialEvent ? londonInput(initialEvent.startsAt).slice(0, 2) : "20");
+  const [yearCentury] = useState(() => initialDraft?.data.yearCentury ?? (initialEvent ? londonInput(initialEvent.startsAt).slice(0, 2) : "20"));
   const [datePlaceholders] = useState(() => {
     const [date, time] = londonInput(new Date(Date.now()).toISOString()).split("T");
     const [year, month, day] = date.split("-");
     const [hour, minute] = time.split(":");
     return { day, month, year: year.slice(-2), hour, minute };
   });
-  const [location, setLocation] = useState(initialEvent?.location ?? "");
-  const [price, setPrice] = useState(initialEvent ? (initialEvent.ticketPricePence / 100).toFixed(2) : "");
-  const [capacity, setCapacity] = useState(initialEvent ? String(initialEvent.capacity) : "");
+  const [locationDetails, setLocationDetails] = useState(() => {
+    const details = initialDraft?.data.locationDetails ?? initialEvent?.locationDetails;
+    const legacyLocation = initialDraft?.data.location ?? initialEvent?.location ?? "";
+    return details ? { ...details, city: details.city || (!details.venueId ? legacyLocation : "") }
+      : { city: legacyLocation, postcode: "" };
+  });
+  const location = locationDetails.venueName || locationDetails.city;
+  const [price, setPrice] = useState(initialDraft?.data.price ?? (initialEvent ? (initialEvent.ticketPricePence / 100).toFixed(2) : ""));
+  const [capacity, setCapacity] = useState(initialDraft?.data.capacity ?? (initialEvent ? String(initialEvent.capacity) : ""));
   const [dateBoxHeight, setDateBoxHeight] = useState<number>();
-  const [slots, setSlots] = useState<SlotDraft[]>(() => initialEvent
-    ? initialEvent.slots.map((slot) => slotDraft(slot)) : [slotDraft()]);
-  const [occurrence, setOccurrence] = useState("");
+  const [slots, setSlots] = useState<SlotDraft[]>(() => initialDraft?.data.slots ?? (initialEvent
+    ? initialEvent.slots.map((slot) => slotDraft(slot)) : [slotDraft()]));
+  const [occurrence, setOccurrence] = useState(initialDraft?.data.occurrence ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saving = useRef(false);
@@ -164,6 +162,48 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       ? `${yearCentury}${dateParts.year}-${dateParts.month.padStart(2, "0")}-${dateParts.day.padStart(2, "0")}T${dateParts.hour.padStart(2, "0")}:${dateParts.minute.padStart(2, "0")}`
       : ""
     : startsAt.trim().replace(" ", "T");
+  const editingDraft = !!initialDraft || initialEvent?.status === "draft";
+  const canSaveDraft = !initialEvent || editingDraft;
+
+  async function checkUnchanged(): Promise<void> {
+    if (initialDraft) {
+      const latest = (await marketplace.getDrafts()).find((item) => item.id === initialDraft.id);
+      if (!latest || latest.promoterId !== account.id || latest.status !== "draft" ||
+        JSON.stringify(latest.data) !== JSON.stringify(initialDraft.data)) {
+        throw new Error("This draft changed or is no longer editable. Cancel and reload before editing again.");
+      }
+    } else if (initialEvent) {
+      const latest = (await marketplace.getEvents()).find((item) => item.id === initialEvent.id);
+      if (!latest || latest.promoterId !== account.id || latest.status !== initialEvent.status ||
+        comparableEvent(latest) !== comparableEvent(initialEvent)) {
+        throw new Error("This event changed or is no longer editable. Cancel and reload your events before editing again.");
+      }
+    }
+  }
+
+  async function saveDraft(): Promise<void> {
+    if (saving.current || account.accountType !== "promoter" || !canSaveDraft) return;
+    saving.current = true;
+    setBusy(true);
+    onBusyChange?.(true);
+    setError("");
+    try {
+      await checkUnchanged();
+      await marketplace.saveDraft(eventId, {
+        title, description, startsAt, dateParts, yearCentury, location, locationDetails, price, capacity, occurrence, slots,
+      });
+      onSaved("Draft saved.");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not save the draft.";
+      const explanation = `${message} If a save was attempted, check your events before retrying.`;
+      if (mounted.current) setError(explanation);
+      if (!mounted.current || !focusedRef.current) onSaveFailed(explanation);
+    } finally {
+      saving.current = false;
+      onBusyChange?.(false);
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   async function save(): Promise<void> {
     if (saving.current || account.accountType !== "promoter") return;
@@ -185,15 +225,15 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       }
       const instant = time.status === "unique" ? time.instant : selected;
       const resolved = originalTime && (!occurrence || occurrence === originalMinute) ? originalTime : instant;
-      if (!initialEvent && Date.parse(resolved) <= Date.now()) throw new Error("Choose a future event date and time.");
-      if (!initialEvent && slots.length === 0) throw new Error("Add a performance slot.");
+      if ((!initialEvent || editingDraft) && Date.parse(resolved) <= Date.now()) throw new Error("Choose a future event date and time.");
+      if ((!initialEvent || editingDraft) && slots.length === 0) throw new Error("Add a performance slot.");
       event = {
         ...(initialEvent ?? { id: eventId, promoterId: account.id, status: "open" as const }),
         title: title.trim(), description: description.trim(), startsAt: resolved,
-        location: location.trim(), ticketPricePence: money(price, "ticket price"),
+        location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price"),
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
-          id: slot.id, status: slot.status, title: slot.title.trim(), genre: slot.genre.trim(),
+          id: slot.id, status: slot.status, title: "Slot", genre: "Unspecified",
           startTime: slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
             ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
           durationMinutes: positiveInteger(slot.duration, "Slot duration"),
@@ -211,17 +251,15 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     setBusy(true);
     onBusyChange?.(true);
     try {
-      if (initialEvent) {
-        const latest = (await marketplace.getEvents()).find((item) => item.id === initialEvent.id);
-        if (!latest || latest.promoterId !== account.id || latest.status !== "open" ||
-            comparableEvent(latest) !== comparableEvent(initialEvent)) {
-          throw new Error("This event changed or is no longer editable. Cancel and reload your events before editing again.");
-        }
+      await checkUnchanged();
+      if (editingDraft) {
+        await marketplace.publishDraft(event);
+      } else if (initialEvent) {
         await marketplace.edit(event);
       } else {
         await marketplace.publish(event);
       }
-      onSaved(initialEvent ? "Event updated." : "Event published.");
+      onSaved(initialEvent && !editingDraft ? "Event updated." : "Event published.");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Could not save the event.";
       const explanation = `${message} If a save was attempted, check your events before retrying.`;
@@ -273,8 +311,9 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
       <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
-    <Field label="Location" value={location} onChange={setLocation} busy={busy} inline={inline} />
-    <Field label="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} decimal={!!initialEvent} />
+    <LocationFields value={locationDetails} onChange={setLocationDetails} busy={busy} inline={inline} />
+    <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
+      inputLabel="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} decimal={!!initialEvent} />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
@@ -313,7 +352,8 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
         </View>
         <Text style={inline ? styles.fieldLabel : themeStyles.text}>Fee</Text>
         <View style={styles.buttonRow}>
-          {arrangements.map((item) => <Button color={colors.card} key={item.type} title={item.symbol}
+          {arrangements.map((item) => <Button color={colors.card} key={item.type}
+            title={item.symbol.replace("£", locationDetails.currencySymbol ?? "Fee")}
             accessibilityLabel={`${prefix}: ${item.label}`} style={styles.rowButton} fitText disabled={busy}
             accessibilityState={{ selected: slot.arrangement === item.type }}
             onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
@@ -325,7 +365,7 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
         <View style={styles.slotTermsRow}>
           {(slot.arrangement === "fixed_fee" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
             <View style={styles.slotValueField}>
-              <Field label="Fee (GBP)" inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (GBP)`}
+              <Field label={`Fee${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`} inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (GBP)`}
                 value={slot.arrangement === "fixed_fee" ? slot.fee : slot.minimum} busy={busy} numeric inline={inline} decimal={!!initialEvent}
                 onChange={(value) => updateSlot(slot.id, slot.arrangement === "fixed_fee" ? { fee: value } : { minimum: value })} />
             </View>}
@@ -335,6 +375,17 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
                 busy={busy} numeric inline={inline} decimal={!!initialEvent}
                 onChange={(value) => updateSlot(slot.id, { percentage: value })} />
             </View>}
+          {(slot.arrangement === "percentage_ticket_revenue" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
+            <View style={styles.slotValueField}>
+              <Text style={inline ? styles.fieldLabel : themeStyles.text}>Basis</Text>
+              <View style={styles.buttonRow}>
+                {(["gross", "net"] as const).map((basis) => <Button key={basis} color={colors.card}
+                  title={basis === "gross" ? "Gross" : "Net"} style={styles.rowButton} fitText disabled={busy}
+                  accessibilityLabel={`${prefix} ${basis} ticket revenue`}
+                  accessibilityState={{ selected: slot.basis === basis }}
+                  onPress={() => updateSlot(slot.id, { basis })} />)}
+              </View>
+            </View>}
         </View>
       </View>;
     })}
@@ -343,8 +394,10 @@ function EventEditor({ account, marketplace, initialEvent, onCancel, onSaved, on
     <View style={styles.buttonRow}>
       <Button color={colors.amberButton} title="Add slot" style={styles.rowButton} fitText disabled={busy}
         onPress={() => setSlots((current) => [...current, slotDraft()])} />
+      {canSaveDraft && <Button color={colors.card} title="Save draft" style={styles.rowButton} fitText disabled={busy}
+        onPress={() => void saveDraft()} />}
       <Button color={colors.successButton} style={styles.rowButton} fitText
-        title={initialEvent ? "Save" : inline ? "Publish" : "Publish event"} disabled={busy} onPress={() => void save()} />
+        title={initialEvent && !editingDraft ? "Save" : inline ? "Publish" : "Publish event"} disabled={busy} onPress={() => void save()} />
     </View>
     {!inline && <Button color={colors.card} title="Cancel editing" disabled={busy} onPress={onCancel} />}
   </View>;
@@ -521,7 +574,6 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
                     : bookingsState.bookings.find((booking) => booking.eventId === event.id && booking.slotId === slot.id)?.bandName
                       || "Confirmed band unavailable"
                   : "Cancelled"}</Text>
-              <Text pointerEvents="none" style={themeStyles.text}>{formatFinancialTerms(slot.financialTerms)}</Text>
             </> : <>
             <Text style={themeStyles.text}>{slot.status === "available" ? "[TBC]"
               : slot.status === "filled" ? !bookingsCurrent || bookingsState.status === "loading" ? "Loading confirmed band..."
@@ -549,7 +601,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
               </View>
             </>
             : <View style={styles.buttonRow}>
-              {event.status === "open" && <Button color={colors.primary} title={embedded ? "Edit" : `Edit ${event.title}`}
+              {(event.status === "open" || event.status === "draft") && <Button color={colors.primary} title={embedded ? "Edit" : `Edit ${event.title}`}
                 accessibilityLabel={`Edit ${event.title}`} style={styles.rowButton} disabled={cancelling}
                 onPress={() => { setNotice(""); if (onEditInPlace) onEditInPlace(event); else setEditor({ kind: "edit", event }); }} />}
               <Button color={colors.card} title={embedded ? "Cancel" : `Cancel event ${event.title}`}

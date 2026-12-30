@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  NativeModules,
   Platform,
   Pressable,
   ScrollView,
@@ -468,7 +469,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}
                       onManageEvents={() => props.navigation.navigate("ManageEvents")}
-                      onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
+                      onApply={(eventId) => props.navigation.navigate("Apply", { eventId })} />;
                   }
                   if (account?.accountType === "venue") return <VenueBookingsScreen
                     key={`${account.id}:${account.accountType}`} account={account} backend={backend}
@@ -486,7 +487,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             <MainStack.Screen name="Events" options={{ title: "" }}>
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
                 onManageEvents={() => navigation.navigate("ManageEvents")}
-                onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
+                onApply={(eventId) => navigation.navigate("Apply", { eventId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
               {({ route, navigation }) => {
@@ -520,9 +521,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             </MainStack.Screen>
             <MainStack.Screen name="Apply" options={{ headerShown: false }}
               listeners={{ focus: () => setProfileFocused(false) }}>
-              {({ route, navigation }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
+              {({ route, navigation }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}`}
                 account={account} marketplace={backend.marketplace} eventId={route.params.eventId}
-                slotId={route.params.slotId} onMutationError={setEventError}
+                onMutationError={setEventError}
                 onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} onCancel={() => navigation.goBack()} />}
             </MainStack.Screen>
             <MainStack.Screen name="Bookings">

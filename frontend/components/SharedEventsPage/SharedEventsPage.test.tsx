@@ -78,8 +78,6 @@ async function fillEventForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Location"), "Camden");
   await user.type(screen.getByLabelText("Ticket price (£)"), "12");
   await user.type(screen.getByLabelText("Capacity"), "100");
-  await user.type(screen.getByLabelText("Slot title"), "Opening act");
-  await user.type(screen.getByLabelText("Genre", { exact: true }), "Soul");
   await user.type(screen.getByLabelText("Slot start time"), "19:30");
   await user.type(screen.getByLabelText("Slot duration (minutes)"), "45");
   await user.type(screen.getByLabelText("Fixed fee (£)"), "50");
@@ -123,7 +121,7 @@ describe("SharedEventsPage", () => {
     });
     const client = clientFor(request);
     const page = render(<SharedEventsPage client={client} writesEnabled ticketsEnabled={false} />);
-    await screen.findByText("No available gigs match your filters.");
+    await screen.findByText("Shared soul night");
     expect(screen.queryByRole("button", { name: "View tickets" })).not.toBeInTheDocument();
     page.rerender(<SharedEventsPage client={client} ticketsEnabled writesEnabled={false} />);
     expect(screen.queryByRole("button", { name: "View tickets" })).not.toBeInTheDocument();
@@ -271,17 +269,13 @@ describe("SharedEventsPage", () => {
     expect(request.mock.calls).toHaveLength(1);
     expect(screen.getByText(/15\/07\/2027, 0?0:30:00 BST/))
       .toBeInTheDocument();
-    expect(screen.getByText(/Opening act.*Soul.*Fixed fee £50.00/))
-      .toBeInTheDocument();
+    expect(screen.queryByText(/Fixed fee £50.00/)).not.toBeInTheDocument();
     expect(screen.getByText(/read-only event preview/i))
       .toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /apply|reserve|publish/i }))
       .not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Filter by genre"), "jazz");
-    expect(screen.getByText("No available gigs match your filters."))
-      .toBeInTheDocument();
-    await user.clear(screen.getByLabelText("Filter by genre"));
+    expect(screen.queryByLabelText("Filter by genre")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Filter by location"), "camden");
     await user.type(screen.getByLabelText("Filter by date"), "2027-07-15");
     expect(screen.getByText("Shared soul night")).toBeInTheDocument();
@@ -322,16 +316,14 @@ describe("SharedEventsPage", () => {
       name: "Edit Shared soul night",
     }));
     expect(screen.getByLabelText("Event title")).toHaveValue("Shared soul night");
-    expect(screen.getByLabelText("Slot title")).toHaveValue("Opening act");
+    expect(screen.queryByLabelText("Slot title")).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText("Event title"));
     await user.type(screen.getByLabelText("Event title"), "Updated soul night");
-    await user.clear(screen.getByLabelText("Slot title"));
-    await user.type(screen.getByLabelText("Slot title"), "Headline act");
     await user.click(screen.getByRole("button", { name: "Save event" }));
 
     expect(await screen.findByText("Event updated.")).toBeInTheDocument();
     expect(await screen.findByText("Updated soul night")).toBeInTheDocument();
-    expect(screen.getByText(/Headline act.*Soul/)).toBeInTheDocument();
+    expect(screen.queryByText(/Headline act.*Soul/)).not.toBeInTheDocument();
     expect(request.mock.calls.some(([query]) =>
       query.includes("mutation edit_event"))).toBe(true);
   });
@@ -492,7 +484,7 @@ describe("SharedEventsPage", () => {
     );
 
     expect(await screen.findByRole("button", {
-      name: "Apply for Opening act",
+      name: "Apply for Shared soul night",
     })).toBeInTheDocument();
     expect(request.mock.calls.some(([query]) =>
       query.includes("BookingApplications"),
@@ -695,13 +687,13 @@ describe("SharedEventsPage", () => {
       variables?: Record<string, unknown>,
     ) => {
       if (query.includes("BookingEvents")) {
-        return { events: [eventRow] };
+        return { events: [{ ...eventRow, performance_slots: [] }] };
       }
       if (query.includes("BookingApplications")) {
         return { gig_applications: applicationId ? [{
           id: applicationId,
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
+          slot_id: null,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -709,12 +701,13 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: null,
           responded_at: null,
+          offered_terms: null,
           confirmed_bookings: [],
         }] : [] };
       }
       const args = variables?.args as Record<string, string>;
       applicationId = args.application_id;
-      return { apply_to_slot: [{ id: applicationId }] };
+      return { apply_to_event: [{ id: applicationId }] };
     });
     render(
       <SharedEventsPage
@@ -724,19 +717,19 @@ describe("SharedEventsPage", () => {
       />,
     );
     const button = await screen.findByRole("button", {
-      name: "Apply for Opening act",
+      name: "Apply for Shared soul night",
     });
     await user.click(button);
-    expect(await screen.findByText("Application sent for Opening act."))
+    expect(await screen.findByText("Application sent for Shared soul night."))
       .toBeInTheDocument();
     expect(await screen.findByText(/Application pending/))
       .toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Apply for Opening act" }))
+    expect(screen.queryByRole("button", { name: "Apply for Shared soul night" }))
       .not.toBeInTheDocument();
     expect(request.mock.calls.find(([query]) =>
-      query.includes("mutation apply_to_slot"))?.[1]).toMatchObject({
+      query.includes("mutation apply_to_event"))?.[1]).toMatchObject({
       args: {
-        requested_slot_id: eventRow.performance_slots[0].id,
+        requested_event_id: eventRow.id,
         application_message: "",
       },
     });
@@ -764,10 +757,10 @@ describe("SharedEventsPage", () => {
     );
     expect(await screen.findByRole("alert"))
       .toHaveTextContent("Applications unavailable.");
-    expect(screen.queryByRole("button", { name: "Apply for Opening act" }))
+    expect(screen.queryByRole("button", { name: "Apply for Shared soul night" }))
       .not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry applications" }));
-    expect(await screen.findByRole("button", { name: "Apply for Opening act" }))
+    expect(await screen.findByRole("button", { name: "Apply for Shared soul night" }))
       .toBeInTheDocument();
   });
 
@@ -790,7 +783,7 @@ describe("SharedEventsPage", () => {
       />,
     );
     await user.click(await screen.findByRole("button", {
-      name: "Apply for Opening act",
+      name: "Apply for Shared soul night",
     }));
     expect(await screen.findByRole("alert"))
       .toHaveTextContent(/Connection lost.*may have succeeded/i);
@@ -815,7 +808,7 @@ describe("SharedEventsPage", () => {
     render(
       <SharedEventsPage client={clientFor(request)} writesEnabled currentAccount={band} />,
     );
-    expect(await screen.findByRole("button", { name: "Apply for Opening act" }))
+    expect(await screen.findByRole("button", { name: "Apply for Shared soul night" }))
       .toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply for Headline act" }))
       .not.toBeInTheDocument();
@@ -843,7 +836,7 @@ describe("SharedEventsPage", () => {
     expect(await screen.findByRole("alert"))
       .toHaveTextContent("Could not load applications.");
     await user.click(screen.getByRole("button", { name: "Retry applications" }));
-    await user.click(await screen.findByRole("button", { name: "Apply for Opening act" }));
+    await user.click(await screen.findByRole("button", { name: "Apply for Shared soul night" }));
     expect(await screen.findByRole("alert"))
       .toHaveTextContent("Application could not be sent.");
   });
@@ -875,15 +868,15 @@ describe("SharedEventsPage", () => {
         }
       });
       expect(screen.queryByText("Stale failure.")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Apply for Opening act" }))
+      expect(screen.queryByRole("button", { name: "Apply for Shared soul night" }))
         .not.toBeInTheDocument();
     },
   );
 
-  it("lets a promoter invite an applicant for their event", async () => {
+  it("lets a promoter invite an applicant with individually negotiated net terms", async () => {
     const user = userEvent.setup();
     let invited = false;
-    const request = vi.fn(async (query: string) => {
+    const request = vi.fn(async (query: string, _variables?: Record<string, unknown>) => {
       if (query.includes("BookingEvents")) {
         return { events: [eventRow] };
       }
@@ -891,7 +884,7 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: "33333333-3333-4333-8333-333333333333",
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
+          slot_id: invited ? eventRow.performance_slots[0].id : null,
           band_id: band.id,
           band_name: band.username,
           message: "We would love to play.",
@@ -899,11 +892,12 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: invited ? "2027-01-02T10:00:00Z" : null,
           responded_at: null,
+          offered_terms: invited ? { type: "percentage_ticket_revenue", percentage: 30, basis: "net" } : null,
           confirmed_bookings: [],
         }] };
       }
       invited = true;
-      return { invite_application: [{
+      return { invite_to_slot: [{
         id: "33333333-3333-4333-8333-333333333333",
       }] };
     });
@@ -913,9 +907,19 @@ describe("SharedEventsPage", () => {
     await screen.findByText("Shared soul night");
     await user.click(screen.getByRole("button", { name: "Review applications" }));
     expect(await screen.findByText("We would love to play.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Slot"), eventRow.performance_slots[0].id);
+    await user.selectOptions(screen.getByLabelText("Deal"), "percentage_ticket_revenue");
+    await user.type(screen.getByLabelText("Percentage"), "30");
+    await user.selectOptions(screen.getByLabelText("Percentage basis"), "net");
     await user.click(screen.getByRole("button", { name: "Invite Band" }));
     expect(await screen.findByText("Invitation sent to Band.")).toBeInTheDocument();
     expect(await screen.findByText(/Application invited/)).toBeInTheDocument();
+    expect(request.mock.calls.find(([query]) => query.includes("mutation invite_to_slot"))?.[1]).toMatchObject({
+      args: {
+        requested_slot_id: eventRow.performance_slots[0].id,
+        requested_terms: { type: "percentage_ticket_revenue", percentage: 30, basis: "net" },
+      },
+    });
   });
 
   it("lets a band decline an invitation after showing the slot terms", async () => {
@@ -937,6 +941,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: declined ? "2027-01-03T10:00:00Z" : null,
+          offered_terms: eventRow.performance_slots[0].financial_terms,
           confirmed_bookings: [],
         }] };
       }
@@ -949,7 +954,7 @@ describe("SharedEventsPage", () => {
       <SharedEventsPage client={clientFor(request)} writesEnabled currentAccount={band} />,
     );
     expect((await screen.findAllByText(/Fixed fee £50.00/)).length).toBeGreaterThan(0);
-    await user.click(await screen.findByRole("button", { name: "Decline invitation for Opening act" }));
+    await user.click(await screen.findByRole("button", { name: "Decline invitation" }));
     expect(await screen.findByText("Invitation declined.")).toBeInTheDocument();
     expect(await screen.findByText(/Application declined/)).toBeInTheDocument();
   });
@@ -974,6 +979,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: accepted ? "2027-01-03T10:00:00Z" : null,
+          offered_terms: eventRow.performance_slots[0].financial_terms,
           confirmed_bookings: accepted ? [{
             id: "44444444-4444-4444-8444-444444444444",
             application_id: applicationId,
@@ -1000,7 +1006,7 @@ describe("SharedEventsPage", () => {
       <SharedEventsPage client={clientFor(request)} writesEnabled currentAccount={band} />,
     );
     await user.click(await screen.findByRole("button", {
-      name: "Accept invitation for Opening act",
+      name: "Accept invitation",
     }));
     expect(await screen.findByText("Invitation accepted.")).toBeInTheDocument();
     expect(await screen.findByText(/Confirmed booking.*Fixed fee £50.00/))
@@ -1021,6 +1027,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: null,
+          offered_terms: eventRow.performance_slots[0].financial_terms,
           confirmed_bookings: [],
         }],
       });
@@ -1054,6 +1061,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: "2027-01-02T10:00:00Z",
           responded_at: null,
+          offered_terms: eventRow.performance_slots[0].financial_terms,
           confirmed_bookings: [],
         }] };
       }
@@ -1063,7 +1071,7 @@ describe("SharedEventsPage", () => {
       <SharedEventsPage client={clientFor(request)} writesEnabled currentAccount={band} />,
     );
     await user.click(await screen.findByRole("button", {
-      name: "Decline invitation for Opening act",
+      name: "Decline invitation",
     }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.getByRole("alert")).toHaveTextContent(/may have succeeded/i);
@@ -1076,7 +1084,7 @@ describe("SharedEventsPage", () => {
       : { gig_applications: [{
         id: "33333333-3333-4333-8333-333333333333",
         event_id: eventRow.id,
-        slot_id: eventRow.performance_slots[0].id,
+        slot_id: null,
         band_id: band.id,
         band_name: band.username,
         message: "Private message",
@@ -1084,6 +1092,7 @@ describe("SharedEventsPage", () => {
         created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
         invited_at: null,
         responded_at: null,
+        offered_terms: null,
         confirmed_bookings: [],
       }] });
     render(
@@ -1108,7 +1117,7 @@ describe("SharedEventsPage", () => {
         return { gig_applications: [{
           id: applicationId,
           event_id: eventRow.id,
-          slot_id: eventRow.performance_slots[0].id,
+          slot_id: null,
           band_id: band.id,
           band_name: band.username,
           message: "",
@@ -1116,6 +1125,7 @@ describe("SharedEventsPage", () => {
           created_at: "2027-01-01T10:00:00Z", status_before_cancellation: null,
           invited_at: null,
           responded_at: declined ? "2027-01-03T10:00:00Z" : null,
+          offered_terms: null,
           confirmed_bookings: [],
         }] };
       }

@@ -20,26 +20,49 @@ test-only provenance wrappers in this mode. Changing ticketing grants is
 disabled because no run-scoped grant cleanup is available.
 
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
-booking, venue availability and venue request operations. Cancellation requires
-the corresponding test-only migration and metadata. The Events screen shows
-open events with available slots and their promoters, refreshing on focus and
-after relevant changes. Promoters can create events and manage their own open events and
-slots through the authenticated marketplace adapter. The native marketplace
-screens have not been verified against live services.
-Slot titles and genres are hidden in the native interface. New slots use the
-temporary values `Slot` and `Unspecified` to satisfy existing backend validation;
-editing existing slots preserves their stored values. Other clients may display
-or filter using these values.
+booking, venue availability and venue request operations. Promoters can save
+incomplete private gig drafts, reopen them and publish once the required fields
+are complete. Draft data is visible only to its creating promoter.
+Slot titles and genres are not stored. The shared legacy event contract still
+receives `Slot` and `Unspecified` compatibility values; they are not gig data.
+The native marketplace screens have not been verified against live services.
+The gig editor uses the location Worker for venue, city and postcode suggestions.
+Venue owners can supply city and postcode in their profiles; selecting one fills
+and locks those gig fields. Saved gig locations are snapshots and do not update
+automatically if a venue later changes its profile. Suggestions are UK-only and may be incomplete or
+approximate. The database currently assigns GBP to any entered non-empty city;
+it does not verify that a manually entered city is in the UK or that a postcode
+matches it. The location migration, metadata and Worker venue route must be
+deployed together before this integration works against Hasura.
+On the restricted test source, gig location writes require an enrolled
+controlled-test session; ordinary sessions cannot execute the location mutation.
+Venue profile updates are disabled in controlled-test mode and the test runtime
+does not have venue-profile write privileges, so venue locations must be
+populated separately there.
 Date-time displays use `HH:mm, Day dd/mm/yy` in London time. Per-location time
 zones are not yet available because events do not store a time zone. Date-only
 availability and time-only slot values retain their original formats.
 Slot end times are calculated from the stored start time and duration, wrapping
 past midnight; the event editor still accepts durations in minutes.
-Bands can apply to available slots and review applications and invitations;
-promoters can review applications to their events and invite applicants.
-An invitation can only be sent for an existing pending application, and the
-backend permits only one application per band and slot, even if it is declined.
-Only one invitation can be active per slot.
+Bands apply to gigs without seeing slots or advertised deals. Promoters choose
+an available slot and a deal for each invitation; bands see that offer before
+accepting. Only one application per band and gig and one active invitation per
+slot are allowed. Percentage deals record gross or net as a label; no revenue or
+deduction calculation is performed. Older percentage deals are migrated as gross.
+New percentage deals require a gross/net selection. Incomplete drafts can leave
+that selection empty; migrations `179672` and `179673` must be applied before
+using this version of the editor.
+
+The `179665`–`179668` migrations require a backup and coordinated deployment
+of the matching metadata and clients. They remove slot titles and genres, and
+delete legacy slot-specific applications not linked to confirmed bookings;
+confirmed booking history is retained. The migrations cannot restore deleted
+data. Controlled-test application records must be cleaned up before migration;
+the test-only `179669` through `179671` migrations and their metadata are required
+for draft, application and location operations in controlled mode.
+The shared-backend web screens use gig applications and per-invitation offers;
+private draft management remains available in the native app only. Older
+clients using slot-based mutations must be updated before deployment.
 Bands and promoters can view confirmed bookings from accepted invitations,
 including the agreed booking snapshot and current event and counterpart profile
 details. Pull down to refresh. Cancelled bookings remain in booking history and are not shown on
@@ -73,7 +96,7 @@ as those fields do not exist on promoter or venue profiles.
 The dashboard header provides profile access and an account menu with sign-out.
 When Profile is opened from an application form, Dashboard returns to that form.
 Its reputation button opens Reviews when the account has reviews. Bands have a
-filterable gigs feed with expandable cards containing slot and application
+filterable gigs feed with expandable cards containing gig and application
 details. Promoters can open event management, Applications or Invitations in
 the dashboard; venues can open Events or booking requests. Venue-to-promoter
 invitations are not supported and are not shown. Promoter and venue dashboard

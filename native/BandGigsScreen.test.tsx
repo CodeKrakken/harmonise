@@ -52,8 +52,8 @@ const backend = {
     getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
     getApplications: vi.fn<() => Promise<GigApplication[]>>(),
     getBookingHistory: vi.fn<() => Promise<ConfirmedBooking[]>>(),
-    apply: vi.fn<(id: string, slotId: string, message: string) => Promise<void>>(),
-    invite: vi.fn<(id: string) => Promise<void>>(),
+    applyToGig: vi.fn<(id: string, eventId: string, message: string) => Promise<void>>(),
+    inviteToSlot: vi.fn<(id: string, slotId: string, terms: unknown) => Promise<void>>(),
     respondToInvitation: vi.fn<(id: string, response: "accept" | "decline") => Promise<void>>(),
   },
 };
@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   navigation.focused = true;
   backend.getAllProfiles.mockResolvedValue([createBasicProfile(promoter), createBasicProfile(venue)]);
-  backend.marketplace.apply.mockResolvedValue(undefined);
+  backend.marketplace.applyToGig.mockResolvedValue(undefined);
   backend.reviews.getReputationFor.mockResolvedValue({ average: 4.2, reviewCount: 2 });
   backend.marketplace.getEvents.mockResolvedValue([
     event, { ...event, id: "applied", title: "Applied gig" },
@@ -101,7 +101,7 @@ beforeEach(() => {
   ]);
   backend.marketplace.getApplications.mockResolvedValue([
     { ...application, message: "Other gig note" },
-    { ...application, id: "invited-app", eventId: "invited", status: "invited", invitedAt: event.startsAt },
+    { ...application, id: "invited-app", eventId: "invited", status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: event.startsAt },
     { ...application, id: "declined-app", eventId: "declined", status: "declined" },
     { ...application, id: "other-app", eventId: "other", bandId: "other-band" },
   ]);
@@ -150,7 +150,7 @@ describe("band gig feed", () => {
     expect(text()).not.toContain("Other gig note");
     await open("Applied gig");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Applied gig" }).props.accessibilityState.expanded).toBe(true);
-    expect(text().split("\n")).toContain("£100");
+    expect(text().split("\n")).not.toContain("£100");
     expect(text()).not.toContain("Other gig note");
     expect(text()).not.toContain("19:00, Monday 01/07/30");
     expect(text()).not.toContain("Application status:");
@@ -196,7 +196,7 @@ describe("band gig feed", () => {
 
   it("omits repeated event details and statuses from expanded cards while retaining invitation actions", async () => {
     backend.marketplace.getApplications.mockResolvedValue([{
-      ...application, eventId: "invited", status: "invited",
+      ...application, eventId: "invited", status: "invited", offeredTerms: event.slots[0].financialTerms,
       invitedAt: event.startsAt, respondedAt: event.startsAt,
     }]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -221,7 +221,7 @@ describe("band gig feed", () => {
     expect(decline?.props.style).toMatchObject({ flex: 1 });
   });
 
-  it("shows terms beside a filter-sized Apply button for the first eligible slot", async () => {
+  it("hides slot terms on a published gig and shows a filter-sized Apply button", async () => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [
       { ...event.slots[0], id: "filled", status: "filled" },
       { ...event.slots[0], id: "applied" },
@@ -243,12 +243,14 @@ describe("band gig feed", () => {
     expect(apply?.props.style).toContainEqual({ width: 86 });
     expect(apply?.props.textStyle).toEqual({ fontSize: 14 });
     expect(apply?.parent?.props.style).toMatchObject({ flexDirection: "row", justifyContent: "space-between" });
-    expect(apply?.parent?.findAllByType("Text").some((node) => node.children.join("") === "£100")).toBe(true);
+    expect(text()).not.toContain("£100");
+    expect(text()).not.toContain("£250");
+    expect(text()).not.toContain("£500");
     expect(text()).not.toContain("19:00 - 19:45");
     await press("Apply");
     expect(renderer?.root.findByProps({ title: "Submit" }).parent).toBe(apply?.parent);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("");
-    expect(backend.marketplace.apply).not.toHaveBeenCalled();
+    expect(backend.marketplace.applyToGig).not.toHaveBeenCalled();
   });
 
   it.each(["header", "another card", "filter"] as const)(
@@ -269,14 +271,14 @@ describe("band gig feed", () => {
       expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
       expect(renderer?.root.findAllByProps({ accessibilityLabel: "Add message (optional)" })).toHaveLength(0);
       await act(async () => { submit(); });
-      expect(backend.marketplace.apply).not.toHaveBeenCalled();
+      expect(backend.marketplace.applyToGig).not.toHaveBeenCalled();
       await press("Apply");
       expect(renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.value).toBe("Saved draft");
     },
   );
 
   it.each(["  We play jazz  ", ""])("submits an inline application with message %j", async (message) => {
-    backend.marketplace.apply.mockImplementation(async () => {
+    backend.marketplace.applyToGig.mockImplementation(async () => {
       backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id, message: message.trim() }]);
     });
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -290,7 +292,7 @@ describe("band gig feed", () => {
       renderer?.root.findByProps({ accessibilityLabel: "Add message (optional)" }).props.onChangeText(message);
     });
     await press("Submit");
-    expect(backend.marketplace.apply).toHaveBeenCalledWith(expect.any(String), "slot", message.trim());
+    expect(backend.marketplace.applyToGig).toHaveBeenCalledWith(expect.any(String), event.id, message.trim());
     expect(onMarketplaceChanged).toHaveBeenCalledOnce();
     expect(renderer?.root.findByType("Modal").findByType("Text").children.join("")).toBe("Application submitted.");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Open gig Available gig" })
@@ -302,7 +304,7 @@ describe("band gig feed", () => {
   it.each(["touch", "accessibility action", "Android back"] as const)(
     "keeps the confirmation visible during refresh until dismissed by %s", async (interaction) => {
       let resolveReload: ((items: GigApplication[]) => void) | undefined;
-      backend.marketplace.apply.mockImplementation(async () => {
+      backend.marketplace.applyToGig.mockImplementation(async () => {
         backend.marketplace.getApplications.mockReturnValue(new Promise((resolve) => { resolveReload = resolve; }));
       });
       await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -328,7 +330,7 @@ describe("band gig feed", () => {
   );
 
   it("keeps the confirmation in a pop-up if refreshing the feed fails", async () => {
-    backend.marketplace.apply.mockImplementation(async () => {
+    backend.marketplace.applyToGig.mockImplementation(async () => {
       backend.marketplace.getEvents.mockRejectedValue(new Error("Refresh failed"));
     });
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -345,7 +347,7 @@ describe("band gig feed", () => {
   it("prevents duplicate submissions and retains the draft after an application error", async () => {
     let reject: ((reason: Error) => void) | undefined;
     let resolveReload: ((items: GigApplication[]) => void) | undefined;
-    backend.marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    backend.marketplace.applyToGig.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Available gig");
     await press("Apply");
@@ -354,13 +356,13 @@ describe("band gig feed", () => {
     });
     const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
     await act(async () => { submit(); submit(); });
-    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+    expect(backend.marketplace.applyToGig).toHaveBeenCalledOnce();
     expect(renderer?.root.findByProps({ title: "Submit" }).props.disabled).toBe(true);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Submitting application" })).toBeDefined();
     backend.marketplace.getApplications.mockReturnValue(new Promise((resolve) => { resolveReload = resolve; }));
     await act(async () => { reject?.(new Error("Connection lost")); });
     await act(async () => { submit(); });
-    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+    expect(backend.marketplace.applyToGig).toHaveBeenCalledOnce();
     await act(async () => { resolveReload?.([]); });
     expect(text()).toContain("Connection lost");
     expect(text()).toContain("may have succeeded");
@@ -372,7 +374,7 @@ describe("band gig feed", () => {
 
   it("reports an application failure after closing its card", async () => {
     let reject: ((reason: Error) => void) | undefined;
-    backend.marketplace.apply.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    backend.marketplace.applyToGig.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Available gig");
     await press("Apply");
@@ -384,7 +386,7 @@ describe("band gig feed", () => {
   });
 
   it("does not allow retrying if a failed submission is found on refresh", async () => {
-    backend.marketplace.apply.mockImplementation(async () => {
+    backend.marketplace.applyToGig.mockImplementation(async () => {
       backend.marketplace.getApplications.mockResolvedValue([{ ...application, eventId: event.id }]);
       throw new Error("Connection lost");
     });
@@ -396,11 +398,11 @@ describe("band gig feed", () => {
     expect(text()).toContain("may have succeeded");
     expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
     await act(async () => { submit(); });
-    expect(backend.marketplace.apply).toHaveBeenCalledOnce();
+    expect(backend.marketplace.applyToGig).toHaveBeenCalledOnce();
   });
 
   it("keeps the submission error visible if refreshing the feed also fails", async () => {
-    backend.marketplace.apply.mockImplementation(async () => {
+    backend.marketplace.applyToGig.mockImplementation(async () => {
       backend.marketplace.getEvents.mockRejectedValue(new Error("Refresh failed"));
       throw new Error("Connection lost");
     });
@@ -413,15 +415,15 @@ describe("band gig feed", () => {
     expect(text()).toContain("Refresh failed");
   });
 
-  it("does not submit a draft after refreshed data makes the slot unavailable", async () => {
+  it("does not submit a draft after refreshed data closes the gig", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await open("Available gig");
     await press("Apply");
     const submit = renderer?.root.findByProps({ title: "Submit" }).props.onPress;
-    backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], status: "filled" }] }]);
+    backend.marketplace.getEvents.mockResolvedValue([{ ...event, status: "completed" }]);
     await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
     await act(async () => { submit(); });
-    expect(backend.marketplace.apply).not.toHaveBeenCalled();
+    expect(backend.marketplace.applyToGig).not.toHaveBeenCalled();
     expect(renderer?.root.findAllByProps({ title: "Submit" })).toHaveLength(0);
   });
 
@@ -454,8 +456,8 @@ describe("band gig feed", () => {
       event.slots[0], { ...event.slots[0], id: "second", startTime: "20:00" },
     ] }]);
     backend.marketplace.getApplications.mockResolvedValue([
-      { ...application, id: "first-invite", eventId: event.id, status: "invited" },
-      { ...application, id: "second-invite", eventId: event.id, slotId: "second", status: "invited" },
+      { ...application, id: "first-invite", eventId: event.id, status: "invited", offeredTerms: event.slots[0].financialTerms },
+      { ...application, id: "second-invite", eventId: event.id, slotId: "second", status: "invited", offeredTerms: event.slots[0].financialTerms },
     ]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     backend.marketplace.respondToInvitation.mockResolvedValue(undefined);
@@ -700,7 +702,7 @@ describe("band gig feed", () => {
   it("formats update timestamps without weekdays and observes London daylight saving time", async () => {
     backend.marketplace.getApplications.mockResolvedValue([{
       ...application, eventId: event.id, message: "", createdAt: "2026-12-28T11:09:00Z",
-      status: "invited", invitedAt: "2030-07-01T18:00:00Z",
+      status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: "2030-07-01T18:00:00Z",
     }]);
     backend.marketplace.getBookingHistory.mockResolvedValue([]);
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
@@ -1053,7 +1055,7 @@ describe("band gig feed", () => {
 
   it("refreshes the feed to pick up changes made by another account", async () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
-    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited" }]);
+    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms }]);
     const list = renderer?.root.findAllByType("ScrollView").find((node) => node.props.refreshControl);
     await act(async () => { list?.props.refreshControl.props.onRefresh(); });
     expect(text()).toContain("Applied gig");
@@ -1065,7 +1067,7 @@ describe("band gig feed", () => {
     await act(async () => { renderer = create(<BandGigsScreen {...props()} />); });
     await selectOnly("Applied");
     expect(text()).toContain("Applied gig");
-    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", invitedAt: event.startsAt }]);
+    backend.marketplace.getApplications.mockResolvedValue([{ ...application, status: "invited", offeredTerms: event.slots[0].financialTerms, invitedAt: event.startsAt }]);
     await act(async () => { renderer?.update(<BandGigsScreen {...props()} refreshVersion={1} />); });
     expect(text()).not.toContain("Applied gig");
     await press("Invited");

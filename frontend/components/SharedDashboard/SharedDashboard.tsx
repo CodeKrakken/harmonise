@@ -5,7 +5,7 @@ import { createEventBookingStore } from "../../../backend/hasura/eventBookingSto
 import { createSharedTicketStore } from "../../../backend/hasura/ticketStore";
 import type { TicketInventory } from "../../../backend/hasura/ticketStore";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
-import { filterAvailableEvents, formatLondonEventTime } from "../../../shared.functions";
+import { formatLondonEventTime } from "../../../shared.functions";
 import type {
   ConfirmedBooking,
   GigApplication,
@@ -120,7 +120,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
   }
 
   const ownedEvents = state.events.filter((event) => event.promoterId === accountId);
-  const availableGigs = filterAvailableEvents(state.events, {});
+  const availableGigs = state.events.filter((event) => event.status === "open");
   const ownApplications = state.applications.filter((application) =>
     accountType === "band"
       ? application.bandId === accountId
@@ -178,8 +178,6 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                 <li key={event.id}>
                   <strong>{event.title}</strong>
                   <p>{event.location} · {formatLondonEventTime(event.startsAt)}</p>
-                  <p>{event.slots.filter((slot) => slot.status === "available")
-                    .map((slot) => `${slot.title} · ${slot.genre}`).join(", ")}</p>
                 </li>
               ))}</ul>
             )}
@@ -205,7 +203,7 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                     <strong>{state.events.find((event) => event.id === invitation.eventId)?.title ??
                       "Event details unavailable"}</strong>
                     <p>{state.events.find((event) => event.id === invitation.eventId)?.slots
-                      .find((slot) => slot.id === invitation.slotId)?.title ?? "Performance slot unavailable"}</p>
+                      .find((slot) => slot.id === invitation.slotId)?.startTime ?? "Performance slot unavailable"}</p>
                     <p>Invitation received</p>
                   </li>
                 ))}</ul>
@@ -255,15 +253,15 @@ function SharedDashboard({ client, account, reviewsEnabled = false, ticketsEnabl
                     venue?.status === "accepted" ? "Venue confirmed" : "No active venue request"}</p>
                   {event.slots.length > 0 && <ul aria-label={`${event.title} performance slots`}>
                     {event.slots.map((slot) => <li key={slot.id}>
-                      {slot.title} · {slot.genre} · {slot.status}
+                      {slot.startTime} · {slot.status}
                     </li>)}
                   </ul>}
                   {eventApplications.length > 0 && (
                     <ul aria-label={`${event.title} band applications`}>
                       {eventApplications.map((application) => (
                         <li key={application.id}>
-                          {application.bandName} · {event.slots.find((slot) => slot.id === application.slotId)?.title ??
-                            "Performance slot unavailable"} · {application.status === "accepted"
+                          {application.bandName} · {application.slotId
+                            ? `${event.slots.find((slot) => slot.id === application.slotId)?.startTime ?? "Performance slot unavailable"} · ` : ""}{application.status === "accepted"
                               ? "Booking confirmed"
                               : application.status === "invited"
                                 ? "Invitation sent"

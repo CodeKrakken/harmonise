@@ -148,13 +148,13 @@ vi.mock("./DashboardScreen", () => ({
 vi.mock("./EventsScreen", () => ({
   EventsScreen: ({ onManageEvents, onApply, refreshVersion }: {
     onManageEvents: () => void;
-    onApply: (eventId: string, slotId: string) => void; refreshVersion: number;
+    onApply: (eventId: string) => void; refreshVersion: number;
   }) =>
     React.createElement(React.Fragment, null,
       React.createElement("Text", null, "Events discovery screen"),
       React.createElement("Text", null, `Event version ${refreshVersion}`),
       React.createElement("Button", { title: "Manage your events", onPress: onManageEvents }),
-      React.createElement("Button", { title: "Apply for slot", onPress: () => onApply("event-1", "slot-1") })),
+      React.createElement("Button", { title: "Apply for gig", onPress: () => onApply("event-1") })),
 }));
 vi.mock("./BandGigsScreen", () => ({
   BandGigsScreen: ({ refreshVersion, onMarketplaceChanged, onMutationError, onViewBookings }: {
@@ -237,11 +237,11 @@ vi.mock("./ReviewsScreen", () => ({
   ReviewsScreen: () => React.createElement("Text", null, "Reviews screen"),
 }));
 vi.mock("./ApplyScreen", () => ({
-  ApplyScreen: ({ eventId, slotId, onMarketplaceChanged, onCancel }: {
-    eventId: string; slotId: string; onMarketplaceChanged: () => void; onCancel: () => void;
+  ApplyScreen: ({ eventId, onMarketplaceChanged, onCancel }: {
+    eventId: string; onMarketplaceChanged: () => void; onCancel: () => void;
   }) =>
     React.createElement(React.Fragment, null,
-      React.createElement("Text", null, `Apply to ${eventId} ${slotId}`),
+      React.createElement("Text", null, `Apply to ${eventId}`),
       React.createElement("Button", { title: "Complete application", onPress: onMarketplaceChanged }),
       React.createElement("Button", { title: "Cancel", onPress: onCancel })),
 }));
@@ -843,7 +843,7 @@ describe("native Clerk authentication", () => {
       mocks.skipProfileBlur = true;
       await renderApp();
       await act(async () => { mocks.navigate?.("Events"); });
-      await press("Apply for slot");
+      await press("Apply for gig");
       expect(renderer.root.findByType("MockNavigator").props.currentOptions).toMatchObject({ headerShown: false });
       await pressHeader("Profile");
       await pressHeader("Dashboard");
@@ -962,8 +962,8 @@ describe("native Clerk authentication", () => {
       mocks.auth.isSignedIn = true;
       await renderApp();
       await act(async () => { mocks.navigate?.("Events"); });
-      await press("Apply for slot");
-      expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1 slot-1");
+      await press("Apply for gig");
+      expect(JSON.stringify(renderer.toJSON())).toContain("Apply to event-1");
       await press("Complete application");
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });
       await act(async () => { renderer.root.findByType("MockNavigationBack").props.onPress(); });

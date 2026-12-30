@@ -862,7 +862,7 @@ describe("RemoteApp", () => {
     renderRemote("/events");
 
     expect(await screen.findByRole("button", {
-        name: "Apply for Opening act",
+        name: "Apply for Shared soul night",
     })).toBeInTheDocument();
     expect(requests.some((item) =>
         item.query.includes("BookingApplications") &&

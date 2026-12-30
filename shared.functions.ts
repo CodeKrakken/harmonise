@@ -86,7 +86,7 @@ function formatFinancialTerms(
   }
 
   if (terms.type === "percentage_ticket_revenue") {
-    return `${terms.percentage}% of ticket revenue`;
+    return `${terms.percentage}% of ${terms.basis ? `${terms.basis} ` : ""}ticket revenue`;
   }
 
   if (terms.type === "door_split") {
@@ -96,7 +96,7 @@ function formatFinancialTerms(
   if (terms.type === "guaranteed_minimum_plus_percentage") {
     return (
       `£${(terms.minimumPence / 100).toFixed(2)} ` +
-      `guarantee + ${terms.percentage}%`
+      `guarantee + ${terms.percentage}%${terms.basis ? ` ${terms.basis}` : ""}`
     );
   }
 
@@ -190,14 +190,6 @@ function validateEvent(event: LiveEvent): string[] {
   }
 
   event.slots.forEach((slot) => {
-    if (!slot.title.trim()) {
-      errors.push("Add a performance slot title.");
-    }
-
-    if (!slot.genre.trim()) {
-      errors.push("Add a performance genre.");
-    }
-
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.startTime)) {
       errors.push("Enter a valid slot start time.");
     }
@@ -235,7 +227,8 @@ function isFinancialTerms(
   }
 
   if (value.type === "percentage_ticket_revenue") {
-    return typeof value.percentage === "number";
+    return typeof value.percentage === "number" &&
+      (value.basis === undefined || value.basis === "gross" || value.basis === "net");
   }
 
   if (value.type === "door_split") {
@@ -247,7 +240,8 @@ function isFinancialTerms(
   ) {
     return (
       typeof value.minimumPence === "number" &&
-      typeof value.percentage === "number"
+      typeof value.percentage === "number" &&
+      (value.basis === undefined || value.basis === "gross" || value.basis === "net")
     );
   }
 

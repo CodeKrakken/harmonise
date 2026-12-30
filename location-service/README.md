@@ -1,7 +1,6 @@
 # UK location lookup service
 
-This standalone, read-only Cloudflare Worker is not yet integrated with Harmonise.
-It uses [Postcodes.io](https://postcodes.io/) and supplements Northern Ireland
+This read-only Cloudflare Worker uses [Postcodes.io](https://postcodes.io/) and supplements Northern Ireland
 place names with [GeoNames UK postcode data](https://www.geonames.org/export/).
 GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 attribution: **GeoNames, https://www.geonames.org/**. Postcodes.io supplies
@@ -41,10 +40,13 @@ Upstream failures return 502, not an empty success.
   centre and return `partial: true`.
 - `/postcodes?city=Belfast` — partial postcode suggestions based on matching
   city outcodes, explicitly marked `match: "outcode"`.
+- `/venues?q=Belfast` — matching public Harmonise venue profiles with a
+  city and postcode. Profiles missing either field are excluded. Results
+  reflect venue-provided details, not verified addresses.
 
-The service does not provide venue search, enforce venue/city/postcode
-relationships, or persist data. Those require separate application/backend work.
-It has no secrets or database access.
+Venue search uses the configured public Hasura GraphQL endpoint without an
+admin secret. The venue location migration and Hasura metadata must be applied
+before deploying this route. The service does not verify address consistency.
 
 ## Local operation
 
@@ -59,6 +61,8 @@ npm start
 ```
 
 `npm start` starts the local Node HTTP adapter on port 10000 (or `PORT`).
+Set `HASURA_GRAPHQL_ENDPOINT` to the public test GraphQL URL for local venue
+search; without it, `/venues` returns 503.
 For the local Cloudflare Workers runtime, run `npm run dev`. Wrangler runs the
 configured data build first. `npm run check:worker` builds and bundles with
 Wrangler in dry-run mode without deploying. The generated `data/` directory is
@@ -86,7 +90,8 @@ authorised:
    data and checks the bundle but does not deploy.
 4. Only after explicit authorisation, run `npx wrangler deploy`. Wrangler runs
    the configured data build and deploys to `workers.dev`; no account ID,
-   environment variables or bindings are needed in the repository.
+   secrets or bindings are needed; the public Hasura endpoint is configured
+   in `wrangler.jsonc`.
 5. Check `/health`, `/cities?q=Belfast`, `/cities?postcode=BT1%205GS`,
    `/postcodes?q=BT1%205GS` and `/postcodes?city=Belfast` on the HTTPS URL
    before integrating it.

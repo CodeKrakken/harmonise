@@ -5,46 +5,65 @@ object_relationships:
   - name: event
     using:
       foreign_key_constraint_on: event_id
+array_relationships:
+  - name: applications
+    using:
+      manual_configuration:
+        remote_table:
+          name: gig_applications
+          schema: public
+        column_mapping:
+          id: slot_id
 select_permissions:
   - role: anonymous
     permission:
       columns:
         - id
-        - title
-        - genre
         - start_time
         - duration_minutes
         - financial_terms
         - status
       filter:
-        event:
-          _or:
-            - status:
-                _nin: [draft, cancelled]
-            - _and:
-                - status:
-                    _eq: cancelled
-                - status_before_cancellation:
-                    _eq: open
+        id:
+          _is_null: true
   - role: user
     permission:
       columns:
         - id
-        - title
-        - genre
         - start_time
         - duration_minutes
         - financial_terms
         - status
       filter:
-        event:
-          _or:
-            - status:
-                _nin: [draft, cancelled]
-            - _and:
+        _and:
+          - event:
+              _or:
                 - status:
-                    _eq: cancelled
-                - status_before_cancellation:
-                    _eq: open
-            - promoter_id:
-                _eq: X-Hasura-User-Id
+                    _nin: [draft, cancelled]
+                - _and:
+                    - status:
+                        _eq: cancelled
+                    - status_before_cancellation:
+                        _eq: open
+                - promoter_id:
+                    _eq: X-Hasura-User-Id
+          - _or:
+              - event:
+                  promoter_id:
+                    _eq: X-Hasura-User-Id
+              - _exists:
+                  _table:
+                    schema: public
+                    name: user_accounts
+                  _where:
+                    _and:
+                      - id:
+                          _eq: X-Hasura-User-Id
+                      - account_type:
+                          _neq: band
+              - applications:
+                  _and:
+                    - band_id:
+                        _eq: X-Hasura-User-Id
+                    - invited_at:
+                        _is_null: false

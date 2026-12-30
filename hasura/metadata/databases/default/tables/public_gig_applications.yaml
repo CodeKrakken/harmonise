@@ -28,6 +28,7 @@ select_permissions:
         - created_at
         - invited_at
         - responded_at
+        - offered_terms
       filter:
         _or:
           - band_id:

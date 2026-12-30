@@ -61,6 +61,8 @@ const PROFILES = `
       venue_profile {
         capacity
         address
+        city
+        postcode
         facilities
       }
     }
@@ -250,6 +252,8 @@ function fromGraphQLProfile(value: unknown): Profile {
       accountType: "venue",
       capacity,
       address: requiredString(details, "address"),
+      city: requiredString(details, "city"),
+      postcode: requiredString(details, "postcode"),
       facilities: parseArray(details.facilities, isString),
     };
   } else {
@@ -352,7 +356,7 @@ function profileDetailsInput(profile: Profile) {
         object: $${variable}
         on_conflict: {
           constraint: venue_profiles_pkey
-          update_columns: [capacity, address, facilities]
+          update_columns: [capacity, address, city, postcode, facilities]
         }
       ) { profile_id }
     `,
@@ -361,6 +365,8 @@ function profileDetailsInput(profile: Profile) {
     object: {
       capacity: profile.capacity,
       address: profile.address,
+      city: profile.city ?? "",
+      postcode: profile.postcode ?? "",
       facilities: profile.facilities,
     },
   };

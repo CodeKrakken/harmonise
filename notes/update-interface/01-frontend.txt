@@ -1195,3 +1195,13 @@ RESPONSE
 Updated the slot layout and fee options. Existing Door Split and No Guarantee terms are preserved when editing.
 
 Gross/net remains deferred, as agreed. All 401 native tests and TypeScript checks pass; Android visual verification remains outstanding.
+
+=======
+PROMPT
+========
+
+Replace placeholder text in Event title, description, location, ticket price, capacity, duration and fee with '...'
+Put Location, Ticket price and capacity on the same line. Capacity should be wide enough for 6 digits. Price should be wide enough for 4 digits. Location can take up the rest of the row.
+Mark each compulsory field with a *. If compulsory fields missing when PUBLISH is pressed, clarify error by moving the view to the topmost empty compulsory field and adding a red * by each problem field. Remove error message at the bottom.
+Remove (GBP) from Ticket price label.
+Gig card EDIT button should be amber.

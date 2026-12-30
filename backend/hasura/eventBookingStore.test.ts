@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { HasuraClient } from "./hasuraClient";
 import { createEventBookingStore } from "./eventBookingStore";
-import type { LiveEvent } from "../../shared.types";
+import type { GigDraftData, LiveEvent } from "../../shared.types";
 
 const event: LiveEvent = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -16,8 +16,8 @@ const event: LiveEvent = {
   status: "open",
   slots: [{
     id: "33333333-3333-4333-8333-333333333333",
-    title: "Opening",
-    genre: "Soul",
+    title: "Slot",
+    genre: "Unspecified",
     startTime: "19:30",
     durationMinutes: 45,
     financialTerms: { type: "fixed_fee", amountPence: 5000 },
@@ -76,7 +76,7 @@ const bookingRow = {
 const applicationRow = {
   id: applicationId,
   event_id: event.id,
-  slot_id: event.slots[0].id,
+  slot_id: null,
   band_id: "band",
   band_name: "Band",
   message: "We would love to play.",
@@ -85,6 +85,7 @@ const applicationRow = {
   created_at: timestamp,
   invited_at: null,
   responded_at: null,
+  offered_terms: null,
   confirmed_bookings: [],
 };
 
@@ -120,11 +121,96 @@ describe("createEventBookingStore", () => {
     const { client, request } = createClient({
       events: [eventRow],
     });
+
     const result = await createEventBookingStore(client).getEvents();
 
     expect(result).toEqual([event]);
     expect(request.mock.calls[0][0]).toContain("accepted_event_venues");
     expect(request.mock.calls[0][0]).not.toContain("venue_booking_requests");
+  });
+
+  it("reads an empty incomplete draft without inventing user-entered values", async () => {
+    const { client } = createClient({ events: [{
+      id: event.id, promoter_id: "promoter", status: "draft",
+      cancelled_at: null, status_before_cancellation: null, draft_data: {},
+    }] });
+    await expect(createEventBookingStore(client).getDrafts()).resolves.toMatchObject([{
+      id: event.id, status: "draft",
+      data: { title: "", description: "", dateParts: { day: "" }, slots: [] },
+    }]);
+  });
+
+  it("reads a draft percentage slot with no basis selected", async () => {
+    const slot = { id: "slot", status: "available", startTime: "", duration: "",
+      arrangement: "percentage_ticket_revenue", fee: "", minimum: "", percentage: "25", basis: "" };
+    const { client } = createClient({ events: [{
+      id: event.id, promoter_id: "promoter", status: "draft",
+      cancelled_at: null, status_before_cancellation: null, draft_data: { slots: [slot] },
+    }] });
+    await expect(createEventBookingStore(client).getDrafts())
+      .resolves.toMatchObject([{ data: { slots: [slot] } }]);
+  });
+
+  it("writes incomplete draft data and publishes it using the same event id", async () => {
+    const data: GigDraftData = {
+      title: "Work in progress", description: "", startsAt: "",
+      dateParts: { day: "", month: "", year: "", hour: "", minute: "" },
+      yearCentury: "20", location: "", price: "", capacity: "", occurrence: "", slots: [],
+    };
+    const saved = createClient({ save_event_draft: [{ id: event.id }] });
+    await createEventBookingStore(saved.client).saveDraft(event.id, data);
+    expect(saved.request.mock.calls[0][1]).toEqual({
+      args: { requested_event_id: event.id, requested_data: data },
+    });
+    const published = createClient({ publish_event_draft: [{ id: event.id }] });
+    await createEventBookingStore(published.client).publishDraft(event);
+    expect(published.request.mock.calls[0][1]).toMatchObject({
+      args: { requested_event_id: event.id, event_title: event.title, requested_slots: event.slots },
+    });
+  });
+
+  it("writes location atomically with a draft and reads the saved structured location", async () => {
+    const data: GigDraftData = {
+      title: "", description: "", startsAt: "",
+      dateParts: { day: "", month: "", year: "", hour: "", minute: "" },
+      yearCentury: "20", location: "Belfast Stage", price: "", capacity: "", occurrence: "", slots: [],
+      locationDetails: { venueId: "venue", venueName: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS",
+        currencyCode: "GBP", currencySymbol: "£" },
+    };
+    const { client, request } = createClient({
+      save_event_draft: [{ id: event.id }], location: [{ id: event.id }],
+    });
+    await createEventBookingStore(client).saveDraft(event.id, data);
+    expect(request.mock.calls[0][0]).toContain("set_event_location");
+    const variables = request.mock.calls[0][1];
+    expect(variables?.location).toEqual({ requested_event_id: event.id, requested_venue_id: "venue",
+      requested_city: "Belfast", requested_postcode: "BT1 5GS" });
+    expect(variables?.args).not.toHaveProperty("requested_data.locationDetails");
+
+    const saved = createClient({ events: [{
+      id: event.id, promoter_id: "promoter", status: "draft", cancelled_at: null,
+      status_before_cancellation: null, draft_data: {}, location_venue_id: "venue",
+      location_venue_name: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS",
+      currency_code: "GBP", currency_symbol: "£",
+    }] });
+    await expect(createEventBookingStore(saved.client).getDrafts()).resolves.toMatchObject([
+      { data: { locationDetails: data.locationDetails } },
+    ]);
+  });
+
+  it("rejects malformed draft data and invitation offers", async () => {
+    const draft = createClient({ events: [{
+      id: event.id, promoter_id: "promoter", status: "draft",
+      cancelled_at: null, status_before_cancellation: null, draft_data: { title: 7 },
+    }] });
+    await expect(createEventBookingStore(draft.client).getDrafts())
+      .rejects.toThrow("Hasura returned invalid booking data.");
+    const invitation = createClient({ gig_applications: [{
+      ...applicationRow, status: "invited", slot_id: event.slots[0].id,
+      invited_at: timestamp, offered_terms: { type: "percentage_ticket_revenue", percentage: 30, basis: "invalid" },
+    }] });
+    await expect(createEventBookingStore(invitation.client).getApplications())
+      .rejects.toThrow("Hasura returned invalid booking data.");
   });
 
   it("maps accepted venue relationships onto their events", async () => {
@@ -180,12 +266,16 @@ describe("createEventBookingStore", () => {
           id: secondApplicationId,
           status: "invited",
           invited_at: timestamp,
+          slot_id: event.slots[0].id,
+          offered_terms: slotRow.financial_terms,
         },
         {
           ...applicationRow,
           status: "accepted",
           invited_at: timestamp,
           responded_at: timestamp,
+          slot_id: event.slots[0].id,
+          offered_terms: slotRow.financial_terms,
           confirmed_bookings: [bookingRow],
         },
         {
@@ -199,7 +289,6 @@ describe("createEventBookingStore", () => {
     expect(result[0]).toEqual({
       id: applicationId,
       eventId: event.id,
-      slotId: event.slots[0].id,
       bandId: "band",
       bandName: "Band",
       message: "We would love to play.",
@@ -264,6 +353,8 @@ describe("createEventBookingStore", () => {
         status_before_cancellation: "accepted",
         invited_at: timestamp,
         responded_at: timestamp,
+        slot_id: event.slots[0].id,
+        offered_terms: slotRow.financial_terms,
         confirmed_bookings: [cancelledBooking],
       }],
     });
@@ -585,11 +676,28 @@ describe("createEventBookingStore", () => {
         store.apply(applicationId, event.slots[0].id, "We would love to play."),
     },
     {
+      field: "apply_to_event",
+      id: applicationId,
+      args: { application_id: applicationId, requested_event_id: event.id, application_message: "hello" },
+      execute: (store: ReturnType<typeof createEventBookingStore>) =>
+        store.applyToGig(applicationId, event.id, "hello"),
+    },
+    {
       field: "invite_application",
       id: applicationId,
       args: { requested_application_id: applicationId },
       execute: (store: ReturnType<typeof createEventBookingStore>) =>
         store.invite(applicationId),
+    },
+    {
+      field: "invite_to_slot",
+      id: applicationId,
+      args: {
+        requested_application_id: applicationId, requested_slot_id: event.slots[0].id,
+        requested_terms: { type: "percentage_ticket_revenue", percentage: 25, basis: "net" },
+      },
+      execute: (store: ReturnType<typeof createEventBookingStore>) =>
+        store.inviteToSlot(applicationId, event.slots[0].id, { type: "percentage_ticket_revenue", percentage: 25, basis: "net" }),
     },
     {
       field: "respond_to_invitation",

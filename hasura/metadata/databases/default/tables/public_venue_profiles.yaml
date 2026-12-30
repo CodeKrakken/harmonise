@@ -16,14 +16,18 @@ insert_permissions:
       columns:
         - address
         - capacity
+        - city
         - facilities
+        - postcode
 select_permissions:
   - role: anonymous
     permission:
       columns:
         - address
         - capacity
+        - city
         - facilities
+        - postcode
         - profile_id
       filter: {}
   - role: user
@@ -31,7 +35,9 @@ select_permissions:
       columns:
         - address
         - capacity
+        - city
         - facilities
+        - postcode
         - profile_id
       filter: {}
 update_permissions:
@@ -40,7 +46,9 @@ update_permissions:
       columns:
         - address
         - capacity
+        - city
         - facilities
+        - postcode
       filter:
         profile_id:
           _eq: X-Hasura-User-Id

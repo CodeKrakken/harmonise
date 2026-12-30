@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ActivityIndicator, BackHandler, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { filterAvailableEvents } from "../shared.functions";
 import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile, Reputation } from "../shared.types";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
@@ -11,13 +10,12 @@ import { GigCardFaces } from "./GigCardFaces";
 import type { createNativeBackend } from "./backend";
 import { formatDate, formatShortDateTime } from "./formatDateTime";
 import { formatSlotFee } from "./formatSlotFee";
-import { formatSlotTime } from "./formatSlotTime";
 import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   reviews: Pick<ReturnType<typeof createNativeBackend>["reviews"], "getReputationFor">;
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getBookingHistory" | "apply" | "invite" | "respondToInvitation">;
+    "getEvents" | "getApplications" | "getBookingHistory" | "applyToGig" | "inviteToSlot" | "respondToInvitation">;
 };
 type Filter = "Open" | "Applied" | "Invited" | "Declined" | "Confirmed" | "Completed" | "Cancelled";
 type Gig = {
@@ -46,7 +44,7 @@ const statusColors: Record<Filter | "Paid", string> = {
 function buildGigs(data: Data, accountId: string): Gig[] {
   const applications = data.applications.filter((item) => item.bandId === accountId);
   const bookings = data.bookings.filter((item) => item.bandId === accountId);
-  const available = filterAvailableEvents(data.events, {});
+  const available = data.events.filter((event) => event.status === "open");
   const ids = new Set([...available.map((event) => event.id),
     ...applications.map((item) => item.eventId), ...bookings.map((item) => item.eventId)]);
   return [...ids].map((id) => {
@@ -54,7 +52,7 @@ function buildGigs(data: Data, accountId: string): Gig[] {
     const ownApplications = applications.filter((item) => item.eventId === id);
     const ownBookings = bookings.filter((item) => item.eventId === id);
     const categories: Filter[] = [];
-    if (event && available.some((item) => item.id === id) && ownApplications.length === 0) categories.push("Open");
+    if (event && available.some((item) => item.id === id) && ownApplications.length === 0 && ownBookings.length === 0) categories.push("Open");
     if (event?.status !== "completed" && ownApplications.some((item) => item.status === "pending")) categories.push("Applied");
     if (event?.status !== "completed" && ownApplications.some((item) => item.status === "invited")) categories.push("Invited");
     if (ownApplications.some((item) => item.status === "declined")) categories.push("Declined");
@@ -124,7 +122,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
   const [filterWidth, setFilterWidth] = useState<number>();
-  const [draft, setDraft] = useState<{ gigId: string; slotId: string; message: string }>();
+  const [draft, setDraft] = useState<{ gigId: string; message: string }>();
   const [applicationOpenFor, setApplicationOpenFor] = useState<string>();
   const [applicationBusy, setApplicationBusy] = useState(false);
   const [applicationError, setApplicationError] = useState("");
@@ -215,15 +213,15 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
       current.state.status !== "loaded" ||
       current.state.accountId !== current.accountId || current.state.backend !== current.backend) return;
     const event = current.state.data.events.find((item) => item.id === application.gigId);
-    const slot = event?.slots.find((item) => item.id === application.slotId);
-    if (!event || event.status !== "open" || !slot || slot.status !== "available" ||
-      current.state.data.applications.some((item) => item.eventId === event.id && item.bandId === current.accountId)) return;
+    if (!event || event.status !== "open" ||
+      current.state.data.applications.some((item) => item.eventId === event.id && item.bandId === current.accountId) ||
+      current.state.data.bookings.some((item) => item.eventId === event.id && item.bandId === current.accountId)) return;
     working.current = true;
     setApplicationBusy(true);
     setApplicationError("");
     setApplicationNotice("");
     try {
-      await current.backend.marketplace.apply(crypto.randomUUID(), slot.id, application.message.trim());
+      await current.backend.marketplace.applyToGig(crypto.randomUUID(), event.id, application.message.trim());
       if (mounted.current && latest.current.accountId === current.accountId && latest.current.backend === current.backend) {
         setDraft(undefined);
         setApplicationOpenFor(undefined);
@@ -339,29 +337,25 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
   };
   const details = (gig: Gig) => {
     const event = gig.event;
-    const availableSlot = event?.status === "open" && gig.applications.length === 0
-      ? event.slots.find((slot) => slot.status === "available") : undefined;
-    const applicationSlot = event?.slots.find((slot) => gig.applications.some((item) => item.slotId === slot.id));
-    const terms = availableSlot?.financialTerms ?? gig.bookings[0]?.financialTerms ??
-      applicationSlot?.financialTerms ?? event?.slots[0]?.financialTerms;
-    const editingApplication = applicationOpenFor === gig.id && !!availableSlot &&
-      draft?.gigId === gig.id && draft.slotId === availableSlot.id;
+    const canApply = event?.status === "open" && gig.applications.length === 0 && gig.bookings.length === 0;
+    const terms = gig.bookings[0]?.financialTerms ?? gig.applications.find((item) => item.offeredTerms)?.offeredTerms;
+    const editingApplication = applicationOpenFor === gig.id && canApply && draft?.gigId === gig.id;
     return <>
       {!event && <Text pointerEvents="none" style={themeStyles.secondaryText}>Current event details unavailable.</Text>}
       {!!event?.description && <Text pointerEvents="none" style={themeStyles.text}>{event.description}</Text>}
       <View style={styles.termsRow} pointerEvents="box-none">
-        <Text pointerEvents="none" style={[themeStyles.text, styles.termsText]}>{terms ? formatSlotFee(terms).replace(/^Fixed fee /, "") : "Terms unavailable"}</Text>
-        {event && availableSlot && <Button color={colors.primary} title={editingApplication ? "Submit" : "Apply"}
+        {terms && <Text pointerEvents="none" style={[themeStyles.text, styles.termsText]}>{formatSlotFee(terms).replace(/^Fixed fee /, "")}</Text>}
+        {event && canApply && <Button color={colors.primary} title={editingApplication ? "Submit" : "Apply"}
           style={[styles.applyButton, { width: filterWidth ?? "25%" }]} textStyle={styles.applyLabel}
-          accessibilityLabel={`${editingApplication ? "Submit application" : "Apply"} for ${title(gig)}, ${formatSlotTime(availableSlot)}`}
+          accessibilityLabel={`${editingApplication ? "Submit application" : "Apply"} for ${title(gig)}`}
           disabled={applicationBusy}
           onPress={() => {
             if (editingApplication) void submitApplication();
             else {
               setApplicationError("");
               setApplicationNotice("");
-              setDraft((current) => current?.gigId === gig.id && current.slotId === availableSlot.id
-                ? current : { gigId: gig.id, slotId: availableSlot.id, message: "" });
+              setDraft((current) => current?.gigId === gig.id
+                ? current : { gigId: gig.id, message: "" });
               setApplicationOpenFor(gig.id);
             }
           }} />}
@@ -371,7 +365,7 @@ function BandGigsScreen({ account, backend, active = true, refreshVersion = 0, o
         <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
           accessibilityLabel="Add message (optional)" value={draft.message} editable={!applicationBusy} multiline
           style={themeStyles.input} onChangeText={(message) => setDraft((current) =>
-            current?.gigId === gig.id && current.slotId === availableSlot.id ? { ...current, message } : current)} />
+            current?.gigId === gig.id ? { ...current, message } : current)} />
         {applicationBusy && <ActivityIndicator color={colors.primary} accessibilityLabel="Submitting application" />}
       </>}
       <ApplicationsScreen account={account} marketplace={backend.marketplace} eventId={gig.id} embedded

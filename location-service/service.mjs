@@ -26,7 +26,7 @@ function isFullPostcode(value) {
   return /^(?:[A-Z]{1,2}\d[A-Z\d]?|GIR)\s*\d[A-Z]{2}$/i.test(value);
 }
 
-export function createService({ northernIreland, fetchImpl = fetch }) {
+export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fetch }) {
   async function lookup(path, parameters = {}) {
     const url = new URL(path, API);
     for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
@@ -74,6 +74,52 @@ export function createService({ northernIreland, fetchImpl = fetch }) {
       .map(postcode => ({ postcode: postcode.postcode, country: postcode.country, ...CURRENCY }));
   }
 
+  async function venues(query) {
+    if (!hasuraEndpoint) throw new HttpError(503, 'Venue search is not configured');
+    let response;
+    try {
+      response = await fetchImpl(hasuraEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: `query VenueSearch($name: String!) {
+            profiles(where: {account_type: {_eq: "venue"}, name: {_ilike: $name},
+              venue_profile: {city: {_neq: ""}, postcode: {_neq: ""}}},
+              order_by: {name: asc}, limit: 21) {
+              id name venue_profile { city postcode }
+            }
+          }`,
+          variables: { name: `%${query.replace(/[\\%_]/g, '\\$&')}%` },
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      throw new HttpError(502, 'Venue search is unavailable');
+    }
+    if (!response.ok) throw new HttpError(502, 'Venue search failed');
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new HttpError(502, 'Venue search returned invalid JSON');
+    }
+    if (!data || data.errors || !Array.isArray(data.data?.profiles)) {
+      throw new HttpError(502, 'Venue search returned an invalid response');
+    }
+    const results = data.data.profiles.map(profile => {
+      const location = Array.isArray(profile.venue_profile) && profile.venue_profile.length === 1
+        ? profile.venue_profile[0] : null;
+      if (typeof profile.id !== 'string' || !profile.id.trim() ||
+          typeof profile.name !== 'string' || !profile.name.trim() ||
+          typeof location?.city !== 'string' || !location.city.trim() ||
+          typeof location.postcode !== 'string' || !location.postcode.trim()) {
+        throw new HttpError(502, 'Venue search returned invalid venue data');
+      }
+      return { id: profile.id, name: profile.name, city: location.city, postcode: location.postcode, ...CURRENCY };
+    });
+    return { results: results.slice(0, MAX_RESULTS), truncated: results.length > MAX_RESULTS };
+  }
+
   async function postcodesForOutcode(outcode) {
     const area = await lookup(`/outcodes/${encodeURIComponent(outcode)}`);
     if (!area) return [];
@@ -91,6 +137,7 @@ export function createService({ northernIreland, fetchImpl = fetch }) {
 
   async function route(url) {
     if (url.pathname === '/health') return { status: 'ok' };
+    if (url.pathname === '/venues') return venues(term(url.searchParams.get('q'), 'q'));
     if (url.pathname === '/cities') {
       const postcode = url.searchParams.get('postcode');
       if (postcode !== null) {

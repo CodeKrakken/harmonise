@@ -34,8 +34,11 @@ const booking: ConfirmedBooking = {
 };
 const marketplace = {
   getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
+  getDrafts: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["getDrafts"]>(),
   getConfirmedBookings: vi.fn<() => Promise<ConfirmedBooking[]>>(),
   publish: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publish"]>(),
+  saveDraft: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["saveDraft"]>(),
+  publishDraft: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publishDraft"]>(),
   edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
   cancel: vi.fn<(eventId: string) => Promise<void>>(),
 };
@@ -47,8 +50,11 @@ beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
   marketplace.getEvents.mockResolvedValue([event]);
+  marketplace.getDrafts.mockResolvedValue([]);
   marketplace.getConfirmedBookings.mockResolvedValue([]);
   marketplace.publish.mockResolvedValue(undefined);
+  marketplace.saveDraft.mockResolvedValue(undefined);
+  marketplace.publishDraft.mockResolvedValue(undefined);
   marketplace.edit.mockResolvedValue(undefined);
   marketplace.cancel.mockResolvedValue(undefined);
 });
@@ -80,7 +86,7 @@ async function fillEvent(): Promise<void> {
   await enter("Event title", "New event");
   await enter("Description", "A night of music");
   await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
-  await enter("Location", "Manchester");
+  await enter("City", "Manchester");
   await enter("Ticket price (GBP)", "12.50");
   await enter("Capacity", "200");
   await enter("Slot 1 start hour", "19");
@@ -90,6 +96,30 @@ async function fillEvent(): Promise<void> {
 }
 
 describe("native promoter event management", () => {
+  it("publishes the selected venue and its city, postcode and currency", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      new Response(JSON.stringify({ results: String(input).includes("/venues?")
+        ? [{ id: "venue", name: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS",
+          currencyCode: "GBP", currencySymbol: "£" }] : [] }), { status: 200 }));
+    try {
+      await render();
+      await press("Create event");
+      await fillEvent();
+      await enter("Venue", "Belfast");
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      await press("Belfast Stage — Belfast, BT1 5GS");
+      await press("Publish event");
+      expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+        location: "Belfast Stage", locationDetails: { venueId: "venue", venueName: "Belfast Stage",
+          city: "Belfast", postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£" },
+      }));
+    } finally {
+      fetcher.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("opens only the selected owned event and links its workflows", async () => {
     const onViewApplications = vi.fn();
     const onViewBookings = vi.fn();
@@ -296,6 +326,7 @@ describe("native promoter event management", () => {
     await enter("Slot 2 duration (minutes)", "60");
     await pressOption("Slot 2: Percentage ticket sales");
     await enter("Slot 2 percentage", "55");
+    await pressOption("Slot 2 gross ticket revenue");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledOnce();
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
@@ -303,7 +334,7 @@ describe("native promoter event management", () => {
       ticketPricePence: 1250, capacity: 200,
       slots: [
         expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55 } }),
+        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55, basis: "gross" } }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();
@@ -333,8 +364,8 @@ describe("native promoter event management", () => {
   });
 
   it.each([
-    ["Percentage ticket sales", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5 }],
-    ["Fee plus percentage ticket sales", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20 }],
+    ["Percentage ticket sales", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5, basis: "gross" }],
+    ["Fee plus percentage ticket sales", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20, basis: "gross" }],
   ])("publishes the %s financial arrangement", async (label, percentage, terms) => {
     await render();
     await press("Create event");
@@ -342,9 +373,25 @@ describe("native promoter event management", () => {
     await pressOption(`Slot 1: ${label}`);
     if (percentage) await enter("Slot 1 percentage", percentage);
     if (label === "Fee plus percentage ticket sales") await enter("Slot 1 guaranteed minimum (GBP)", "50");
+    await pressOption("Slot 1 gross ticket revenue");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       slots: [expect.objectContaining({ financialTerms: terms })],
+    }));
+  });
+
+  it("requires a percentage basis to publish but allows saving an incomplete draft", async () => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await pressOption("Slot 1: Percentage ticket sales");
+    await enter("Slot 1 percentage", "30");
+    await press("Publish event");
+    expect(content()).toContain("Choose gross or net ticket revenue.");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Save draft");
+    expect(marketplace.saveDraft).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      slots: [expect.objectContaining({ basis: "", arrangement: "percentage_ticket_revenue" })],
     }));
   });
 
@@ -392,8 +439,8 @@ describe("native promoter event management", () => {
     expect(marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
       id: event.id, title: "Updated event", startsAt: event.startsAt,
       slots: [
-        expect.objectContaining({ id: "slot-1", title: "Headliner", genre: "Jazz", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
-        expect.objectContaining({ id: "slot-2", title: "Booked", genre: "Jazz", status: "filled" }),
+        expect.objectContaining({ id: "slot-1", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
+        expect.objectContaining({ id: "slot-2", status: "filled" }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();

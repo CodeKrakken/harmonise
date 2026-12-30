@@ -260,8 +260,7 @@ function createReviewStore(
         booking.eventTitle !== event.title ||
         booking.promoterId !== event.promoterId ||
         booking.startsAt !== event.startsAt ||
-        !eventSlot ||
-        eventSlot.title !== booking.slotTitle
+        !eventSlot
       ) {
         throw new Error("This booking does not match the event.");
       }

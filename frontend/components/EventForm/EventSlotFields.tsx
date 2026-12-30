@@ -11,19 +11,27 @@ export function readSlot(
   data: FormData,
   slotId: number,
   existing?: PerformanceSlot,
+  shared = false,
 ): PerformanceSlot {
   const value = (name: string) => field(data, slotId, name);
   const pence = (name: string) => Math.round(Number(value(name)) * 100);
+  const basis = value("basis");
+  if (shared && (value("arrangement") === "percentage_ticket_revenue" ||
+    value("arrangement") === "guaranteed_minimum_plus_percentage") && basis !== "gross" && basis !== "net") {
+    throw new Error("Choose gross or net.");
+  }
+  const percentageBasis: { basis?: "gross" | "net" } =
+    shared && (basis === "gross" || basis === "net") ? { basis } : {};
   let financialTerms: FinancialTerms;
   switch (value("arrangement")) {
     case "percentage_ticket_revenue":
-      financialTerms = { type: "percentage_ticket_revenue", percentage: Number(value("percentage")) };
+      financialTerms = { type: "percentage_ticket_revenue", percentage: Number(value("percentage")), ...percentageBasis };
       break;
     case "door_split":
       financialTerms = { type: "door_split", bandPercentage: Number(value("bandPercentage")) };
       break;
     case "guaranteed_minimum_plus_percentage":
-      financialTerms = { type: "guaranteed_minimum_plus_percentage", minimumPence: pence("minimum"), percentage: Number(value("percentage")) };
+      financialTerms = { type: "guaranteed_minimum_plus_percentage", minimumPence: pence("minimum"), percentage: Number(value("percentage")), ...percentageBasis };
       break;
     case "no_guarantee":
       financialTerms = { type: "no_guarantee" };
@@ -36,7 +44,7 @@ export function readSlot(
   }
   return {
     id: existing?.id ?? crypto.randomUUID(),
-    title: value("title").trim(), genre: value("genre").trim(),
+    title: shared ? "Slot" : value("title").trim(), genre: shared ? "Unspecified" : value("genre").trim(),
     startTime: value("startTime"), durationMinutes: Number(value("duration")),
     financialTerms, status: existing?.status ?? "available",
   };
@@ -47,12 +55,14 @@ export function EventSlotFields({
   number,
   removable,
   initialSlot,
+  shared = false,
   onRemove,
 }: {
   slotId: number;
   number: number;
   removable: boolean;
   initialSlot?: PerformanceSlot;
+  shared?: boolean;
   onRemove: () => void;
 }) {
   const [arrangement, setArrangement] = useState<Arrangement>(
@@ -62,8 +72,8 @@ export function EventSlotFields({
   const terms = initialSlot?.financialTerms;
   return <fieldset>
     <legend>Performance slot {number}</legend>
-    <label>Slot title<input name={name("title")} defaultValue={initialSlot?.title} required /></label>
-    <label>Genre<input name={name("genre")} defaultValue={initialSlot?.genre} required /></label>
+    {!shared && <label>Slot title<input name={name("title")} defaultValue={initialSlot?.title} required /></label>}
+    {!shared && <label>Genre<input name={name("genre")} defaultValue={initialSlot?.genre} required /></label>}
     <label>Slot start time<input name={name("startTime")} type="time" defaultValue={initialSlot?.startTime} required /></label>
     <label>Slot duration (minutes)<input name={name("duration")} type="number" min="1" step="1" defaultValue={initialSlot?.durationMinutes} required /></label>
     <label>Financial arrangement
@@ -71,9 +81,9 @@ export function EventSlotFields({
         onChange={(event) => setArrangement(event.target.value as Arrangement)}>
         <option value="fixed_fee">Fixed fee</option>
         <option value="percentage_ticket_revenue">Percentage of ticket revenue</option>
-        <option value="door_split">Door split</option>
+        {(!shared || terms?.type === "door_split") && <option value="door_split">Door split</option>}
         <option value="guaranteed_minimum_plus_percentage">Guarantee plus percentage</option>
-        <option value="no_guarantee">No guarantee</option>
+        {(!shared || terms?.type === "no_guarantee") && <option value="no_guarantee">No guarantee</option>}
       </select>
     </label>
     {arrangement === "fixed_fee" && <label>Fixed fee (£)<input name={name("fee")} type="number" min="0" step="0.01" defaultValue={terms?.type === "fixed_fee" ? (terms.amountPence / 100).toFixed(2) : undefined} required /></label>}
@@ -82,6 +92,7 @@ export function EventSlotFields({
         {arrangement === "guaranteed_minimum_plus_percentage" &&
           <label>Guaranteed minimum (£)<input name={name("minimum")} type="number" min="0" step="0.01" defaultValue={terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : undefined} required /></label>}
         <label>Revenue percentage (%)<input name={name("percentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.percentage : undefined} required /></label>
+        {shared && <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.basis ?? "gross" : "gross"}><option value="gross">Gross</option><option value="net">Net</option></select></label>}
       </>}
     {arrangement === "door_split" && <label>Band door percentage (%)<input name={name("bandPercentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "door_split" ? terms.bandPercentage : undefined} required /></label>}
     {arrangement === "no_guarantee" && <p>No minimum payment is guaranteed.</p>}
