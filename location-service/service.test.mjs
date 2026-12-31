@@ -141,7 +141,7 @@ test('venue search requests matching complete venue profiles without credentials
     northernIreland,
     hasuraEndpoint: 'https://hasura.example/v1/graphql',
     fetchImpl: async (url, options) => {
-      if (url.hostname === 'hasura.example') {
+      if (new URL(url).hostname === 'hasura.example') {
         request = { url, options };
         return { ok: true, json: async () => ({ data: { profiles: [{
           id: 'venue-1', name: 'Belfast Stage', venue_profile: [{ city: 'Belfast', postcode: 'BT1 5GS' }],
