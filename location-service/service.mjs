@@ -1,8 +1,15 @@
 const API = 'https://api.postcodes.io';
 const UK_COUNTRIES = new Set(['England', 'Scotland', 'Wales', 'Northern Ireland']);
+const COUNTRY_CURRENCIES = new Map([
+  ['England', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Scotland', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Wales', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Northern Ireland', { currencyCode: 'GBP', currencySymbol: '£' }],
+]);
 function currencyForCountry(country) {
-  if (UK_COUNTRIES.has(country)) return { currencyCode: 'GBP', currencySymbol: '£' };
-  throw new HttpError(502, 'Currency is unavailable for this location');
+  const currency = COUNTRY_CURRENCIES.get(country);
+  if (!currency) throw new HttpError(502, 'Currency is unavailable for this location');
+  return currency;
 }
 const MAX_RESULTS = 20;
 
