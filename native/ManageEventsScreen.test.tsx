@@ -186,8 +186,9 @@ describe("native promoter event management", () => {
       await press("Belfast Stage — Belfast, BT1 5GS");
       expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" })).toBeDefined();
       expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" })).toBeDefined();
-      expect(renderer?.root.findAllByProps({ style: { color: "#B3B3B3", marginRight: 6 } }))
-        .toHaveLength(2);
+      const mutedCurrencySymbols = renderer?.root.findAllByType("Text").filter((node) =>
+        node.props.children === "£" && node.props.style?.color === "#B3B3B3");
+      expect(mutedCurrencySymbols).toHaveLength(2);
       await press("Publish event");
       expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
         location: "Belfast Stage", locationDetails: { venueId: "venue", venueName: "Belfast Stage",
