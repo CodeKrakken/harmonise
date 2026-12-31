@@ -71,7 +71,7 @@ function positiveInteger(value: string, label: string): number {
 
 function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms {
   if (slot.arrangement === "no_guarantee") return { type: "no_guarantee" };
-  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee") };
+  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee", locationDetails.currencyCode) };
   if (!/^\d+(?:\.\d+)?$/.test(slot.percentage.trim())) throw new Error("Enter a valid percentage.");
   const percentage = Number(slot.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
@@ -85,7 +85,7 @@ function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms 
   }
   if (!slot.basis) throw new Error("Choose gross or net ticket revenue.");
   if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage, basis: slot.basis };
-  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage, basis: slot.basis };
+  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum", locationDetails.currencyCode), percentage, basis: slot.basis };
 }
 
 function comparableEvent(event: LiveEvent): string {
@@ -241,7 +241,7 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       event = {
         ...(initialEvent ?? { id: eventId, promoterId: account.id, status: "open" as const }),
         title: title.trim(), description: description.trim(), startsAt: resolved,
-        location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price"),
+        location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price", locationDetails.currencyCode),
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
           id: slot.id, status: slot.status,
@@ -282,8 +282,9 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           setError("The location service could not confirm this city and postcode match. Check them before continuing.");
           return;
         }
-        event = { ...event, locationDetails: { ...locationDetails,
-          currencyCode: checked.currencyCode, currencySymbol: checked.currencySymbol } };
+        const verifiedLocation = { ...locationDetails, currencyCode: checked.currencyCode, currencySymbol: checked.currencySymbol };
+        setLocationDetails(verifiedLocation);
+        event = { ...event, locationDetails: verifiedLocation };
       }
       await checkUnchanged();
       saveAttempted = true;
@@ -360,8 +361,9 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         setUnverifiedLocation(false);
         setError("Location not verified. Publish again to continue.");
       }} />}
-    <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
-      inputLabel="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} decimal={!!initialEvent} />
+    <Field label="Ticket price"
+      inputLabel={`Ticket price (${locationDetails.currencyCode ?? "GBP"})`} value={price} onChange={setPrice} busy={busy}
+      numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol} />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
@@ -413,8 +415,9 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         <View style={styles.slotTermsRow}>
           {(slot.arrangement === "fixed_fee" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
             <View style={styles.slotValueField}>
-              <Field label={`Fee${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`} inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (GBP)`}
+              <Field label="Fee" inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (${locationDetails.currencyCode ?? "GBP"})`}
                 value={slot.arrangement === "fixed_fee" ? slot.fee : slot.minimum} busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                currencySymbol={locationDetails.currencySymbol}
                 onChange={(value) => updateSlot(slot.id, slot.arrangement === "fixed_fee" ? { fee: value } : { minimum: value })} />
             </View>}
           {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
@@ -672,6 +675,9 @@ const styles = StyleSheet.create({
   field: { gap: 4 },
   fieldLabel: { color: colors.secondaryText, fontSize: 11 },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
+  currencyInputRow: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, paddingLeft: 8 },
+  currencySymbol: { color: colors.secondaryText, marginRight: 6 },
+  currencyInput: { flex: 1, borderWidth: 0, paddingLeft: 0 },
   dateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   dateGroup: { flexDirection: "row", alignItems: "center" },
   dateItem: { flexDirection: "row", alignItems: "flex-end" },
