@@ -53,8 +53,8 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
   };
 }
 
-function money(value: string, label: string): number {
-  if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) throw new Error(`Enter a valid ${label} in pounds.`);
+function money(value: string, label: string, currencyCode = "GBP"): number {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) throw new Error(`Enter a valid ${label} in ${currencyCode}.`);
   const amount = Math.round(Number(value) * 100);
   if (!Number.isSafeInteger(amount) || amount > 2147483647) throw new Error(`${label} is too large.`);
   return amount;
@@ -69,9 +69,9 @@ function positiveInteger(value: string, label: string): number {
   return number;
 }
 
-function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms {
+function slotTerms(slot: SlotDraft, original?: PerformanceSlot, currencyCode = "GBP"): FinancialTerms {
   if (slot.arrangement === "no_guarantee") return { type: "no_guarantee" };
-  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee", locationDetails.currencyCode) };
+  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee", currencyCode) };
   if (!/^\d+(?:\.\d+)?$/.test(slot.percentage.trim())) throw new Error("Enter a valid percentage.");
   const percentage = Number(slot.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
@@ -85,26 +85,29 @@ function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms 
   }
   if (!slot.basis) throw new Error("Choose gross or net ticket revenue.");
   if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage, basis: slot.basis };
-  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum", locationDetails.currencyCode), percentage, basis: slot.basis };
+  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum", currencyCode), percentage, basis: slot.basis };
 }
 
 function comparableEvent(event: LiveEvent): string {
   return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
 }
 
-function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false }: {
+function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false, currencySymbol }: {
   label: string; value: string; onChange: (value: string) => void; busy: boolean;
-  inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean;
+  inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean; currencySymbol?: string;
 }) {
   return <View style={styles.field}>
     <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
-    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
-      accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
-      onChangeText={(text) => {
-        if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
-      }} editable={!busy}
-      keyboardType={numeric ? inline && !decimal ? "number-pad" : "decimal-pad" : "default"} multiline={multiline}
-      style={[themeStyles.input, styles.input]} />
+    <View style={currencySymbol ? styles.currencyInputRow : undefined}>
+      {currencySymbol && <Text accessible={false} style={styles.currencySymbol}>{currencySymbol}</Text>}
+      <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
+        accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
+        onChangeText={(text) => {
+          if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
+        }} editable={!busy}
+        keyboardType={numeric ? inline && !decimal ? "number-pad" : "decimal-pad" : "default"} multiline={multiline}
+        style={[themeStyles.input, styles.input, currencySymbol && styles.currencyInput]} />
+    </View>
   </View>;
 }
 
@@ -248,7 +251,7 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           startTime: slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
             ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
           durationMinutes: positiveInteger(slot.duration, "Slot duration"),
-          financialTerms: slotTerms(slot, initialEvent?.slots.find((original) => original.id === slot.id)),
+          financialTerms: slotTerms(slot, initialEvent?.slots.find((original) => original.id === slot.id), locationDetails.currencyCode),
         })),
       };
       const errors = validateEvent(event);
