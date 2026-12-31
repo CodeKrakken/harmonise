@@ -188,7 +188,7 @@ describe("draft booking Hasura metadata", () => {
         "location", "ticket_price_pence", "capacity", "status",
       ],
       performance_slots: [
-        "id", "title", "genre", "start_time", "duration_minutes",
+        "id", "start_time", "duration_minutes",
         "financial_terms", "status",
       ],
       gig_applications: [

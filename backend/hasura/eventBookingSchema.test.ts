@@ -378,8 +378,6 @@ describe("event and booking database constraints", () => {
       { ...eventSlot, startTime: "19:30:30" },
       { ...eventSlot, durationMinutes: 1.5 },
       { ...eventSlot, durationMinutes: 0 },
-      { ...eventSlot, title: 123 },
-      { ...eventSlot, title: " \t " },
     ]) {
       await expect(publishEvent(eventId, "promoter", [invalidSlot]))
         .rejects.toThrow("Enter valid performance slots.");
@@ -1098,9 +1096,9 @@ describe("event and booking database constraints", () => {
     const anotherSlotId = "66666666-6666-4666-8666-666666666666";
     await db.query(`
       INSERT INTO public.performance_slots
-        (id, event_id, title, genre, start_time,
-         duration_minutes, financial_terms, status)
-      VALUES ($1, $2, 'Closing', 'Soul', '20:30', 45,
+        (id, event_id, start_time, duration_minutes,
+        financial_terms, status)
+      VALUES ($1, $2, '20:30', 45,
         '{"type":"no_guarantee"}', 'available')
     `, [anotherSlotId, secondEventId]);
     await db.query(`

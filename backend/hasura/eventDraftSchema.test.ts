@@ -92,7 +92,7 @@ describe("private incomplete gig drafts", () => {
   });
 
   it("publishes atomically after full validation", async () => {
-    const slots = [{ id: "44444444-4444-4444-8444-444444444444", title: "Slot", genre: "Unspecified",
+    const slots = [{ id: "44444444-4444-4444-8444-444444444444",
       startTime: "19:30", durationMinutes: 45, status: "available", financialTerms: { type: "fixed_fee", amountPence: 5000 } }];
     const publish = (title: string, actor: string) => db.query(
       "SELECT * FROM public.publish_event_draft($1, $2, 'Live', '2030-07-14T19:00:00Z', 'London', 0, 100, $3::jsonb, $4::json)",

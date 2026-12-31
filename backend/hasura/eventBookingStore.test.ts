@@ -30,8 +30,6 @@ const timestamp = "2027-07-14T18:00:00+00:00";
 
 const slotRow = {
   id: event.slots[0].id,
-  title: "Opening",
-  genre: "Soul",
   start_time: "19:30:00",
   duration_minutes: 45,
   financial_terms: { type: "fixed_fee", amountPence: 5000 },
