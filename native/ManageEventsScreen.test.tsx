@@ -154,7 +154,7 @@ describe("native promoter event management", () => {
 
   it("uses the currency returned for a manually entered city and postcode", async () => {
     vi.mocked(checkManualLocation).mockResolvedValue({
-      match: "suggested", currencyCode: "EUR", currencySymbol: "€",
+      match: "suggested", currencyCode: "GBP", currencySymbol: "£",
     });
     await render();
     await press("Create event");
@@ -163,7 +163,7 @@ describe("native promoter event management", () => {
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       ticketPricePence: 1250,
       locationDetails: {
-        city: "Manchester", postcode: "M1 1AE", currencyCode: "EUR", currencySymbol: "€",
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
       },
       slots: [expect.objectContaining({
         financialTerms: { type: "fixed_fee", amountPence: 12500 },
