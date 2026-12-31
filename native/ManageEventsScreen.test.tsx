@@ -152,6 +152,25 @@ describe("native promoter event management", () => {
     expect(marketplace.publish).toHaveBeenCalledOnce();
   });
 
+  it("uses the currency returned for a manually entered city and postcode", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({
+      match: "suggested", currencyCode: "EUR", currencySymbol: "€",
+    });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      ticketPricePence: 1250,
+      locationDetails: {
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "EUR", currencySymbol: "€",
+      },
+      slots: [expect.objectContaining({
+        financialTerms: { type: "fixed_fee", amountPence: 12500 },
+      })],
+    }));
+  });
+
   it("publishes the selected venue and its city, postcode and currency", async () => {
     vi.useFakeTimers();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
