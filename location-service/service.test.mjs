@@ -59,6 +59,7 @@ test('city search combines Postcodes.io and Northern Ireland data', async () => 
   const bristol = (await get('/cities?q=Bristol')).body.results[0];
   assert.equal(bristol.name, 'Bristol');
   assert.equal(bristol.outcode, 'BS1');
+  assert.equal(bristol.currencyCode, 'GBP');
   assert.equal(bristol.currencySymbol, '£');
   const belfast = (await get('/cities?q=Belfast')).body.results;
   assert.deepEqual(belfast.map(place => place.outcode), ['BT1', 'BT2']);
@@ -66,6 +67,8 @@ test('city search combines Postcodes.io and Northern Ireland data', async () => 
   const lisburn = (await get('/cities?q=Lisburn')).body.results;
   assert.deepEqual(lisburn.map(place => place.outcode), ['BT28']);
   assert.equal(lisburn[0].country, 'Northern Ireland');
+  assert.equal(lisburn[0].currencyCode, 'GBP');
+  assert.equal(lisburn[0].currencySymbol, '£');
 });
 
 test('postcode search excludes non-UK dependencies and supplies currency', async () => {
