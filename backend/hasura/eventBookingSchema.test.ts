@@ -1149,7 +1149,7 @@ describe("event and booking database constraints", () => {
     );
 
     await expect(respond(applicationId, "band", "accept"))
-      .rejects.toThrow("This performance slot is not available.");
+      .rejects.toThrow("This event is no longer open.");
     const result = await db.query(`
       SELECT status FROM public.gig_applications WHERE id = $1
     `, [applicationId]);
