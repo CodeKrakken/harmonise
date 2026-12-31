@@ -1943,6 +1943,7 @@ test("promoters can publish the remaining financial arrangements", async ({
     title: "Ticket Revenue Night",
     arrangement: "percentage_ticket_revenue",
     revenuePercentage: "30",
+    percentageBasis: "gross",
   });
   await expect(page.getByText("30% of ticket revenue"))
     .toBeVisible();
@@ -1952,6 +1953,7 @@ test("promoters can publish the remaining financial arrangements", async ({
     arrangement: "guaranteed_minimum_plus_percentage",
     guaranteedMinimum: "25",
     revenuePercentage: "40",
+    percentageBasis: "gross",
   });
   await expect(page.getByText("£25.00 guarantee + 40%"))
     .toBeVisible();
