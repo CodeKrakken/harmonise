@@ -138,10 +138,15 @@ test('venue search requests matching complete venue profiles without credentials
     northernIreland,
     hasuraEndpoint: 'https://hasura.example/v1/graphql',
     fetchImpl: async (url, options) => {
-      request = { url, options };
-      return { ok: true, json: async () => ({ data: { profiles: [{
-        id: 'venue-1', name: 'Belfast Stage', venue_profile: [{ city: 'Belfast', postcode: 'BT1 5GS' }],
-      }] } }) };
+      if (url.hostname === 'hasura.example') {
+        request = { url, options };
+        return { ok: true, json: async () => ({ data: { profiles: [{
+          id: 'venue-1', name: 'Belfast Stage', venue_profile: [{ city: 'Belfast', postcode: 'BT1 5GS' }],
+        }] } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ result: {
+        postcode: 'BT1 5GS', country: 'Northern Ireland',
+      } }) };
     },
   });
   const response = await service(new Request('https://location.example/venues?q=Belfast'));
