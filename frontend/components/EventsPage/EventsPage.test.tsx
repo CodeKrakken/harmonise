@@ -1090,7 +1090,7 @@ describe("EventsPage", () => {
       screen.getAllByText(/Fixed fee £50.00/),
     ).toHaveLength(3);
     expect(
-      screen.getAllByText(/30% of ticket revenue/),
+      screen.getAllByText(/30% of gross ticket revenue/),
     ).toHaveLength(3);
     expect(
       screen.getAllByText(/60% door split/),
