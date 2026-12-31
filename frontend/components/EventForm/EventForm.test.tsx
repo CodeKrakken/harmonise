@@ -330,6 +330,7 @@ describe("EventForm", () => {
           financialTerms: {
             type: "percentage_ticket_revenue",
             percentage: 25,
+            basis: "gross",
           },
           status: "available",
         },
@@ -348,6 +349,7 @@ describe("EventForm", () => {
             type: "guaranteed_minimum_plus_percentage",
             minimumPence: 2000,
             percentage: 10,
+            basis: "gross",
           },
           status: "available",
         },
