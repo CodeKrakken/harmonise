@@ -16,12 +16,13 @@ export function readSlot(
   const value = (name: string) => field(data, slotId, name);
   const pence = (name: string) => Math.round(Number(value(name)) * 100);
   const basis = value("basis");
-  if (shared && (value("arrangement") === "percentage_ticket_revenue" ||
-    value("arrangement") === "guaranteed_minimum_plus_percentage") && basis !== "gross" && basis !== "net") {
-    throw new Error("Choose gross or net.");
-  }
-  const percentageBasis: { basis?: "gross" | "net" } =
-    shared && (basis === "gross" || basis === "net") ? { basis } : {};
+  const requiredBasis = (): "gross" | "net" => {
+    if (basis !== "gross" && basis !== "net") {
+      throw new Error("Choose gross or net.");
+    }
+    return basis;
+  };
+  const percentageBasis = { basis: requiredBasis() };
   let financialTerms: FinancialTerms;
   switch (value("arrangement")) {
     case "percentage_ticket_revenue":
@@ -94,7 +95,7 @@ export function EventSlotFields({
         {arrangement === "guaranteed_minimum_plus_percentage" &&
           <label>Guaranteed minimum (£)<input name={name("minimum")} type="number" min="0" step="0.01" defaultValue={terms?.type === "guaranteed_minimum_plus_percentage" ? (terms.minimumPence / 100).toFixed(2) : undefined} required /></label>}
         <label>Revenue percentage (%)<input name={name("percentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.percentage : undefined} required /></label>
-        {shared && <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.basis ?? "" : ""} required><option value="">Choose gross or net</option><option value="gross">Gross</option><option value="net">Net</option></select></label>}
+        <label>Percentage basis<select name={name("basis")} defaultValue={terms?.type === "percentage_ticket_revenue" || terms?.type === "guaranteed_minimum_plus_percentage" ? terms.basis ?? "" : ""} required><option value="">Choose gross or net</option><option value="gross">Gross</option><option value="net">Net</option></select></label>
       </>}
     {arrangement === "door_split" && <>
       <label>Band door percentage (%)<input name={name("bandPercentage")} type="number" min="0" max="100" step="0.1" defaultValue={terms?.type === "door_split" ? terms.bandPercentage : undefined} required /></label>
