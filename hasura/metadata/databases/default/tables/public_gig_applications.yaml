@@ -36,9 +36,13 @@ select_permissions:
         - invited_at
         - responded_at
       filter:
-        _or:
-          - band_id:
-              _eq: X-Hasura-User-Id
+        _and:
           - event:
-              promoter_id:
-                _eq: X-Hasura-User-Id
+              status:
+                _neq: draft
+          - _or:
+              - band_id:
+                  _eq: X-Hasura-User-Id
+              - event:
+                  promoter_id:
+                    _eq: X-Hasura-User-Id

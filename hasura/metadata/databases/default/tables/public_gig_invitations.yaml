@@ -19,11 +19,16 @@ select_permissions:
         - slot_id
         - offered_terms
       filter:
-        _or:
-          - application:
-              band_id:
-                _eq: X-Hasura-User-Id
+        _and:
           - application:
               event:
-                promoter_id:
-                  _eq: X-Hasura-User-Id
+                status:
+                  _neq: draft
+          - _or:
+              - application:
+                  band_id:
+                    _eq: X-Hasura-User-Id
+              - application:
+                  event:
+                    promoter_id:
+                      _eq: X-Hasura-User-Id
