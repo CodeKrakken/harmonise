@@ -517,6 +517,13 @@ describe("EventForm", () => {
         );
       }
 
+      if (arrangement.type === "percentage_ticket_revenue" ||
+        arrangement.type === "guaranteed_minimum_plus_percentage") {
+        fireEvent.change(screen.getByLabelText("Percentage basis"), {
+          target: { value: "gross" },
+        });
+      }
+
       if (
         arrangement.type ===
         "guaranteed_minimum_plus_percentage"
