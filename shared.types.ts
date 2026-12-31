@@ -82,18 +82,18 @@ export type FinancialTerms =
   | {
       type: "percentage_ticket_revenue";
       percentage: number;
-      basis?: "gross" | "net";
+      basis: "gross" | "net";
     }
   | {
       type: "door_split";
       bandPercentage: number;
-      basis?: "gross" | "net";
+      basis: "gross" | "net";
     }
   | {
       type: "guaranteed_minimum_plus_percentage";
       minimumPence: number;
       percentage: number;
-      basis?: "gross" | "net";
+      basis: "gross" | "net";
     }
   | {
       type: "no_guarantee";
