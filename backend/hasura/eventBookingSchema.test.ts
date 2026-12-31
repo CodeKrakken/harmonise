@@ -36,9 +36,9 @@ async function insertEvent(
 async function insertSlot() {
   await db.query(`
     INSERT INTO public.performance_slots
-      (id, event_id, title, genre, start_time,
-       duration_minutes, financial_terms, status)
-    VALUES ($1, $2, 'Opening', 'Soul', '19:30', 45,
+      (id, event_id, start_time, duration_minutes,
+       financial_terms, status)
+    VALUES ($1, $2, '19:30', 45,
       '{"type":"fixed_fee","amountPence":5000}', 'available')
   `, [slotId, eventId]);
 }
@@ -115,8 +115,6 @@ async function respondToVenue(
 
 const eventSlot = {
   id: slotId,
-  title: "Opening",
-  genre: "Soul",
   startTime: "19:30",
   durationMinutes: 45,
   financialTerms: { type: "fixed_fee", amountPence: 5000 },
@@ -199,9 +197,15 @@ describe("event and booking database constraints", () => {
         "003_events_and_bookings/up.sql",
       "utf8",
     );
+    const removeSlotLabels = await readFile(
+      "hasura/migrations/default/" +
+        "1796680000000_remove_slot_labels/up.sql",
+      "utf8",
+    );
     await db.exec(accounts);
     await db.exec(events);
     await db.exec(bookings);
+    await db.exec(removeSlotLabels);
   }, 30_000);
 
   beforeEach(async () => {
@@ -274,15 +278,13 @@ describe("event and booking database constraints", () => {
       status: "open",
     }]);
     const slots = await db.query(`
-      SELECT id, event_id, title, genre, start_time::text,
+      SELECT id, event_id, start_time::text,
         duration_minutes, financial_terms, status
       FROM public.performance_slots WHERE event_id = $1
     `, [eventId]);
     expect(slots.rows).toEqual([{
       id: slotId,
       event_id: eventId,
-      title: "Opening",
-      genre: "Soul",
       start_time: "19:30:00",
       duration_minutes: 45,
       financial_terms: { type: "fixed_fee", amountPence: 5000 },
@@ -314,17 +316,16 @@ describe("event and booking database constraints", () => {
   it("edits only the owner's open event and preserves existing slot state", async () => {
     await publishEvent(eventId, "promoter", [
       eventSlot,
-      { ...eventSlot, id: secondSlotId, title: "Support" },
+      { ...eventSlot, id: secondSlotId },
     ]);
     await db.query(
       "UPDATE public.performance_slots SET status = 'filled' WHERE id = $1",
       [slotId],
     );
-    const editedSlot = { ...eventSlot, title: "Headline", status: "available" };
+    const editedSlot = { ...eventSlot, status: "available" };
     const addedSlot = {
       ...eventSlot,
       id: secondApplicationId,
-      title: "New support",
     };
 
     await expect(editEvent(eventId, "band", [editedSlot]))
@@ -345,12 +346,12 @@ describe("event and booking database constraints", () => {
       capacity: 120,
     }]);
     const slots = await db.query(`
-      SELECT id, title, status FROM public.performance_slots
+      SELECT id, status FROM public.performance_slots
       WHERE event_id = $1 ORDER BY id
     `, [eventId]);
     expect(slots.rows).toEqual([
-      { id: slotId, title: "Headline", status: "filled" },
-      { id: secondApplicationId, title: "New support", status: "available" },
+      { id: slotId, status: "filled" },
+      { id: secondApplicationId, status: "available" },
     ]);
 
     await expect(editEvent(eventId, "promoter", [addedSlot], {
@@ -469,9 +470,9 @@ describe("event and booking database constraints", () => {
     await insertEvent(eventId);
     await db.query(`
       INSERT INTO public.performance_slots
-        (id, event_id, title, genre, start_time,
+        (id, event_id, start_time,
          duration_minutes, financial_terms, status)
-      VALUES ($1, $2, 'Opening', 'Soul', '19:30', 45,
+      VALUES ($1, $2, '19:30', 45,
         '{"type":"no_guarantee"}', 'available')
     `, [slotId, eventId]);
     await db.query(`
@@ -529,9 +530,9 @@ describe("event and booking database constraints", () => {
     await insertEvent(eventId);
     const insertSlot = `
       INSERT INTO public.performance_slots
-        (id, event_id, title, genre, start_time,
+        (id, event_id, start_time,
          duration_minutes, financial_terms, status)
-      VALUES ($1, $2, 'Opening', 'Soul', '19:30', 45,
+      VALUES ($1, $2, '19:30', 45,
         $3::jsonb, 'available')
     `;
 
@@ -569,9 +570,9 @@ describe("event and booking database constraints", () => {
     await insertEvent(eventId);
     await expect(db.query(`
       INSERT INTO public.performance_slots
-        (id, event_id, title, genre, start_time,
+        (id, event_id, start_time,
          duration_minutes, financial_terms, status)
-      VALUES ($1, $2, 'Opening', 'Soul', '19:30', 45,
+      VALUES ($1, $2, '19:30', 45,
         $3::jsonb, 'available')
     `, [slotId, eventId, JSON.stringify(terms)]))
       .resolves.toBeDefined();
