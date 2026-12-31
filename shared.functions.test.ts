@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   filterAvailableEvents,
+  isFinancialTerms,
   londonWallTime,
+  validateFinancialTerms,
   validateProfile,
 } from "./shared.functions";
 import type {
@@ -273,5 +275,31 @@ describe("filterAvailableEvents", () => {
         { date: "2027-02-14" },
       ),
     ).toEqual([]);
+  });
+});
+
+
+describe("financial percentage basis", () => {
+  it.each(["gross", "net"] as const)("accepts %s for percentage terms", (basis) => {
+    expect(isFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis })).toBe(true);
+    expect(isFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis })).toBe(true);
+    expect(validateFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis })).toEqual([]);
+    expect(validateFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis })).toEqual([]);
+  });
+
+  it("rejects missing or invalid percentage basis", () => {
+    expect(isFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25 })).toBe(false);
+    expect(isFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis: "other" })).toBe(false);
+    expect(validateFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis: undefined } as never))
+      .toContain("Choose gross or net.");
+  });
+
+  it("allows absent or null basis only for fixed and no-guarantee terms", () => {
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000 })).toBe(true);
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000, basis: null })).toBe(true);
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000, basis: "gross" })).toBe(false);
+    expect(isFinancialTerms({ type: "no_guarantee" })).toBe(true);
+    expect(isFinancialTerms({ type: "no_guarantee", basis: null })).toBe(true);
+    expect(isFinancialTerms({ type: "no_guarantee", basis: "net" })).toBe(false);
   });
 });
