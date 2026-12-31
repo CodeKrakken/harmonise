@@ -30,12 +30,14 @@ const terms: FinancialTerms[] = [
   {
     type: "percentage_ticket_revenue",
     percentage: 30,
+    basis: "gross",
   },
   { type: "door_split", bandPercentage: 60 },
   {
     type: "guaranteed_minimum_plus_percentage",
     minimumPence: 3000,
     percentage: 40,
+    basis: "gross",
   },
   { type: "no_guarantee" },
 ];
