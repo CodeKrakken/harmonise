@@ -212,6 +212,7 @@ describe("createEventStore", () => {
         financialTerms: {
           type: "percentage_ticket_revenue",
           percentage: 101,
+          basis: "gross",
         },
       }],
     })).toThrow("Percentage must be between 0 and 100.");
@@ -235,6 +236,7 @@ describe("createEventStore", () => {
           type: "guaranteed_minimum_plus_percentage",
           minimumPence: -1,
           percentage: 40,
+          basis: "gross",
         },
       }],
     })).toThrow("Guaranteed minimum cannot be negative.");
@@ -247,6 +249,7 @@ describe("createEventStore", () => {
           type: "guaranteed_minimum_plus_percentage",
           minimumPence: 3000,
           percentage: 101,
+          basis: "gross",
         },
       }],
     })).toThrow("Percentage must be between 0 and 100.");
@@ -262,6 +265,7 @@ describe("createEventStore", () => {
       {
         type: "percentage_ticket_revenue",
         percentage: 30,
+        basis: "gross",
       },
       {
         type: "door_split",
