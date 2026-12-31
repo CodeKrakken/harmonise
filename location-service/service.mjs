@@ -118,7 +118,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
           typeof location.postcode !== 'string' || !location.postcode.trim()) {
         throw new HttpError(502, 'Venue search returned invalid venue data');
       }
-      const postcode = await lookup(`/postcodes/${encodeURIComponent(location.postcode.replace(/\\s+/g, ''))}`);
+      const postcode = await lookup(`/postcodes/${encodeURIComponent(location.postcode.replace(/\s+/g, ''))}`);
       if (!postcode || !UK_COUNTRIES.has(postcode.country)) {
         throw new HttpError(502, 'Venue postcode has no supported currency');
       }
