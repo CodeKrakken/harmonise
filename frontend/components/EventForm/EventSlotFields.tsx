@@ -22,11 +22,11 @@ export function readSlot(
     }
     return basis;
   };
-  const percentageBasis = { basis: requiredBasis() };
+  const percentageBasis = () => ({ basis: requiredBasis() });
   let financialTerms: FinancialTerms;
   switch (value("arrangement")) {
     case "percentage_ticket_revenue":
-      financialTerms = { type: "percentage_ticket_revenue", percentage: Number(value("percentage")), ...percentageBasis };
+      financialTerms = { type: "percentage_ticket_revenue", percentage: Number(value("percentage")), ...percentageBasis() };
       break;
     case "door_split":
       if (shared && basis !== "gross" && basis !== "net" && (basis !== "" ||
@@ -34,10 +34,10 @@ export function readSlot(
         existing.financialTerms.bandPercentage !== Number(value("bandPercentage")))) {
         throw new Error("Choose gross or net.");
       }
-      financialTerms = { type: "door_split", bandPercentage: Number(value("bandPercentage")), ...percentageBasis };
+      financialTerms = { type: "door_split", bandPercentage: Number(value("bandPercentage")), ...(basis === "gross" || basis === "net" ? { basis } : {}) };
       break;
     case "guaranteed_minimum_plus_percentage":
-      financialTerms = { type: "guaranteed_minimum_plus_percentage", minimumPence: pence("minimum"), percentage: Number(value("percentage")), ...percentageBasis };
+      financialTerms = { type: "guaranteed_minimum_plus_percentage", minimumPence: pence("minimum"), percentage: Number(value("percentage")), ...percentageBasis() };
       break;
     case "no_guarantee":
       financialTerms = { type: "no_guarantee" };
