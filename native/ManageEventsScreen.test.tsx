@@ -152,6 +152,25 @@ describe("native promoter event management", () => {
     expect(marketplace.publish).toHaveBeenCalledOnce();
   });
 
+  it("uses the currency returned for a manually entered city and postcode", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({
+      match: "suggested", currencyCode: "GBP", currencySymbol: "£",
+    });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      ticketPricePence: 1250,
+      locationDetails: {
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+      },
+      slots: [expect.objectContaining({
+        financialTerms: { type: "fixed_fee", amountPence: 12500 },
+      })],
+    }));
+  });
+
   it("publishes the selected venue and its city, postcode and currency", async () => {
     vi.useFakeTimers();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
@@ -165,6 +184,11 @@ describe("native promoter event management", () => {
       await enter("Venue", "Belfast");
       await act(async () => { await vi.advanceTimersByTimeAsync(300); });
       await press("Belfast Stage — Belfast, BT1 5GS");
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" })).toBeDefined();
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" })).toBeDefined();
+      const mutedCurrencySymbols = renderer?.root.findAllByType("Text").filter((node) =>
+        node.props.children === "£" && node.props.style?.color === "#B3B3B3");
+      expect(mutedCurrencySymbols).toHaveLength(2);
       await press("Publish event");
       expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
         location: "Belfast Stage", locationDetails: { venueId: "venue", venueName: "Belfast Stage",

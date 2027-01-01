@@ -83,6 +83,18 @@ describe("gig location selection", () => {
     expect(result()).toMatchObject({ city: "Belfast", postcode: "BT1 5GS", ...currency });
   });
 
+  it("uses postcode currency when a manually entered city has no exact city suggestion", async () => {
+    vi.mocked(locationService.cities).mockResolvedValue([]);
+    await enter("City", "Unmatched town");
+    await waitForSearch();
+    await enter("Postcode", "BT1");
+    await waitForSearch();
+    await press("BT1 5GS");
+    expect(result()).toMatchObject({
+      city: "Unmatched town", postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£",
+    });
+  });
+
   it("accepts manually entered city and postcode without selecting a suggestion", async () => {
     await enter("City", "Belfast");
     await waitForSearch();

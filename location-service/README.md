@@ -21,7 +21,9 @@ limit. City-to-postcode search samples up to eight outcodes within 2 km of their
 centres, so it always returns `partial: true` and is not an exhaustive list.
 The upstream service may also limit results. Only England, Scotland, Wales and
 Northern Ireland are supported; Channel Islands and Isle of Man are excluded.
-Every result uses GBP (£). Postcodes.io and the downloaded GeoNames snapshot may
+Currency is derived from the associated country. The supported locations are currently
+England, Scotland, Wales and Northern Ireland, which all use GBP (£). Venue currency
+is resolved from its postcode rather than assumed from the venue name. Postcodes.io and the downloaded GeoNames snapshot may
 be incomplete or stale. A fresh snapshot is downloaded at each build; a failed
 download fails the build.
 
