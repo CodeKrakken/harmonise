@@ -1,3 +1,0 @@
-ALTER TABLE public.performance_slots DROP CONSTRAINT IF EXISTS performance_slots_percentage_basis_exclusive;
-ALTER TABLE public.gig_invitations DROP CONSTRAINT IF EXISTS gig_invitations_percentage_basis_exclusive;
-ALTER TABLE public.confirmed_bookings DROP CONSTRAINT IF EXISTS confirmed_bookings_percentage_basis_exclusive;
