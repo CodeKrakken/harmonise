@@ -31,8 +31,8 @@ DECLARE
   actor text := hasura_session->>'x-hasura-user-id';
   selected_event public.events%ROWTYPE;
   venue_name text;
-  city_value text := regexp_replace(trim(coalesce(requested_city, '')), '\\s+', ' ', 'g');
-  postcode_value text := upper(regexp_replace(trim(coalesce(requested_postcode, '')), '\\s+', ' ', 'g'));
+  city_value text := regexp_replace(trim(coalesce(requested_city, '')), '[[:space:]]+', ' ', 'g');
+  postcode_value text := upper(regexp_replace(trim(coalesce(requested_postcode, '')), '[[:space:]]+', ' ', 'g'));
 BEGIN
   IF hasura_session->>'x-hasura-role' IS DISTINCT FROM 'user'
     OR NOT EXISTS (SELECT 1 FROM public.promoter_profiles WHERE profile_id = actor)
@@ -44,7 +44,7 @@ BEGIN
   THEN RAISE EXCEPTION 'This gig is unavailable or does not belong to you.'; END IF;
 
   IF requested_venue_id IS NOT NULL THEN
-    SELECT p.name, trim(v.city), upper(regexp_replace(trim(v.postcode), '\\s+', ' ', 'g'))
+    SELECT p.name, trim(v.city), upper(regexp_replace(trim(v.postcode), '[[:space:]]+', ' ', 'g'))
       INTO venue_name, city_value, postcode_value
       FROM public.venue_profiles v JOIN public.profiles p ON p.id = v.profile_id
       WHERE v.profile_id = requested_venue_id;
@@ -93,7 +93,7 @@ BEGIN
         ELSE e.city END,
       city = CASE WHEN trim(NEW.city) <> '' AND trim(NEW.postcode) <> '' THEN trim(NEW.city) ELSE e.city END,
       postcode = CASE WHEN trim(NEW.city) <> '' AND trim(NEW.postcode) <> ''
-        THEN upper(regexp_replace(trim(NEW.postcode), '\\s+', ' ', 'g')) ELSE e.postcode END,
+        THEN upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ELSE e.postcode END,
       currency_code = CASE WHEN trim(NEW.city) <> '' AND trim(NEW.postcode) <> '' THEN 'GBP' ELSE e.currency_code END,
       currency_symbol = CASE WHEN trim(NEW.city) <> '' AND trim(NEW.postcode) <> '' THEN '£' ELSE e.currency_symbol END
     WHERE e.location_venue_id = NEW.profile_id;
