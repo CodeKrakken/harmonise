@@ -66,6 +66,12 @@ BEGIN
     END IF;
   END IF;
 
+  IF requested_venue_id IS NULL AND city_value = '' AND postcode_value = ''
+    AND selected_event.location_venue_id IS NOT NULL THEN
+    city_value := selected_event.city;
+    postcode_value := selected_event.postcode;
+  END IF;
+
   RETURN QUERY UPDATE public.events SET
     location_venue_id = requested_venue_id,
     location_venue_name = venue_name,
