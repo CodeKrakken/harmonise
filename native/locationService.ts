@@ -1,5 +1,6 @@
-const ENDPOINT = "https://harmonise-location.donaldnewholmiii.workers.dev";
 import type { LocationValidation } from "../shared.types";
+
+const ENDPOINT = "https://harmonise-location.donaldnewholmiii.workers.dev";
 
 type Currency = { currencyCode: string; currencySymbol: string };
 export type VenueSuggestion = Currency & { id: string; name: string; city: string; postcode: string };
