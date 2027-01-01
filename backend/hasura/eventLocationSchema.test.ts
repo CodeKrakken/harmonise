@@ -101,7 +101,7 @@ describe("gig location persistence", () => {
       [run, ["promoter", "band", "venue"]]);
     await db.query("SELECT harmonise_test.enrol_session($1, 'sess_venuechange', 'promoter', now() + interval '10 minutes')", [run]);
     await db.query("SELECT * FROM public.test_save_event_draft($1, '{}'::jsonb, $2::json)", [draft, actor]);
-    await db.query("SELECT * FROM public.test_set_event_location($1, 'venue', '', '', $2::json)", [draft, actor]);
+    await db.query("SELECT * FROM public.test_set_event_location($1, 'venue2', '', '', $2::json)", [draft, actor]);
 
     await db.query("CREATE FUNCTION pg_temp.change_test_venue(hasura_session json, remove_venue boolean) RETURNS void LANGUAGE plpgsql AS 'BEGIN PERFORM harmonise_test.begin_operation(hasura_session); UPDATE public.venue_profiles SET city = ''Derry'', postcode = ''BT48 6AA'' WHERE profile_id = ''venue2'' AND NOT remove_venue; UPDATE public.profiles SET name = ''Derry Stage'' WHERE id = ''venue2'' AND NOT remove_venue; IF remove_venue THEN DELETE FROM public.venue_profiles WHERE profile_id = ''venue2''; END IF; PERFORM set_config(''harmonise_test.capability'', '''', true); END;';");
 await db.query("SELECT pg_temp.change_test_venue($1::json, false)", [actor]);
