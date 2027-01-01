@@ -641,8 +641,12 @@ describe("promoter gig feed", () => {
     expect(content()).toContain("Fee plus percentage ticket sales");
     const fee = root.findByProps({ accessibilityLabel: "Slot 1 guaranteed minimum (GBP)" });
     const percentage = root.findByProps({ accessibilityLabel: "Slot 1 percentage" });
-    expect(fee.parent?.parent?.parent?.parent).toBe(percentage.parent?.parent?.parent?.parent);
-    expect(fee.parent?.parent?.parent?.parent?.props.style.flexDirection).toBe("row");
+    let termsRow = fee.parent;
+    while (termsRow && !termsRow.findAllByProps({ accessibilityLabel: "Slot 1 percentage" }).length) {
+      termsRow = termsRow.parent;
+    }
+    expect(termsRow?.findAllByProps({ accessibilityLabel: "Slot 1 percentage" })).toHaveLength(1);
+    expect(termsRow?.props.style.flexDirection).toBe("row");
     expect(root.findAllByType(Button).some((button) =>
       String(button.props.accessibilityLabel).includes("Door split") ||
       String(button.props.accessibilityLabel).includes("No guarantee"))).toBe(false);
