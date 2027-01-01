@@ -275,6 +275,7 @@ describe("createEventStore", () => {
         type: "guaranteed_minimum_plus_percentage",
         minimumPence: 3000,
         percentage: 40,
+        basis: "gross",
       },
       { type: "no_guarantee" },
     ] as const;
