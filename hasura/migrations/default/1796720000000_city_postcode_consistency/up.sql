@@ -73,23 +73,26 @@ $$;
 
 CREATE FUNCTION public.sync_event_location_from_venue() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  normalized_postcode text := upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g'));
 BEGIN
   IF NEW.city IS DISTINCT FROM OLD.city OR NEW.postcode IS DISTINCT FROM OLD.postcode THEN
-    UPDATE public.events e SET
-      location_venue_id = CASE
-        WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})
-        ELSE NULL END,
-      location_venue_name = CASE
-        WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})
-        ELSE NULL END,
-      location = CASE
-        WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})
-        ELSE e.city END,
-      city = CASE WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}) ELSE e.city END,
-      postcode = CASE WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}) ELSE e.postcode END,
-      currency_code = CASE WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}) ELSE e.currency_code END,
-      currency_symbol = CASE WHEN trim(NEW.city) <> '' AND upper(regexp_replace(trim(NEW.postcode), '[[:space:]]+', ' ', 'g')) ~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}) ELSE e.currency_symbol END
-    WHERE e.location_venue_id = NEW.profile_id;
+    IF trim(NEW.city) <> '' AND normalized_postcode ~*
+      '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})$'
+    THEN
+      UPDATE public.events SET
+        city = trim(NEW.city),
+        postcode = normalized_postcode,
+        currency_code = 'GBP',
+        currency_symbol = '£'
+      WHERE location_venue_id = NEW.profile_id;
+    ELSE
+      UPDATE public.events SET
+        location_venue_id = NULL,
+        location_venue_name = NULL,
+        location = city
+      WHERE location_venue_id = NEW.profile_id;
+    END IF;
   END IF;
   RETURN NEW;
 END;
