@@ -163,7 +163,7 @@ describe("native promoter event management", () => {
 
   it("uses the currency returned for a manually entered city and postcode", async () => {
     vi.mocked(checkManualLocation).mockResolvedValue({
-      match: "suggested", currencyCode: "GBP", currencySymbol: "£",
+      city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
     });
     await render();
     await press("Create event");
