@@ -145,6 +145,22 @@ describe("native promoter event management", () => {
     expect(marketplace.publish).not.toHaveBeenCalled();
   });
 
+  it("saves the canonical city and postcode returned by the location API", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({
+      city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+    });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      location: "Manchester",
+      locationDetails: expect.objectContaining({
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+      }),
+    }));
+  });
+
   it("publishes the selected venue and its city, postcode and currency", async () => {
     vi.useFakeTimers();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
