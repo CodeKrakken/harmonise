@@ -135,9 +135,31 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
       .map(item => ({ postcode: item.postcode, country: item.country, ...CURRENCY, match: 'outcode' }));
   }
 
+  async function validateLocation(cityValue, postcodeValue) {
+    const cityName = term(cityValue, 'city');
+    const postcode = term(postcodeValue, 'postcode');
+    if (!isFullPostcode(postcode)) throw new HttpError(400, 'postcode must be a full UK postcode');
+    const found = await lookup(`/postcodes/${encodeURIComponent(postcode.replace(/\\s+/g, ''))}`);
+    if (!found || !UK_COUNTRIES.has(found.country)) {
+      throw new HttpError(422, 'This UK postcode was not found');
+    }
+    const candidates = await places(cityName);
+    const match = candidates.find(place =>
+      place.name.toLocaleLowerCase() === cityName.toLocaleLowerCase() &&
+      place.outcode.toUpperCase() === found.outcode.toUpperCase());
+    if (!match) throw new HttpError(422, 'The city and postcode do not match');
+    return {
+      valid: true, city: match.name, postcode: found.postcode,
+      currencyCode: 'GBP', currencySymbol: '£',
+    };
+  }
+
   async function route(url) {
     if (url.pathname === '/health') return { status: 'ok' };
     if (url.pathname === '/venues') return venues(term(url.searchParams.get('q'), 'q'));
+    if (url.pathname === '/validate-location') {
+      return validateLocation(url.searchParams.get('city'), url.searchParams.get('postcode'));
+    }
     if (url.pathname === '/cities') {
       const postcode = url.searchParams.get('postcode');
       if (postcode !== null) {
