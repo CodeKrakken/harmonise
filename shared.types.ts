@@ -109,6 +109,13 @@ export type PerformanceSlot = {
   status: "available" | "filled" | "cancelled";
 };
 
+export type LocationValidation = {
+  city: string;
+  postcode: string;
+  currencyCode: string;
+  currencySymbol: string;
+};
+
 export type EventLocation = {
   venueId?: string;
   venueName?: string;

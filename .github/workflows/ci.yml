@@ -21,6 +21,10 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Install native dependencies for native tests
+        run: npm ci --prefix native
+      - name: Test location service
+        run: npm --prefix location-service test
       - run: npm ci --prefix native
       - run: npm run build
       - run: npm run test:coverage

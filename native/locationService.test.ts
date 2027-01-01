@@ -4,7 +4,7 @@ import { checkManualLocation, locationService } from "./locationService";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("location Worker client", () => {
-  it("uses the hosted Worker for Belfast city and postcode searches", async () => {
+  it("uses the hosted Worker for linked city and postcode searches", async () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
       results: [{ name: "Belfast", currencyCode: "GBP", currencySymbol: "£" }],
     }) });
@@ -16,8 +16,8 @@ describe("location Worker client", () => {
     );
   });
 
-  it("surfaces failures and rejects malformed suggestions", async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce({ ok: false })
+  it("surfaces lookup failures and rejects malformed suggestions", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ ok: false, json: async () => ({ error: "offline" }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [{ city: "Belfast" }] }) });
     vi.stubGlobal("fetch", fetcher);
     const signal = new AbortController().signal;
@@ -25,34 +25,27 @@ describe("location Worker client", () => {
     await expect(locationService.venues("venue", signal)).rejects.toThrow("invalid response");
   });
 
-  it("checks manual postcodes and reports uncertain city matches without treating them as invalid", async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({
-      results: [{ postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£" }],
-    }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
-      results: [{ name: "Belfast", currencyCode: "GBP", currencySymbol: "£" }],
-    }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
-      results: [{ postcode: "SW1A 1AA", currencyCode: "GBP", currencySymbol: "£" }],
-    }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
-      results: [{ name: "City of Westminster", currencyCode: "GBP", currencySymbol: "£" }],
+  it("validates the complete manual city and postcode pair through the API", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+      valid: true, city: "Belfast", postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£",
     }) });
     vi.stubGlobal("fetch", fetcher);
-    const signal = new AbortController().signal;
-    await expect(checkManualLocation("belfast", "BT1 5GS", signal)).resolves.toEqual({
-      match: "suggested", currencyCode: "GBP", currencySymbol: "£",
+    await expect(checkManualLocation(" belfast ", "BT1 5GS", new AbortController().signal)).resolves.toEqual({
+      city: "Belfast", postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£",
     });
-    await expect(checkManualLocation("London", "SW1A 1AA", signal)).resolves.toEqual({
-      match: "uncertain", currencyCode: "GBP", currencySymbol: "£",
-    });
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://harmonise-location.donaldnewholmiii.workers.dev/validate-location?city=belfast&postcode=BT1%205GS",
+      { signal: expect.any(AbortSignal) },
+    );
   });
 
-  it("rejects incomplete, malformed and nonexistent postcodes and surfaces lookup failures", async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) })
-      .mockResolvedValueOnce({ ok: false });
+  it("rejects API-reported city/postcode mismatches and invalid API responses", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({
+      ok: false, json: async () => ({ error: "The city and postcode do not match" }),
+    }).mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, city: "Belfast" }) });
     vi.stubGlobal("fetch", fetcher);
     const signal = new AbortController().signal;
-    await expect(checkManualLocation("", "BT1 5GS", signal)).rejects.toThrow("both a city and postcode");
-    await expect(checkManualLocation("Belfast", "invalid", signal)).rejects.toThrow("full UK postcode");
-    await expect(checkManualLocation("Belfast", "BT1 5GS", signal)).rejects.toThrow("not found");
-    await expect(checkManualLocation("Belfast", "BT1 5GS", signal)).rejects.toThrow("unavailable");
+    await expect(checkManualLocation("Belfast", "SW1A 1AA", signal)).rejects.toThrow("do not match");
+    await expect(checkManualLocation("Belfast", "BT1 5GS", signal)).rejects.toThrow("invalid response");
   });
 });

@@ -156,8 +156,6 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
   const [occurrence, setOccurrence] = useState(initialDraft?.data.occurrence ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [unverifiedLocation, setUnverifiedLocation] = useState(false);
-  const [acceptUnverifiedLocation, setAcceptUnverifiedLocation] = useState(false);
   const saving = useRef(false);
   const mounted = useRef(true);
   const focusedRef = useRef(focused);
@@ -285,9 +283,17 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           setError("The location service could not confirm this city and postcode match. Check them before continuing.");
           return;
         }
-        const verifiedLocation = { ...locationDetails, currencyCode: checked.currencyCode, currencySymbol: checked.currencySymbol };
-        setLocationDetails(verifiedLocation);
-        event = { ...event, locationDetails: verifiedLocation };
+        event = {
+          ...event,
+          location: checked.city,
+          locationDetails: {
+            ...locationDetails,
+            city: checked.city,
+            postcode: checked.postcode,
+            currencyCode: checked.currencyCode,
+            currencySymbol: checked.currencySymbol,
+          },
+        };
       }
       await checkUnchanged();
       saveAttempted = true;
@@ -364,7 +370,7 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         setUnverifiedLocation(false);
         setError("Location not verified. Publish again to continue.");
       }} />}
-    <Field label="Ticket price"
+    <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
       inputLabel={`Ticket price (${locationDetails.currencyCode ?? "GBP"})`} value={price} onChange={setPrice} busy={busy}
       numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol} />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />

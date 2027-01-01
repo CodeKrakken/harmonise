@@ -80,7 +80,9 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(checkManualLocation).mockResolvedValue({ match: "suggested", currencyCode: "GBP", currencySymbol: "£" });
+  vi.mocked(checkManualLocation).mockImplementation(async (city, postcode) => ({
+    match: "suggested", city, postcode, currencyCode: "GBP", currencySymbol: "£",
+  }));
   navigation.focused = true;
   backend.getAllProfiles.mockResolvedValue([createBasicProfile(venue)]);
   backend.marketplace.getEvents.mockResolvedValue([
@@ -399,7 +401,8 @@ describe("promoter gig feed", () => {
     await enter("Slot 2 fixed fee (GBP)", "75.50");
     await press("Save");
     expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
-      startsAt: "2030-07-02T18:00:00.000Z", location: "Bristol", description: "New description",
+      startsAt: "2030-07-02T18:00:00.000Z", description: "New description",
+      locationDetails: { city: "Bristol", postcode: "BS1 1AA", currencyCode: "GBP", currencySymbol: "£" },
       slots: [expect.objectContaining({ id: "filled", status: "filled", startTime: "19:15" }),
         expect.objectContaining({ financialTerms: { type: "fixed_fee", amountPence: 7550 } })],
     }));

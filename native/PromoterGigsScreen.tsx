@@ -252,7 +252,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
             ? data.profiles.value.find((profile) => profile.id === event.venueId && profile.accountType === "venue")?.name
             : undefined) ?? "Venue unavailable"
           : undefined;
-        const location = event.location.trim();
+        const location = event.location?.trim() ?? "";
         const venueSummary = [venue, location].filter(Boolean).join(", ") || "Venue TBC";
         const expanded = selectedId === event.id;
         const hasCancellation = !!event.cancelledAt && Number.isFinite(Date.parse(event.cancelledAt));

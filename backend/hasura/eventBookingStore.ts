@@ -169,7 +169,13 @@ function locationFromRow(row: Record<string, unknown>): EventLocation | undefine
   const selectedVenueName = row.location_venue_name === null ? undefined : text(row.location_venue_name);
   const currencyCode = row.currency_code === null ? undefined : text(row.currency_code);
   const currencySymbol = row.currency_symbol === null ? undefined : text(row.currency_symbol);
-  if (!!selectedVenueId !== !!selectedVenueName || !!currencyCode !== !!currencySymbol) throw new Error(INVALID_DATA);
+  const validPostcode = postcode === "" ||
+    /^(?:GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})$/i.test(postcode);
+  if (!!selectedVenueId !== !!selectedVenueName || !!currencyCode !== !!currencySymbol ||
+    (city === "") !== (postcode === "") || !validPostcode ||
+    (!!city && (currencyCode !== "GBP" || currencySymbol !== "£"))) {
+    throw new Error(INVALID_DATA);
+  }
   return { city, postcode, ...(selectedVenueId ? { venueId: selectedVenueId, venueName: selectedVenueName } : {}),
     ...(currencyCode ? { currencyCode, currencySymbol } : {}) };
 }

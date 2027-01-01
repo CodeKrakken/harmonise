@@ -95,6 +95,18 @@ test('postcode to city returns provenance and does not claim an exact outcode ma
   assert.deepEqual((await get('/cities?postcode=ZZ99%209ZZ')).body.results, []);
 });
 
+test('manual location validation checks the city against the postcode outcode', async () => {
+  const valid = await get('/validate-location?city=Belfast&postcode=BT1%205GS');
+  assert.equal(valid.status, 200);
+  assert.deepEqual(valid.body, {
+    valid: true, city: 'Belfast', postcode: 'BT1 5GS', currencyCode: 'GBP', currencySymbol: '£',
+  });
+  const mismatch = await get('/validate-location?city=Lisburn&postcode=BT1%205GS');
+  assert.equal(mismatch.status, 422);
+  assert.match(mismatch.body.error, /city and postcode do not match/);
+  assert.equal((await get('/validate-location?city=Belfast&postcode=invalid')).status, 400);
+});
+
 test('city to postcode filters neighbouring districts and labels results as approximate', async () => {
   const response = (await get('/postcodes?city=Belfast')).body;
   assert.deepEqual(response.results.map(item => item.postcode), ['BT1 5GS']);
