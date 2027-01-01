@@ -399,7 +399,8 @@ describe("promoter gig feed", () => {
     await enter("Slot 2 fixed fee (GBP)", "75.50");
     await press("Save");
     expect(backend.marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
-      startsAt: "2030-07-02T18:00:00.000Z", location: "Bristol", description: "New description",
+      startsAt: "2030-07-02T18:00:00.000Z", description: "New description",
+      locationDetails: { city: "Bristol", postcode: "BS1 1AA", currencyCode: "GBP", currencySymbol: "£" },
       slots: [expect.objectContaining({ id: "filled", status: "filled", startTime: "19:15" }),
         expect.objectContaining({ financialTerms: { type: "fixed_fee", amountPence: 7550 } })],
     }));
