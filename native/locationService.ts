@@ -1,4 +1,5 @@
 const ENDPOINT = "https://harmonise-location.donaldnewholmiii.workers.dev";
+import type { LocationValidation } from "../shared.types";
 
 type Currency = { currencyCode: string; currencySymbol: string };
 export type VenueSuggestion = Currency & { id: string; name: string; city: string; postcode: string };
@@ -56,22 +57,29 @@ export const locationService = {
 
 export async function checkManualLocation(
   cityName: string, postcodeValue: string, signal: AbortSignal,
-): Promise<Currency & { match: "suggested" | "uncertain" }> {
+): Promise<LocationValidation> {
   const city = cityName.trim();
   const postcode = postcodeValue.trim();
   if (!city || !postcode) throw new Error("Enter both a city and postcode.");
-  if (!/^(?:[A-Z]{1,2}\d[A-Z\d]?|GIR)\s*\d[A-Z]{2}$/i.test(postcode)) {
-    throw new Error("Enter a full UK postcode.");
+  const url = `${ENDPOINT}/validate-location?city=${encodeURIComponent(city)}&postcode=${encodeURIComponent(postcode)}`;
+  const response = await fetch(url, { signal });
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("Location validation returned an invalid response.");
   }
-  const validPostcodes = await locationService.postcodes(postcode, signal);
-  const normalized = (value: string) => value.replace(/\s+/g, "").toUpperCase();
-  const found = validPostcodes.find((item) => normalized(item.postcode) === normalized(postcode));
-  if (!found) throw new Error("This UK postcode was not found.");
-  const cities = await locationService.citiesForPostcode(postcode, signal);
+  if (!response.ok) {
+    throw new Error(isRecord(body) && typeof body.error === "string"
+      ? body.error : "The city and postcode could not be validated.");
+  }
+  if (!isRecord(body) || body.valid !== true || typeof body.city !== "string" ||
+    typeof body.postcode !== "string" || typeof body.currencyCode !== "string" ||
+    typeof body.currencySymbol !== "string") {
+    throw new Error("Location validation returned an invalid response.");
+  }
   return {
-    match: cities.some((item) => item.name.trim().toLocaleLowerCase() === city.toLocaleLowerCase())
-      ? "suggested" : "uncertain",
-    currencyCode: found.currencyCode,
-    currencySymbol: found.currencySymbol,
+    city: body.city, postcode: body.postcode,
+    currencyCode: body.currencyCode, currencySymbol: body.currencySymbol,
   };
 }
