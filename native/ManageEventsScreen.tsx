@@ -277,13 +277,7 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           throw cause;
         } finally {
           clearTimeout(timeout);
-        }
-        if (checked.match === "uncertain" && !acceptUnverifiedLocation) {
-          setUnverifiedLocation(true);
-          setError("The location service could not confirm this city and postcode match. Check them before continuing.");
-          return;
-        }
-        event = {
+        }event = {
           ...event,
           location: checked.city,
           locationDetails: {
@@ -357,19 +351,8 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
     <LocationFields value={locationDetails} onChange={(value) => {
-      setLocationDetails(value);
-      if (value.city !== locationDetails.city || value.postcode !== locationDetails.postcode ||
-        value.venueId !== locationDetails.venueId) {
-        setUnverifiedLocation(false);
-        setAcceptUnverifiedLocation(false);
-      }
-    }} busy={busy} inline={inline} />
-    {unverifiedLocation && <Button color={colors.card} title="Use unverified location" disabled={busy}
-      onPress={() => {
-        setAcceptUnverifiedLocation(true);
-        setUnverifiedLocation(false);
-        setError("Location not verified. Publish again to continue.");
-      }} />}
+      setLocationDetails(value);}} busy={busy} inline={inline} />
+    
     <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
       inputLabel={`Ticket price (${locationDetails.currencyCode ?? "GBP"})`} value={price} onChange={setPrice} busy={busy}
       numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol} />
