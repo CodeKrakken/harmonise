@@ -102,23 +102,8 @@ describe("gig location persistence", () => {
     await db.query("SELECT * FROM public.test_save_event_draft($1, '{}'::jsonb, $2::json)", [draft, actor]);
     await db.query("SELECT * FROM public.test_set_event_location($1, 'venue', '', '', $2::json)", [draft, actor]);
 
-    await db.exec(`
-      CREATE FUNCTION pg_temp.change_test_venue(hasura_session json, remove_venue boolean)
-      RETURNS void LANGUAGE plpgsql AS $
-      BEGIN
-        PERFORM harmonise_test.begin_operation(hasura_session);
-        UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA'
-          WHERE profile_id = 'venue' AND NOT remove_venue;
-        UPDATE public.profiles SET name = 'Derry Stage'
-          WHERE id = 'venue' AND NOT remove_venue;
-        IF remove_venue THEN
-          DELETE FROM public.venue_profiles WHERE profile_id = 'venue';
-        END IF;
-        PERFORM set_config('harmonise_test.capability', '', true);
-      END;
-      $;
-    `);
-    await db.query("SELECT pg_temp.change_test_venue($1::json, false)", [actor]);
+    await db.query("CREATE FUNCTION pg_temp.change_test_venue(hasura_session json, remove_venue boolean) RETURNS void LANGUAGE plpgsql AS 'BEGIN PERFORM harmonise_test.begin_operation(hasura_session); UPDATE public.venue_profiles SET city = ''Derry'', postcode = ''BT48 6AA'' WHERE profile_id = ''venue'' AND NOT remove_venue; UPDATE public.profiles SET name = ''Derry Stage'' WHERE id = ''venue'' AND NOT remove_venue; IF remove_venue THEN DELETE FROM public.venue_profiles WHERE profile_id = ''venue''; END IF; PERFORM set_config(''harmonise_test.capability'', '''', true); END;';");
+await db.query("SELECT pg_temp.change_test_venue($1::json, false)", [actor]);
     const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [draft]);
     expect(changed.rows).toEqual([{
       location_venue_id: "venue", location_venue_name: "Derry Stage", location: "Derry Stage",
