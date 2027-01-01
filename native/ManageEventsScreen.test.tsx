@@ -54,7 +54,7 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(checkManualLocation).mockResolvedValue({ match: "suggested", currencyCode: "GBP", currencySymbol: "£" });
+  vi.mocked(checkManualLocation).mockResolvedValue({ city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£" });
   marketplace.getEvents.mockResolvedValue([event]);
   marketplace.getDrafts.mockResolvedValue([]);
   marketplace.getConfirmedBookings.mockResolvedValue([]);
@@ -135,21 +135,14 @@ describe("native promoter event management", () => {
     }
   });
 
-  it("requires explicit acknowledgement when the Worker cannot confirm a manual location", async () => {
-    vi.mocked(checkManualLocation).mockResolvedValue({ match: "uncertain", currencyCode: "GBP", currencySymbol: "£" });
+  it("rejects a manual city and postcode mismatch returned by the location API", async () => {
+    vi.mocked(checkManualLocation).mockRejectedValue(new Error("The city and postcode do not match"));
     await render();
     await press("Create event");
     await fillEvent();
     await press("Publish event");
-    expect(content()).toContain("could not confirm");
+    expect(content()).toContain("city and postcode do not match");
     expect(marketplace.publish).not.toHaveBeenCalled();
-    await press("Use unverified location");
-    await enter("Postcode", "M1 1AF");
-    await press("Publish event");
-    expect(marketplace.publish).not.toHaveBeenCalled();
-    await press("Use unverified location");
-    await press("Publish event");
-    expect(marketplace.publish).toHaveBeenCalledOnce();
   });
 
   it("publishes the selected venue and its city, postcode and currency", async () => {
