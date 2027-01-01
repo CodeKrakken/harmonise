@@ -26,7 +26,6 @@ describe("percentage basis migration", () => {
       INSERT INTO public.promoter_profiles (profile_id) VALUES ('promoter');
       INSERT INTO public.band_profiles (profile_id) VALUES ('band1'), ('band2');
     `);
-    await db.exec("CREATE TABLE public.gig_invitations (id uuid PRIMARY KEY, offered_terms jsonb NOT NULL)");
     await db.query(`INSERT INTO public.events
       (id, promoter_id, title, description, starts_at, location, ticket_price_pence, capacity, status)
       VALUES ($1, 'promoter', 'Show', 'Live', '2030-07-14T19:00:00Z', 'London', 0, 100, 'open')`, [event]);
@@ -112,7 +111,8 @@ describe("percentage basis migration", () => {
     } finally {
       await db.exec("ALTER TABLE public.confirmed_bookings ENABLE TRIGGER protect_confirmed_booking");
     }
-    await db.exec(await readFile("hasura/migrations/default/1796780000000_exclusive_percentage_basis/up.sql", "utf8"));
+    await db.exec("CREATE TABLE public.gig_invitations (id uuid PRIMARY KEY, offered_terms jsonb NOT NULL)");
+    await db.exec(await readFile("hasura/migrations/default/1796790000000_exclusive_percentage_basis/up.sql", "utf8"));
     await expect(insertSlot({ type: "fixed_fee", amountPence: 5000, basis: "gross" }))
       .rejects.toThrow("performance_slots_percentage_basis_exclusive");
     await expect(insertSlot({ type: "fixed_fee", amountPence: 5000, basis: null })).resolves.toBeDefined();
