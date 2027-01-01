@@ -89,16 +89,43 @@ describe("gig location persistence", () => {
     expect(saved.rows).toEqual([{ city: "Belfast", postcode: "BT1 5GS" }]);
   });
   it("keeps linked gig locations consistent when a venue changes or is removed", async () => {
-    await setLocation("venue", "", "");
-    await db.query("UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA' WHERE profile_id = 'venue'");
-    await db.query("UPDATE public.profiles SET name = 'Derry Stage' WHERE id = 'venue'");
-    const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    const run = "44444444-4444-4444-8444-444444444444";
+    const draft = "55555555-5555-4555-8555-555555555555";
+    const actor = JSON.stringify({
+      "x-hasura-user-id": "promoter",
+      "x-hasura-role": "user",
+      "x-hasura-session-id": "sess_venuechange",
+    });
+    await db.query("SELECT harmonise_test.create_run($1, now() + interval '1 hour', $2::text[])",
+      [run, ["promoter", "band", "venue"]]);
+    await db.query("SELECT harmonise_test.enrol_session($1, 'sess_venuechange', 'promoter', now() + interval '10 minutes')", [run]);
+    await db.query("SELECT * FROM public.test_save_event_draft($1, '{}'::jsonb, $2::json)", [draft, actor]);
+    await db.query("SELECT * FROM public.test_set_event_location($1, 'venue', '', '', $2::json)", [draft, actor]);
+
+    await db.exec(`
+      CREATE FUNCTION pg_temp.change_test_venue(hasura_session json, remove_venue boolean)
+      RETURNS void LANGUAGE plpgsql AS $
+      BEGIN
+        PERFORM harmonise_test.begin_operation(hasura_session);
+        UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA'
+          WHERE profile_id = 'venue' AND NOT remove_venue;
+        UPDATE public.profiles SET name = 'Derry Stage'
+          WHERE id = 'venue' AND NOT remove_venue;
+        IF remove_venue THEN
+          DELETE FROM public.venue_profiles WHERE profile_id = 'venue';
+        END IF;
+        PERFORM set_config('harmonise_test.capability', '', true);
+      END;
+      $;
+    `);
+    await db.query("SELECT pg_temp.change_test_venue($1::json, false)", [actor]);
+    const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [draft]);
     expect(changed.rows).toEqual([{
       location_venue_id: "venue", location_venue_name: "Derry Stage", location: "Derry Stage",
       city: "Derry", postcode: "BT48 6AA",
     }]);
-    await db.query("DELETE FROM public.venue_profiles WHERE profile_id = 'venue'");
-    const removed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    await db.query("SELECT pg_temp.change_test_venue($1::json, true)", [actor]);
+    const removed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [draft]);
     expect(removed.rows).toEqual([{
       location_venue_id: null, location_venue_name: null, location: "Derry",
       city: "Derry", postcode: "BT48 6AA",
