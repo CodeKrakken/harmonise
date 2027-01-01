@@ -8,6 +8,10 @@ $$;
 
 ALTER TABLE public.confirmed_bookings ADD COLUMN slot_title text NOT NULL;
 
+DO $migration$
+BEGIN
+IF to_regclass('public.gig_invitations') IS NULL THEN
+EXECUTE $function$
 CREATE OR REPLACE FUNCTION public.respond_to_invitation(
   requested_application_id uuid, decision text, hasura_session json
 ) RETURNS SETOF public.gig_applications LANGUAGE plpgsql VOLATILE AS $$
@@ -47,3 +51,7 @@ BEGIN
     WHERE id = requested_application_id RETURNING *;
 END;
 $$;
+$function$;
+END IF;
+END;
+$migration$;

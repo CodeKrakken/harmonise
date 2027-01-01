@@ -668,29 +668,11 @@ describe("createEventBookingStore", () => {
         store.complete(event.id),
     },
     {
-      field: "apply_to_slot",
-      id: applicationId,
-      args: {
-        application_id: applicationId,
-        requested_slot_id: event.slots[0].id,
-        application_message: "We would love to play.",
-      },
-      execute: (store: ReturnType<typeof createEventBookingStore>) =>
-        store.apply(applicationId, event.slots[0].id, "We would love to play."),
-    },
-    {
       field: "apply_to_event",
       id: applicationId,
       args: { application_id: applicationId, requested_event_id: event.id, application_message: "hello" },
       execute: (store: ReturnType<typeof createEventBookingStore>) =>
         store.applyToGig(applicationId, event.id, "hello"),
-    },
-    {
-      field: "invite_application",
-      id: applicationId,
-      args: { requested_application_id: applicationId },
-      execute: (store: ReturnType<typeof createEventBookingStore>) =>
-        store.invite(applicationId),
     },
     {
       field: "invite_to_slot",

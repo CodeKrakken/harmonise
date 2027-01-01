@@ -56,9 +56,7 @@ describe("active application and booking Hasura metadata", () => {
       "utf8",
     );
     const entries = await Promise.all([
-      "apply_to_slot",
       "apply_to_event",
-      "invite_application",
       "invite_to_slot",
       "respond_to_invitation",
       "decline_applications",
@@ -67,9 +65,7 @@ describe("active application and booking Hasura metadata", () => {
     ));
 
     for (const [index, name] of [
-      "apply_to_slot",
       "apply_to_event",
-      "invite_application",
       "invite_to_slot",
       "respond_to_invitation",
       "decline_applications",
@@ -79,6 +75,8 @@ describe("active application and booking Hasura metadata", () => {
       expect(entries[index]).toContain("session_argument: hasura_session");
       expect(entries[index]).toContain("- role: user");
     }
+    expect(functions).not.toContain("public_apply_to_slot.yaml");
+    expect(functions).not.toContain("public_invite_application.yaml");
   });
 
   it("keeps slots private from bands until an invitation and preserves draft isolation", async () => {
