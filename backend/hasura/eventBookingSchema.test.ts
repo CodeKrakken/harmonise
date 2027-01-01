@@ -550,18 +550,20 @@ describe("event and booking database constraints", () => {
       JSON.stringify({
         type: "percentage_ticket_revenue",
         percentage: 101,
+        basis: "gross",
       }),
     ])).rejects.toThrow();
   });
 
   it.each([
     { type: "fixed_fee", amountPence: 5000 },
-    { type: "percentage_ticket_revenue", percentage: 20 },
+    { type: "percentage_ticket_revenue", percentage: 20, basis: "gross" },
     { type: "door_split", bandPercentage: 50 },
     {
       type: "guaranteed_minimum_plus_percentage",
       minimumPence: 1000,
       percentage: 10,
+      basis: "gross",
     },
     { type: "no_guarantee" },
   ])("accepts valid $type terms", async (terms) => {

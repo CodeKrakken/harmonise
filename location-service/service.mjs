@@ -1,6 +1,16 @@
 const API = 'https://api.postcodes.io';
 const UK_COUNTRIES = new Set(['England', 'Scotland', 'Wales', 'Northern Ireland']);
-const CURRENCY = { currencyCode: 'GBP', currencySymbol: '£' };
+const COUNTRY_CURRENCIES = new Map([
+  ['England', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Scotland', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Wales', { currencyCode: 'GBP', currencySymbol: '£' }],
+  ['Northern Ireland', { currencyCode: 'GBP', currencySymbol: '£' }],
+]);
+function currencyForCountry(country) {
+  const currency = COUNTRY_CURRENCIES.get(country);
+  if (!currency) throw new HttpError(502, 'Currency is unavailable for this location');
+  return currency;
+}
 const MAX_RESULTS = 20;
 
 class HttpError extends Error {
@@ -71,7 +81,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     const remote = await lookup('/postcodes', { q: query, limit: '100' });
     if (remote !== null && !Array.isArray(remote)) throw new HttpError(502, 'Invalid postcode results');
     return (remote ?? []).filter(postcode => postcode.postcode && UK_COUNTRIES.has(postcode.country))
-      .map(postcode => ({ postcode: postcode.postcode, country: postcode.country, ...CURRENCY }));
+      .map(postcode => ({ postcode: postcode.postcode, country: postcode.country, ...currencyForCountry(postcode.country) }));
   }
 
   async function venues(query) {
@@ -106,7 +116,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     if (!data || data.errors || !Array.isArray(data.data?.profiles)) {
       throw new HttpError(502, 'Venue search returned an invalid response');
     }
-    const results = data.data.profiles.map(profile => {
+    const results = await Promise.all(data.data.profiles.map(async profile => {
       const location = Array.isArray(profile.venue_profile) && profile.venue_profile.length === 1
         ? profile.venue_profile[0] : null;
       if (typeof profile.id !== 'string' || !profile.id.trim() ||
@@ -115,8 +125,13 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
           typeof location.postcode !== 'string' || !location.postcode.trim()) {
         throw new HttpError(502, 'Venue search returned invalid venue data');
       }
-      return { id: profile.id, name: profile.name, city: location.city, postcode: location.postcode, ...CURRENCY };
-    });
+      const postcode = await lookup(`/postcodes/${encodeURIComponent(location.postcode.replace(/\s+/g, ''))}`);
+      if (!postcode || !UK_COUNTRIES.has(postcode.country)) {
+        throw new HttpError(502, 'Venue postcode has no supported currency');
+      }
+      return { id: profile.id, name: profile.name, city: location.city, postcode: location.postcode,
+        ...currencyForCountry(postcode.country) };
+    }));
     return { results: results.slice(0, MAX_RESULTS), truncated: results.length > MAX_RESULTS };
   }
 
@@ -132,7 +147,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     if (nearby !== null && !Array.isArray(nearby)) throw new HttpError(502, 'Invalid postcode results');
     return (nearby ?? [])
       .filter(item => item.postcode && outcodeOf(item.postcode) === outcode && UK_COUNTRIES.has(item.country))
-      .map(item => ({ postcode: item.postcode, country: item.country, ...CURRENCY, match: 'outcode' }));
+      .map(item => ({ postcode: item.postcode, country: item.country, ...currencyForCountry(item.country), match: 'outcode' }));
   }
 
   async function validateLocation(cityValue, postcodeValue) {
@@ -168,22 +183,22 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
         const found = await lookup(`/postcodes/${encodeURIComponent(query.replace(/\s+/g, ''))}`);
         if (!found || !UK_COUNTRIES.has(found.country)) return { results: [] };
         const results = [];
-        if (found.bua) results.push({ name: found.bua, country: found.country, source: 'postcodes.io', match: 'built-up-area', ...CURRENCY });
+        if (found.bua) results.push({ name: found.bua, country: found.country, source: 'postcodes.io', match: 'built-up-area', ...currencyForCountry(found.country) });
         if (found.country === 'Northern Ireland') {
           for (const place of northernIreland.filter(item => item.outcode === found.outcode)) {
             if (!results.some(item => item.name.toLowerCase() === place.name.toLowerCase())) {
-              results.push({ name: place.name, country: found.country, source: 'geonames', match: 'outcode', ...CURRENCY });
+              results.push({ name: place.name, country: found.country, source: 'geonames', match: 'outcode', ...currencyForCountry(found.country) });
             }
           }
         }
         if (results.length === 0 && found.admin_district) {
-          results.push({ name: found.admin_district, country: found.country, source: 'postcodes.io', match: 'administrative-district', ...CURRENCY });
+          results.push({ name: found.admin_district, country: found.country, source: 'postcodes.io', match: 'administrative-district', ...currencyForCountry(found.country) });
         }
         return { postcode: found.postcode, results: results.slice(0, MAX_RESULTS), truncated: results.length > MAX_RESULTS };
       }
       const query = term(url.searchParams.get('q'), 'q');
       const matches = await places(query);
-      return { results: matches.slice(0, MAX_RESULTS).map(place => ({ ...place, ...CURRENCY })), truncated: matches.length > MAX_RESULTS };
+      return { results: matches.slice(0, MAX_RESULTS).map(place => ({ ...place, ...currencyForCountry(place.country) })), truncated: matches.length > MAX_RESULTS };
     }
     if (url.pathname === '/postcodes') {
       const city = url.searchParams.get('city');
@@ -207,7 +222,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
       if (isFullPostcode(query)) {
         const found = await lookup(`/postcodes/${encodeURIComponent(query.replace(/\s+/g, ''))}`);
         const results = found && UK_COUNTRIES.has(found.country)
-          ? [{ postcode: found.postcode, country: found.country, ...CURRENCY }] : [];
+          ? [{ postcode: found.postcode, country: found.country, ...currencyForCountry(found.country) }] : [];
         return { results, truncated: false };
       }
       const prefix = query.toUpperCase().replace(/\s+/g, ' ');

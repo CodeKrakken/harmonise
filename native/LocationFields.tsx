@@ -133,7 +133,8 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
     {!!postcodeError && <Text style={themeStyles.error}>{postcodeError}</Text>}
     {postcodes.map((postcode) => <Button key={postcode.postcode} color={colors.card}
       title={postcode.postcode} onPress={() => {
-        onChange({ ...value, postcode: postcode.postcode });
+        onChange({ ...value, postcode: postcode.postcode,
+          currencyCode: postcode.currencyCode, currencySymbol: postcode.currencySymbol });
         setPostcodeMode("none"); setCityMode("linked");
       }} />)}
     {!value.venueId && <Text style={themeStyles.secondaryText}>Suggestions may be incomplete; check that city and postcode match.</Text>}

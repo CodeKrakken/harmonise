@@ -53,8 +53,8 @@ function slotDraft(slot?: PerformanceSlot): SlotDraft {
   };
 }
 
-function money(value: string, label: string): number {
-  if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) throw new Error(`Enter a valid ${label} in pounds.`);
+function money(value: string, label: string, currencyCode = "GBP"): number {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim())) throw new Error(`Enter a valid ${label} in ${currencyCode}.`);
   const amount = Math.round(Number(value) * 100);
   if (!Number.isSafeInteger(amount) || amount > 2147483647) throw new Error(`${label} is too large.`);
   return amount;
@@ -69,9 +69,9 @@ function positiveInteger(value: string, label: string): number {
   return number;
 }
 
-function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms {
+function slotTerms(slot: SlotDraft, original?: PerformanceSlot, currencyCode = "GBP"): FinancialTerms {
   if (slot.arrangement === "no_guarantee") return { type: "no_guarantee" };
-  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee") };
+  if (slot.arrangement === "fixed_fee") return { type: "fixed_fee", amountPence: money(slot.fee, "fixed fee", currencyCode) };
   if (!/^\d+(?:\.\d+)?$/.test(slot.percentage.trim())) throw new Error("Enter a valid percentage.");
   const percentage = Number(slot.percentage);
   if (!Number.isFinite(percentage) || percentage > 100) throw new Error("Percentage must be between 0 and 100.");
@@ -85,26 +85,29 @@ function slotTerms(slot: SlotDraft, original?: PerformanceSlot): FinancialTerms 
   }
   if (!slot.basis) throw new Error("Choose gross or net ticket revenue.");
   if (slot.arrangement === "percentage_ticket_revenue") return { type: "percentage_ticket_revenue", percentage, basis: slot.basis };
-  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum"), percentage, basis: slot.basis };
+  return { type: "guaranteed_minimum_plus_percentage", minimumPence: money(slot.minimum, "guaranteed minimum", currencyCode), percentage, basis: slot.basis };
 }
 
 function comparableEvent(event: LiveEvent): string {
   return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
 }
 
-function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false }: {
+function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false, currencySymbol }: {
   label: string; value: string; onChange: (value: string) => void; busy: boolean;
-  inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean;
+  inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean; currencySymbol?: string;
 }) {
   return <View style={styles.field}>
     <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
-    <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
-      accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
-      onChangeText={(text) => {
-        if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
-      }} editable={!busy}
-      keyboardType={numeric ? inline && !decimal ? "number-pad" : "decimal-pad" : "default"} multiline={multiline}
-      style={[themeStyles.input, styles.input]} />
+    <View style={currencySymbol ? styles.currencyInputRow : undefined}>
+      {currencySymbol && <Text accessible={false} style={styles.currencySymbol}>{currencySymbol}</Text>}
+      <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
+        accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
+        onChangeText={(text) => {
+          if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
+        }} editable={!busy}
+        keyboardType={numeric ? inline && !decimal ? "number-pad" : "decimal-pad" : "default"} multiline={multiline}
+        style={[themeStyles.input, styles.input, currencySymbol && styles.currencyInput]} />
+    </View>
   </View>;
 }
 
@@ -239,14 +242,14 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       event = {
         ...(initialEvent ?? { id: eventId, promoterId: account.id, status: "open" as const }),
         title: title.trim(), description: description.trim(), startsAt: resolved,
-        location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price"),
+        location: location.trim(), locationDetails, ticketPricePence: money(price, "ticket price", locationDetails.currencyCode),
         capacity: positiveInteger(capacity, "Capacity"),
         slots: slots.map((slot) => ({
           id: slot.id, status: slot.status,
           startTime: slot.startTime.includes(":") && slot.startTime.split(":").every(Boolean)
             ? slot.startTime.split(":").map((part) => part.padStart(2, "0")).join(":") : slot.startTime.trim(),
           durationMinutes: positiveInteger(slot.duration, "Slot duration"),
-          financialTerms: slotTerms(slot, initialEvent?.slots.find((original) => original.id === slot.id)),
+          financialTerms: slotTerms(slot, initialEvent?.slots.find((original) => original.id === slot.id), locationDetails.currencyCode),
         })),
       };
       const errors = validateEvent(event);
@@ -275,9 +278,22 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         } finally {
           clearTimeout(timeout);
         }
-        event = { ...event, location: checked.city, locationDetails: { ...locationDetails,
-          city: checked.city, postcode: checked.postcode,
-          currencyCode: checked.currencyCode, currencySymbol: checked.currencySymbol } };
+        if (checked.match === "uncertain" && !acceptUnverifiedLocation) {
+          setUnverifiedLocation(true);
+          setError("The location service could not confirm this city and postcode match. Check them before continuing.");
+          return;
+        }
+        event = {
+          ...event,
+          location: checked.city,
+          locationDetails: {
+            ...locationDetails,
+            city: checked.city,
+            postcode: checked.postcode,
+            currencyCode: checked.currencyCode,
+            currencySymbol: checked.currencySymbol,
+          },
+        };
       }
       await checkUnchanged();
       saveAttempted = true;
@@ -340,9 +356,23 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
-    <LocationFields value={locationDetails} onChange={setLocationDetails} busy={busy} inline={inline} />
+    <LocationFields value={locationDetails} onChange={(value) => {
+      setLocationDetails(value);
+      if (value.city !== locationDetails.city || value.postcode !== locationDetails.postcode ||
+        value.venueId !== locationDetails.venueId) {
+        setUnverifiedLocation(false);
+        setAcceptUnverifiedLocation(false);
+      }
+    }} busy={busy} inline={inline} />
+    {unverifiedLocation && <Button color={colors.card} title="Use unverified location" disabled={busy}
+      onPress={() => {
+        setAcceptUnverifiedLocation(true);
+        setUnverifiedLocation(false);
+        setError("Location not verified. Publish again to continue.");
+      }} />}
     <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
-      inputLabel="Ticket price (GBP)" value={price} onChange={setPrice} busy={busy} numeric inline={inline} decimal={!!initialEvent} />
+      inputLabel={`Ticket price (${locationDetails.currencyCode ?? "GBP"})`} value={price} onChange={setPrice} busy={busy}
+      numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol} />
     <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
@@ -394,8 +424,9 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
         <View style={styles.slotTermsRow}>
           {(slot.arrangement === "fixed_fee" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
             <View style={styles.slotValueField}>
-              <Field label={`Fee${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`} inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (GBP)`}
+              <Field label="Fee" inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (${locationDetails.currencyCode ?? "GBP"})`}
                 value={slot.arrangement === "fixed_fee" ? slot.fee : slot.minimum} busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                currencySymbol={locationDetails.currencySymbol}
                 onChange={(value) => updateSlot(slot.id, slot.arrangement === "fixed_fee" ? { fee: value } : { minimum: value })} />
             </View>}
           {slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" &&
@@ -653,6 +684,9 @@ const styles = StyleSheet.create({
   field: { gap: 4 },
   fieldLabel: { color: colors.secondaryText, fontSize: 11 },
   input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
+  currencyInputRow: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.secondaryText, borderRadius: 4, paddingLeft: 8, backgroundColor: colors.secondaryBackground },
+  currencySymbol: { color: colors.secondaryText, marginRight: 6 },
+  currencyInput: { flex: 1, borderWidth: 0, paddingLeft: 0, backgroundColor: "transparent" },
   dateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   dateGroup: { flexDirection: "row", alignItems: "center" },
   dateItem: { flexDirection: "row", alignItems: "flex-end" },

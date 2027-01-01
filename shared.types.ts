@@ -78,11 +78,12 @@ export type FinancialTerms =
   | {
       type: "fixed_fee";
       amountPence: number;
+      basis?: null;
     }
   | {
       type: "percentage_ticket_revenue";
       percentage: number;
-      basis?: "gross" | "net";
+      basis: "gross" | "net";
     }
   | {
       type: "door_split";
@@ -93,10 +94,11 @@ export type FinancialTerms =
       type: "guaranteed_minimum_plus_percentage";
       minimumPence: number;
       percentage: number;
-      basis?: "gross" | "net";
+      basis: "gross" | "net";
     }
   | {
       type: "no_guarantee";
+      basis?: null;
     };
 
 export type PerformanceSlot = {
