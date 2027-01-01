@@ -60,7 +60,7 @@
           "role": "anonymous",
           "permission": {
             "columns": [
-              "id", "title", "genre", "start_time", "duration_minutes",
+              "id", "start_time", "duration_minutes",
               "financial_terms", "status"
             ],
             "filter": { "event": { "status": { "_neq": "draft" } } }
@@ -70,7 +70,7 @@
           "role": "user",
           "permission": {
             "columns": [
-              "id", "title", "genre", "start_time", "duration_minutes",
+              "id", "start_time", "duration_minutes",
               "financial_terms", "status"
             ],
             "filter": {

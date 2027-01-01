@@ -24,11 +24,14 @@ const eventRow = {
 };
 const applicationRow = {
   id: "33333333-3333-4333-8333-333333333333", event_id: eventRow.id,
-  slot_id: eventRow.performance_slots[0].id, band_id: band.id, band_name: band.username,
+  band_id: band.id, band_name: band.username,
   message: "", status: "pending", created_at: "2027-01-01T10:00:00Z",
   status_before_cancellation: null,
-  invited_at: null, responded_at: null, confirmed_bookings: [],
+  invited_at: null, responded_at: null, invitation: null, confirmed_bookings: [],
 };
+const invitationRow = (id = applicationRow.id, eventId = eventRow.id, slotId = eventRow.performance_slots[0].id) => ({
+  id, event_id: eventId, slot_id: slotId, offered_terms: { type: "no_guarantee" },
+});
 const venueRequestRow = {
   id: "44444444-4444-4444-8444-444444444444", event_id: eventRow.id,
   event_title: eventRow.title, venue_id: venue.id, promoter_name: promoter.username,
@@ -165,12 +168,13 @@ describe("SharedDashboard", () => {
     const invitation = {
       ...applicationRow,
       status: "invited",
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
     };
     mount(band, clientFor(async (query) => query.includes("BookingApplications")
       ? { gig_applications: [
-        { ...invitation, id: "missing-event", event_id: "missing-event" },
-        { ...invitation, id: "missing-slot", slot_id: "missing-slot" },
+        { ...invitation, id: "missing-event", event_id: "missing-event", invitation: invitationRow("missing-event", "missing-event") },
+        { ...invitation, id: "missing-slot", invitation: invitationRow("missing-slot", eventRow.id, "missing-slot") },
       ] } : result(query)));
 
     const invitations = await screen.findByRole("region", { name: "Invitations" });
@@ -206,6 +210,7 @@ describe("SharedDashboard", () => {
     const application = {
       ...applicationRow,
       status,
+      invitation: status === "pending" ? null : invitationRow(),
       invited_at: status === "pending" ? null : "2027-01-02T10:00:00Z",
       responded_at: status === "declined" ? "2027-01-03T10:00:00Z" : null,
     };
@@ -218,7 +223,8 @@ describe("SharedDashboard", () => {
   });
 
   it("explains when a band application references a missing performance slot", async () => {
-    const application = { ...applicationRow, slot_id: "missing-slot" };
+    const application = { ...applicationRow, status: "invited",
+      invited_at: "2027-01-02T10:00:00Z", invitation: invitationRow(applicationRow.id, eventRow.id, "missing-slot") };
     const client = clientFor(async (query) => query.includes("BookingApplications")
       ? { gig_applications: [application] } : result(query));
     mount(promoter, client);
@@ -354,7 +360,7 @@ describe("SharedDashboard", () => {
     const booking = {
       id: "55555555-5555-4555-8555-555555555555",
       application_id: applicationRow.id, event_id: eventRow.id,
-      event_title: "Shared soul night", slot_id: applicationRow.slot_id,
+      event_title: "Shared soul night", slot_id: eventRow.performance_slots[0].id,
       slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
       band_name: band.username, starts_at: "2099-07-14T18:00:00Z",
       financial_terms: { type: "no_guarantee" }, confirmed_at: "2027-01-03T10:00:00Z",
@@ -386,7 +392,7 @@ describe("SharedDashboard", () => {
     const future = { ...eventRow, starts_at: "2100-01-01T10:00:00Z", status: "completed" };
     const booking = {
       id: "55555555-5555-4555-8555-555555555555", application_id: applicationRow.id,
-      event_id: future.id, event_title: future.title, slot_id: applicationRow.slot_id,
+      event_id: future.id, event_title: future.title, slot_id: eventRow.performance_slots[0].id,
       slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
       band_name: band.username, starts_at: future.starts_at, financial_terms: { type: "no_guarantee" },
       confirmed_at: "2020-01-01T10:00:00Z", status: "confirmed", cancelled_venue_id: null,
@@ -422,7 +428,7 @@ describe("SharedDashboard", () => {
       if (query.includes("BookingEvents")) return { events: [] };
       if (query.includes("ConfirmedBookings")) return { confirmed_bookings: [{
         id: "55555555-5555-4555-8555-555555555555", application_id: applicationRow.id,
-        event_id: eventRow.id, event_title: "Missing show", slot_id: applicationRow.slot_id,
+        event_id: eventRow.id, event_title: "Missing show", slot_id: eventRow.performance_slots[0].id,
         slot_title: "Opening act", promoter_id: promoter.id, band_id: band.id,
         band_name: band.username, starts_at: "2099-07-14T18:00:00Z",
         financial_terms: { type: "no_guarantee" }, confirmed_at: "2027-01-03T10:00:00Z",
@@ -438,6 +444,7 @@ describe("SharedDashboard", () => {
     const invitation = {
       ...applicationRow,
       status: "invited",
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
     };
     mount(band, clientFor(async (query) => query.includes("BookingApplications")
@@ -447,7 +454,7 @@ describe("SharedDashboard", () => {
     expect(gigs).toHaveTextContent("Shared soul night");
     const invitations = screen.getByRole("region", { name: "Invitations" });
     expect(invitations).toHaveTextContent("Shared soul night");
-    expect(invitations).toHaveTextContent("Opening act");
+    expect(invitations).toHaveTextContent("19:30");
     expect(invitations).toHaveTextContent("Invitation received");
   });
 
@@ -455,6 +462,7 @@ describe("SharedDashboard", () => {
     const acceptedApplication = {
       ...applicationRow,
       status: "accepted",
+      invitation: invitationRow(),
       invited_at: "2027-01-02T10:00:00Z",
       responded_at: "2027-01-03T10:00:00Z",
       confirmed_bookings: [{
@@ -462,7 +470,7 @@ describe("SharedDashboard", () => {
         application_id: applicationRow.id,
         event_id: eventRow.id,
         event_title: eventRow.title,
-        slot_id: applicationRow.slot_id,
+        slot_id: eventRow.performance_slots[0].id,
         slot_title: "Opening act",
         promoter_id: promoter.id,
         band_id: band.id,
@@ -488,7 +496,7 @@ describe("SharedDashboard", () => {
 
     const event = await screen.findByRole("region", { name: "Your events" });
     expect(event).toHaveTextContent("open ·");
-    expect(event).toHaveTextContent("Opening act");
+    expect(event).toHaveTextContent("19:30");
     expect(event).toHaveTextContent("Band");
     expect(event).toHaveTextContent("Booking confirmed");
     expect(await screen.findByText(/General admission.*3 reserved.*47 remaining of 50/))

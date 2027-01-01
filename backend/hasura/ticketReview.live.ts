@@ -101,8 +101,6 @@ function event(startsAt: string): LiveEvent {
     status: "open",
     slots: [{
       id: randomUUID(),
-      title: "Test slot",
-      genre: "Test",
       startTime: "19:00",
       durationMinutes: 45,
       financialTerms: { type: "no_guarantee" },
@@ -256,8 +254,8 @@ describe("live ticket and review verification", () => {
     const selected = event("2001-01-01T19:00:00Z");
     await bookingStore("promoter").publish(selected);
     const applicationId = randomUUID();
-    await bookingStore("band").apply(applicationId, selected.slots[0].id, "Live review test");
-    await bookingStore("promoter").invite(applicationId);
+    await bookingStore("band").applyToGig(applicationId, selected.id, "Live review test");
+    await bookingStore("promoter").inviteToSlot(applicationId, selected.slots[0].id, selected.slots[0].financialTerms);
     await bookingStore("band").respondToInvitation(applicationId, "accept");
 
     const requestId = randomUUID();

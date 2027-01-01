@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertRunnable, auditFlows, blocked } from "./flow-safety.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const failures = [];
@@ -11,6 +12,15 @@ const sourceFiles = ["App.tsx", "DashboardScreen.tsx", "ProfileScreen.tsx", "Man
   "BookingHistoryScreen.tsx", "VenueBookingsScreen.tsx", "TicketingScreen.tsx", "ReviewsScreen.tsx"];
 const source = sourceFiles.map((name) => readFileSync(resolve(directory, "..", name), "utf8")).join("\n");
 const sourceLower = source.toLowerCase();
+
+try {
+  const snapshots = auditFlows(directory);
+  for (const name of snapshots.keys()) {
+    if (!Object.hasOwn(blocked, name)) assertRunnable(name, snapshots);
+  }
+} catch (error) {
+  failures.push(error instanceof Error ? error.message : "Maestro safety review failed.");
+}
 
 for (const name of files) {
   const path = join(directory, name);

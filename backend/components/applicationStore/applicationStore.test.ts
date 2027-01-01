@@ -47,8 +47,6 @@ const event: LiveEvent = {
   slots: [
     {
       id: "slot-1",
-      title: "Opening act",
-      genre: "Soul",
       startTime: "19:30",
       durationMinutes: 45,
       financialTerms: {
@@ -72,19 +70,18 @@ describe("createApplicationStore", () => {
 
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "We would love to play.",
     });
 
     expect(application).toMatchObject({
       eventId: event.id,
-      slotId: slot.id,
       bandId: band.id,
       bandName: band.username,
       message: "We would love to play.",
       status: "pending",
     });
+    expect(application).not.toHaveProperty("slotId");
     expect(store.getByBandId(band.id))
       .toEqual([application]);
   });
@@ -94,7 +91,6 @@ describe("createApplicationStore", () => {
 
     store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
@@ -102,6 +98,34 @@ describe("createApplicationStore", () => {
     expect(
       createApplicationStore(localStorage).getAll(),
     ).toHaveLength(1);
+  });
+
+  it("discards unconfirmed legacy slot applications but preserves confirmed bookings", () => {
+      const store = createApplicationStore(localStorage);
+      const pending = store.submit({ event, applicant: secondBand, message: "" });
+      const accepted = store.submit({ event, applicant: band, message: "" });
+      store.invite({ applicationId: accepted.id, promoter, event, slotId: slot.id, offeredTerms: slot.financialTerms });
+      const confirmed = store.respondToInvitation({ applicationId: accepted.id, band, event, decision: "accept" });
+      const { invitation: _invitation, ...oldAccepted } = confirmed;
+      localStorage.setItem("live-music-applications", JSON.stringify([
+        { ...pending, slotId: slot.id },
+        { ...oldAccepted, slotId: slot.id },
+      ]));
+
+      expect(store.getAll()).toEqual([confirmed]);
+      expect(store.getConfirmedBookings()).toEqual([confirmed.booking]);
+      const persisted = JSON.parse(localStorage.getItem("live-music-applications") ?? "[]");
+      expect(persisted).toHaveLength(1);
+      expect(persisted[0]).not.toHaveProperty("slotId");
+  });
+
+  it("snapshots the proposed deal rather than the slot's original terms", () => {
+      const store = createApplicationStore(localStorage);
+      const application = store.submit({ event, applicant: band, message: "" });
+      const offer = { type: "percentage_ticket_revenue" as const, percentage: 30, basis: "net" as const };
+      store.invite({ applicationId: application.id, promoter, event, slotId: slot.id, offeredTerms: offer });
+      const accepted = store.respondToInvitation({ applicationId: application.id, band, event, decision: "accept" });
+      expect(accepted.booking?.financialTerms).toEqual(offer);
   });
 
   it("returns no applications for another band", () => {
@@ -124,13 +148,11 @@ describe("createApplicationStore", () => {
 
     const ownApplication = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     store.submit({
       event: secondEvent,
-      slot: secondEvent.slots[0],
       applicant: band,
       message: "",
     });
@@ -144,27 +166,29 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const first = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     const second = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
 
     expect(store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: first.id,
       promoter,
       event,
     })).toMatchObject({
       status: "invited",
       eventId: event.id,
-      slotId: slot.id,
+      invitation: { slotId: slot.id, offeredTerms: slot.financialTerms },
     });
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: second.id,
       promoter,
       event,
@@ -177,32 +201,41 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
 
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: "missing-application",
       promoter,
       event,
     })).toThrow("Application not found.");
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter: band,
       event,
     })).toThrow("Only promoters can manage applications.");
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event: { ...event, promoterId: "another-promoter" },
     })).toThrow("This application does not belong to your events.");
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event: { ...event, status: "draft" },
     })).toThrow("This performance slot is not available.");
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event: {
@@ -215,11 +248,15 @@ describe("createApplicationStore", () => {
     })).toThrow("This performance slot is not available.");
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event,
     });
     expect(() => store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event,
@@ -232,18 +269,18 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const first = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     const second = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: first.id,
       promoter,
       event,
@@ -258,6 +295,8 @@ describe("createApplicationStore", () => {
     expect(declined.status).toBe("declined");
     expect(store.getConfirmedBookings()).toEqual([]);
     expect(store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: second.id,
       promoter,
       event,
@@ -268,24 +307,23 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const selected = store.submit({
       event,
-      slot,
       applicant: band,
       message: "We would love to play.",
     });
     const other = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
     const third = store.submit({
       event,
-      slot,
       applicant: { ...secondBand, id: "band-4" },
       message: "",
     });
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: selected.id,
       promoter,
       event,
@@ -322,28 +360,25 @@ describe("createApplicationStore", () => {
         application.id === third.id,
       )?.status,
     ).toBe("pending");
-    expect(() => store.submit({
+    expect(store.submit({
       event,
-      slot,
       applicant: {
         ...secondBand,
         id: "band-3",
       },
       message: "",
-    })).toThrow("This performance slot is not available.");
+    }).status).toBe("pending");
   });
 
   it("declines selected applications in bulk without auto-declining others", () => {
     const store = createApplicationStore(localStorage);
     const first = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     const second = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
@@ -362,7 +397,6 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
@@ -391,12 +425,13 @@ describe("createApplicationStore", () => {
     const eventSlot = eventWithVenue.slots[0];
     const application = store.submit({
       event: eventWithVenue,
-      slot: eventSlot,
       applicant: band,
       message: "",
     });
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event: eventWithVenue,
@@ -417,24 +452,28 @@ describe("createApplicationStore", () => {
       promoterId: promoter.id,
       venueId: "venue-1",
       eventTitle: event.title,
-      slotTitle: eventSlot.title,
       financialTerms: eventSlot.financialTerms,
       status: "confirmed",
     });
     expect(store.getConfirmedBookings())
       .toEqual([accepted.booking]);
+    const stored = JSON.parse(localStorage.getItem("live-music-applications") ?? "[]");
+    stored[0].booking.slotTitle = "Old slot title";
+    localStorage.setItem("live-music-applications", JSON.stringify(stored));
+    expect(store.getConfirmedBookings()[0]).not.toHaveProperty("slotTitle");
   });
 
   it("requires the invited band to respond to an invitation", () => {
     const store = createApplicationStore(localStorage);
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event,
@@ -452,7 +491,6 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
@@ -471,6 +509,8 @@ describe("createApplicationStore", () => {
     })).toThrow("This invitation is no longer active.");
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event,
@@ -493,18 +533,18 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const acceptedApplication = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     const waitingApplication = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
 
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: acceptedApplication.id,
       promoter,
       event,
@@ -529,6 +569,7 @@ describe("createApplicationStore", () => {
               ...application,
               status: "invited",
               invitedAt: "2027-01-04T00:00:00.000Z",
+              invitation: { id: application.id, eventId: event.id, slotId: slot.id, offeredTerms: slot.financialTerms },
             }
           : application,
       )),
@@ -546,13 +587,11 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const first = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     const second = store.submit({
       event,
-      slot,
       applicant: secondBand,
       message: "",
     });
@@ -586,11 +625,12 @@ describe("createApplicationStore", () => {
     const store = createApplicationStore(localStorage);
     const application = store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     store.invite({
+      slotId: slot.id,
+      offeredTerms: slot.financialTerms,
       applicationId: application.id,
       promoter,
       event,
@@ -606,22 +646,20 @@ describe("createApplicationStore", () => {
     expect(store.getAll()[0].status).toBe("invited");
   });
 
-  it("prevents a band applying to the same slot twice", () => {
+  it("prevents a band applying to the same gig twice", () => {
     const store = createApplicationStore(localStorage);
 
     store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
 
     expect(() => store.submit({
       event,
-      slot,
       applicant: band,
       message: "Second application.",
-    })).toThrow("You have already applied for this slot.");
+    })).toThrow("You have already applied for this gig.");
   });
 
   it("allows different bands to apply to the same slot", () => {
@@ -629,13 +667,11 @@ describe("createApplicationStore", () => {
 
     store.submit({
       event,
-      slot,
       applicant: band,
       message: "",
     });
     store.submit({
       event,
-      slot,
       applicant: {
         ...band,
         id: "band-2",
@@ -652,45 +688,19 @@ describe("createApplicationStore", () => {
 
     expect(() => store.submit({
       event,
-      slot,
       applicant: promoter,
       message: "",
     })).toThrow("Only bands can apply for gigs.");
   });
 
-  it("rejects applications to closed events or slots", () => {
+  it("rejects applications to closed events", () => {
     const store = createApplicationStore(localStorage);
 
     expect(() => store.submit({
       event: { ...event, status: "draft" },
-      slot,
       applicant: band,
       message: "",
-    })).toThrow("This performance slot is not available.");
-
-    expect(() => store.submit({
-      event: {
-        ...event,
-        slots: event.slots.map((eventSlot) => ({
-          ...eventSlot,
-          status: "filled",
-        })),
-      },
-      slot,
-      applicant: band,
-      message: "",
-    })).toThrow("This performance slot is not available.");
-  });
-
-  it("rejects a slot that does not belong to the event", () => {
-    const store = createApplicationStore(localStorage);
-
-    expect(() => store.submit({
-      event,
-      slot: { ...slot, id: "other-slot" },
-      applicant: band,
-      message: "",
-    })).toThrow("This performance slot is not available.");
+    })).toThrow("This gig is not available.");
   });
 
   it("surfaces malformed stored applications", () => {
@@ -794,7 +804,6 @@ describe("createApplicationStore", () => {
           eventId: event.id,
           eventTitle: event.title,
           slotId: slot.id,
-          slotTitle: slot.title,
           promoterId: promoter.id,
           bandId: band.id,
           bandName: band.username,

@@ -40,12 +40,12 @@ const event: LiveEvent = {
   status: "open",
   slots: [
     {
-      id: "slot-1", title: "Opening act", genre: "Jazz", startTime: "19:00",
+      id: "slot-1", startTime: "19:00",
       durationMinutes: 45, financialTerms: { type: "fixed_fee", amountPence: 12500 },
       status: "available",
     },
     {
-      id: "slot-2", title: "Filled slot", genre: "Rock", startTime: "20:00",
+      id: "slot-2", startTime: "20:00",
       durationMinutes: 60, financialTerms: { type: "no_guarantee" }, status: "filled",
     },
   ],
@@ -91,7 +91,7 @@ describe("native events discovery", () => {
     expect(renderer?.root.findByProps({ accessibilityLabel: "Loading events" }).props.color).toBe(colors.primary);
   });
 
-  it("renders available events, their promoter and available slot details", async () => {
+  it("renders open gigs without revealing slot details to bands", async () => {
     backend.marketplace.getEvents.mockResolvedValue([
       event,
       { ...event, id: "draft", title: "Draft event", status: "draft" },
@@ -112,13 +112,13 @@ describe("native events discovery", () => {
     expect(content()).not.toContain("Opening act");
     expect(content()).not.toContain("Jazz");
     expect(content()).toContain("19:00");
-    expect(content()).toContain("19:45");
-    expect(content()).toContain("Fixed fee £125");
+    expect(content()).not.toContain("19:45");
+    expect(content()).not.toContain("Fixed fee £125");
     expect(content()).not.toContain("£125.00");
     expect(content()).not.toContain("Location:");
     expect(content()).not.toContain("Filled slot");
     expect(content()).not.toContain("Draft event");
-    expect(content()).not.toContain("No available slots");
+    expect(content()).toContain("No available slots");
     expect(content()).not.toContain("Available slots");
     expect(renderer?.root.findAllByProps({ title: "Refresh events" })).toHaveLength(0);
     expect(renderer?.root.findAllByProps({ title: "Applications and invitations" })).toHaveLength(0);
@@ -132,10 +132,10 @@ describe("native events discovery", () => {
     [{ type: "fixed_fee", amountPence: 12501 } as const, "Fixed fee £125.01"],
     [{ type: "guaranteed_minimum_plus_percentage", minimumPence: 10000, percentage: 10 } as const, "£100 guarantee + 10%"],
     [{ type: "guaranteed_minimum_plus_percentage", minimumPence: 10005, percentage: 10 } as const, "£100.05 guarantee + 10%"],
-  ])("formats the slot fee without losing non-zero pennies", async (financialTerms, expected) => {
+  ])("does not display advertised slot fees", async (financialTerms, expected) => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [{ ...event.slots[0], financialTerms }] }]);
     await renderEvents();
-    expect(content()).toContain(expected);
+    expect(content()).not.toContain(expected);
   });
 
   it.each([
@@ -245,7 +245,7 @@ describe("native events discovery", () => {
       renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} />);
     });
     await act(async () => { renderer?.root.findByProps({ title: "Apply" }).props.onPress(); });
-    expect(apply).toHaveBeenCalledWith(event.id, "slot-1");
+    expect(apply).toHaveBeenCalledWith(event.id);
     await act(async () => {
       renderer?.update(<EventsScreen account={promoter} backend={backend} onApply={apply} />);
     });
@@ -257,7 +257,7 @@ describe("native events discovery", () => {
     expect(renderer?.root.findAllByProps({ title: "Apply" })).toHaveLength(0);
   });
 
-  it("fits three equal-width slots per row and applies to each event's selected slot", async () => {
+  it("applies to the gig without exposing slot choices to bands", async () => {
     const second = { ...event.slots[0], id: "slot-2", title: "Headline", genre: "Soul", startTime: "20:00" };
     const third = { ...second, id: "slot-3", startTime: "21:00" };
     const fourth = { ...second, id: "slot-4", startTime: "22:00" };
@@ -265,43 +265,17 @@ describe("native events discovery", () => {
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [event.slots[0], second, third, fourth] }, otherEvent]);
     const apply = vi.fn();
     await act(async () => { renderer = create(<EventsScreen account={account} backend={backend} onApply={apply} />); });
-    const choices = renderer?.root.findAllByProps({ accessibilityRole: "radio" }) ?? [];
-    expect(choices).toHaveLength(6);
-    expect(choices[0].props.style[0]).toMatchObject({ minHeight: 48 });
-    expect(choices[0].parent?.props.style).toMatchObject({ width: "33.333333%", padding: 2 });
-    expect(choices[0].parent?.parent?.props.style).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
-    const columns = choices.slice(0, 4).map((choice) => choice.parent?.props.style);
-    expect(columns.every((column) => column.width === "33.333333%" && column.padding === 2)).toBe(true);
-    const percentage = parseFloat(columns[0].width);
-    expect(percentage * 3).toBeLessThanOrEqual(100);
-    expect(percentage * 4).toBeGreaterThan(100);
-    for (const availableWidth of [224, 280, 400]) {
-      expect(availableWidth * percentage / 100 - 4).toBeGreaterThanOrEqual(48);
-    }
-    const slotDetails = choices[0].findAllByType("Text").map((text) => text.children.join(""));
-    expect(slotDetails[0]).toBe("19:00");
-    expect(slotDetails).toEqual(expect.arrayContaining(["19:00", "- 19:45"]));
-    expect(slotDetails).not.toContain("Jazz");
-    expect(slotDetails).not.toContain("Opening act");
-    expect(choices[0].props.accessibilityLabel).not.toContain("Jazz");
-    expect(choices[0].props.accessibilityLabel).toContain("19:00 - 19:45");
-    expect(choices[0].props.accessibilityLabel).not.toContain("minutes");
-    expect(slotDetails.some((text) => text.includes("19:00") && text.includes("45"))).toBe(false);
-    expect(choices[0].props.accessibilityState.selected).toBe(true);
-    expect(choices[1].props.accessibilityState.selected).toBe(false);
+    expect(renderer?.root.findAllByProps({ accessibilityRole: "radio" })).toHaveLength(0);
     expect(content()).not.toContain("Headline");
-    await act(async () => { choices[1].props.onPress(); });
-    expect(choices[1].props.accessibilityState.selected).toBe(true);
-    expect(choices[4].props.accessibilityState.selected).toBe(true);
     const applyButtons = renderer?.root.findAllByProps({ title: "Apply" }) ?? [];
     await act(async () => { applyButtons[0].props.onPress(); applyButtons[1].props.onPress(); });
-    expect(apply).toHaveBeenNthCalledWith(1, "event-1", "slot-2");
-    expect(apply).toHaveBeenNthCalledWith(2, "event-2", "slot-1");
+    expect(apply).toHaveBeenNthCalledWith(1, "event-1");
+    expect(apply).toHaveBeenNthCalledWith(2, "event-2");
 
     backend.marketplace.getEvents.mockResolvedValue([{ ...event, slots: [event.slots[0]] }]);
     await act(async () => { renderer?.update(<EventsScreen account={account} backend={backend} onApply={apply} refreshVersion={1} />); });
     expect(renderer?.root.findAllByProps({ accessibilityRole: "radio" })).toHaveLength(0);
     await act(async () => { renderer?.root.findByProps({ title: "Apply" }).props.onPress(); });
-    expect(apply).toHaveBeenLastCalledWith("event-1", "slot-1");
+    expect(apply).toHaveBeenLastCalledWith("event-1");
   });
 });

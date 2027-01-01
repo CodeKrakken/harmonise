@@ -31,8 +31,6 @@ const event: LiveEvent = {
   slots: [
     {
       id: "slot-1",
-      title: "Opening act",
-      genre: "Soul",
       startTime: "19:30",
       durationMinutes: 45,
       financialTerms: {
@@ -66,6 +64,20 @@ describe("createEventStore", () => {
 
     expect(store.getById("event-1"))
       .not.toHaveProperty("venueId");
+  });
+
+  it("strips legacy slot labels when reading and saving events", () => {
+    localStorage.setItem("live-music-events", JSON.stringify([{
+      ...event, slots: [{ ...event.slots[0], title: "Old title", genre: "Old genre" }],
+    }]));
+    const store = createEventStore(localStorage);
+    const loaded = store.getById(event.id);
+    expect(loaded?.slots[0]).not.toHaveProperty("title");
+    expect(loaded?.slots[0]).not.toHaveProperty("genre");
+    if (!loaded) throw new Error("Expected the saved event.");
+    store.save(loaded);
+    expect(JSON.parse(localStorage.getItem("live-music-events") ?? "[]")[0].slots[0])
+      .not.toHaveProperty("title");
   });
 
   it("lists events with available performance slots", () => {
@@ -165,24 +177,10 @@ describe("createEventStore", () => {
     })).toThrow("Slot duration must be positive.");
   });
 
-  it("requires slot title, genre and a valid start time", () => {
+  it("accepts slots without labels but requires a valid start time", () => {
     const store = createEventStore(localStorage);
 
-    expect(() => store.save({
-      ...event,
-      slots: [{
-        ...event.slots[0],
-        title: " ",
-      }],
-    })).toThrow("Add a performance slot title.");
-
-    expect(() => store.save({
-      ...event,
-      slots: [{
-        ...event.slots[0],
-        genre: "",
-      }],
-    })).toThrow("Add a performance genre.");
+    expect(() => store.save(event)).not.toThrow();
 
     expect(() => store.save({
       ...event,
@@ -214,6 +212,7 @@ describe("createEventStore", () => {
         financialTerms: {
           type: "percentage_ticket_revenue",
           percentage: 101,
+          basis: "gross",
         },
       }],
     })).toThrow("Percentage must be between 0 and 100.");
@@ -237,6 +236,7 @@ describe("createEventStore", () => {
           type: "guaranteed_minimum_plus_percentage",
           minimumPence: -1,
           percentage: 40,
+          basis: "gross",
         },
       }],
     })).toThrow("Guaranteed minimum cannot be negative.");
@@ -249,6 +249,7 @@ describe("createEventStore", () => {
           type: "guaranteed_minimum_plus_percentage",
           minimumPence: 3000,
           percentage: 101,
+          basis: "gross",
         },
       }],
     })).toThrow("Percentage must be between 0 and 100.");
@@ -264,6 +265,7 @@ describe("createEventStore", () => {
       {
         type: "percentage_ticket_revenue",
         percentage: 30,
+        basis: "gross",
       },
       {
         type: "door_split",
@@ -273,6 +275,7 @@ describe("createEventStore", () => {
         type: "guaranteed_minimum_plus_percentage",
         minimumPence: 3000,
         percentage: 40,
+        basis: "gross",
       },
       { type: "no_guarantee" },
     ] as const;

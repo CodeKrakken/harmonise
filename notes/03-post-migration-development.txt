@@ -1599,18 +1599,399 @@ If any check cannot be established, explain exactly what remains unresolved. Do 
 RESPONSE
 ==========
 
-## APK verification
+- **Build:** succeeded from current tracked source; `APK` is debug-signed.
+- **Backend:** APK scan found `harmonise-test.hasura.app` and the existing Clerk Development key; no other cleartext Hasura host or valid live Clerk key was found.
+- **SHA-256:** `1bc618860609e91672bac593d38a7a7761195e255ac3b2e4ffe0d1aea924a372`
+- **Runner:** pin updated; local and emulator-installed APK hashes match.
 
-- **Build:** Successful Gradle release build.
-- **Artifact:** `native/builds/harmonise-test-release.apk`
-- **Build output:** `native/android/app/build/outputs/apk/release/app-release.apk`
-- **SHA-256:** `79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f`
-- **Package:** `com.codekrakken.harmonise`
-- **Hasura:** exact bundled endpoint `https://harmonise-test.hasura.app/v1/graphql`
-- **Clerk:** existing test publishable key for `mighty-sparrow-6930.clerk.accounts.dev`
-- **Production configuration:** no production GraphQL endpoint or live Clerk key found.
-- **Source state:** built from HEAD `0edacd83c3ab48811a9554498a13a6e5e613b64e` plus the current native working-tree changes.
+The artifact checks are ready, but the **full Maestro suite is not yet safe to run**: some marketplace flows lack run-scoped fixture safeguards. No Maestro flows or live mutations were executed.
 
-The runner pin and artifact path are updated in `native/.maestro/run.mjs`. Its safety checks remain intact and verify both the local artifact and installed emulator APK.
+========
+PROMPT
+=======
 
-Installation verification remains blocked because `emulator-5554` is no longer visible to ADB. No authenticated Maestro flows or live mutations were executed.
+## Complete Maestro mutation-test safety — Task 8
+
+The current APK has been verified and installed. Do not rebuild it unless source changes require a new build.
+
+The remaining blocker is that some marketplace mutation flows lack run-scoped fixture safeguards.
+
+Inspect every Maestro flow that creates, edits, cancels, reserves, applies, invites, books, tickets or submits reviews.
+
+Implement the missing safeguards:
+
+1. Every test-created record must be identifiable as owned by that specific test run.
+2. Tests must never modify or delete pre-existing user data or records belonging to another run.
+3. Implement reliable setup and cleanup for all mutation workflows.
+4. Make cleanup safe to retry after partial failures.
+5. Ensure account isolation and role permissions remain enforced.
+6. Require fresh authenticated Clerk sessions where necessary.
+7. Integrate the existing operator-enrollment mechanism where required. Do not bypass its safeguards.
+8. Make tests fail safely rather than performing mutations when ownership or cleanup cannot be established.
+9. Preserve all existing security controls and test coverage.
+
+Do not run authenticated Maestro flows or live mutations yet.
+
+Complete the implementation, run safe offline validation and report:
+- Which mutation flows are now protected.
+- Which remain blocked and exactly why.
+- Whether every test-created record has reliable cleanup.
+- Whether the complete suite is ready for execution.
+
+Do not stop at producing a plan. Implement everything that can safely be completed.
+
+=========
+RESPONSE
+=========
+
+**The complete suite is not ready.** No mutation flows are enabled.
+
+- The runner now blocks the event-creation and band-application flows, plus two validation flows that tap Save or Publish. Other marketplace flows are read-only or edit unsaved drafts.
+- Reliable cleanup for UI-created records remains unimplemented: the installed APK does not use controlled mutation routing, and the runner cannot verify and enroll its actual Clerk sessions or recover a persisted run baseline.
+- Offline checks passed: 48 YAML syntax checks, 20 Maestro helper tests and 132 backend tests. Cleanup retry was verified offline after a completed cleanup.
+
+No authenticated flows, live mutations or APK rebuild were run. Details are in the `README`.
+
+========
+PROMPT
+=======
+
+# Task 8 — Implement complete safe Maestro mutation infrastructure
+
+The Maestro suite is written (48 YAML files, 38 discoverable flows), but no mutation flows are currently enabled.
+
+Your task is to implement the missing infrastructure so the complete Android E2E suite can safely execute against the isolated `harmonise-test` environment.
+
+**Do not just produce a plan. Implement the solution end-to-end.**
+
+## 1. Controlled mutation routing
+
+Implement a dedicated controlled-test mode for the Android application.
+
+- Ensure it can only target `harmonise-test`.
+- Route test mutations through a clearly identified test-run context.
+- Preserve normal production application behaviour.
+- Never expose a mechanism that allows a normal user to activate controlled-test mode.
+- Do not weaken Hasura permissions, Clerk authentication or account isolation.
+- Ensure the runner can establish that the installed APK actually supports the required mode.
+
+## 2. Clerk session verification and enrollment
+
+Implement a safe mechanism for the Maestro runner to work with the actual Clerk sessions established through the Android application.
+
+- I will enter passwords and device-verification codes manually when prompted.
+- Do not require OAuth mailbox integration.
+- Do not ask me to share credentials in chat.
+- Verify that each session belongs to the expected fixture account.
+- Verify its Clerk identity, role and validity.
+- Enrol the actual authenticated session for the current test run using the existing restricted operator mechanism.
+- Never substitute backend-only sessions for the sessions created by the app.
+- Never accept fabricated, expired or unverified sessions.
+- Ensure session tokens and credentials are never logged or committed.
+
+## 3. Run-scoped fixture ownership
+
+Implement persistent run-scoped fixture tracking.
+
+Every record created or modified by a test must be attributable to the current run.
+
+- Capture and persist the initial fixture baseline.
+- Track every record created by the run.
+- Track permitted modifications and retain enough information to restore them safely.
+- Never claim ownership of pre-existing records merely because a test can access them.
+- Never delete records belonging to another run or ordinary users.
+- Make cleanup idempotent and safe to retry after partial failures.
+- Verify cleanup against the database after execution.
+- Preserve an auditable run report.
+
+Use the existing disposable fixture and provenance mechanisms where possible. Do not introduce a competing cleanup system unnecessarily.
+
+## 4. Enable the complete mutation suite
+
+Once the infrastructure exists, integrate it with all applicable Maestro workflows:
+
+- Event creation, editing and cancellation.
+- Slot management.
+- Band applications and promoter invitations.
+- Booking and cancellation workflows.
+- Availability and venue requests.
+- Ticket creation and reservations.
+- Reviews and reputation mutations.
+- Profile changes where supported.
+
+Ensure each flow uses its own run-owned fixtures and correct role.
+
+Do not enable any flow whose safety requirements cannot be demonstrated.
+
+## 5. APK and runner integration
+
+- Integrate controlled-test mode into the Android build.
+- Ensure the mode is restricted to the isolated test backend.
+- Update the Maestro runner to verify the installed APK and its configuration.
+- Preserve SHA-256 artifact verification.
+- Do not silently accept an older APK.
+- Rebuild the APK only when necessary after source changes.
+- Update the runner's pinned hash only after independently verifying the new artifact.
+
+## 6. Validation
+
+Before attempting live execution:
+
+- Run all relevant offline unit and integration tests.
+- Test session identity and enrollment checks.
+- Test fixture ownership and baseline persistence.
+- Test cleanup after successful, failed and interrupted runs.
+- Test that cleanup cannot affect unrelated records.
+- Test that production endpoints and accounts are rejected.
+- Validate all Maestro files and runner integration.
+- Preserve all existing passing tests.
+
+Do not run the full authenticated Maestro suite or perform live marketplace mutations until all safety checks pass.
+
+## 7. Final execution readiness
+
+When implementation is complete, report:
+
+1. Which infrastructure components were implemented.
+2. Which mutation flows are enabled.
+3. Offline test results.
+4. Whether APK rebuilding and verification were required.
+5. Any remaining genuine external prerequisites.
+6. The exact command to execute the complete suite.
+
+I am happy to enter account passwords and Clerk verification codes manually when execution begins. Do not make me configure OAuth mailbox integrations.
+
+**Definition of done:** the complete Maestro suite is implemented, the mutation infrastructure is demonstrably safe, the APK is verified, and the suite is ready for me to execute with manual authentication. Do not stop at another partial implementation or a list of future tasks.
+
+=========
+RESPONSE
+========
+
+**The complete suite is not ready.** No mutation flows are enabled.
+
+- Added isolated-build checks and backend checkpoint, cleanup-recovery and reporting support. These are not integrated with the Android runner.
+- Offline validation passed: 221 backend/configuration tests, 21 Maestro helper tests, typechecks and syntax checks for 48 YAML files.
+- Remaining blockers: verification and enrollment of actual app sessions, run-owned UI fixtures and cleanup integration, and Maestro diagnostics that can serialize passwords and codes.
+- No APK was rebuilt, and no authenticated flows or live mutations were run. The installed APK does not support controlled routing.
+
+There is no safe complete-suite command yet. Details are in `README.md`.
+
+========
+PROMPT
+=======
+
+# Task 8 — Complete the first end-to-end controlled Maestro mutation workflow
+
+Previous work added backend checkpointing, cleanup recovery, reporting and isolated-build checks. However, these components are not integrated with the Android runner.
+
+Stop adding disconnected infrastructure. Implement and verify one complete vertical workflow using the actual Android application.
+
+## First workflow: promoter creates an event
+
+Implement the following complete sequence:
+
+1. Build an isolated controlled-test APK targeting only `harmonise-test`.
+2. Install and verify that APK using the existing SHA-256 safeguards.
+3. Launch Harmonise through Maestro.
+4. Sign in to the existing promoter fixture account. I will enter the password and any Clerk verification code manually.
+5. Verify the actual authenticated Clerk session and its fixture identity.
+6. Enrol that session through the existing restricted test-operator mechanism.
+7. Establish and persist a run-specific fixture baseline.
+8. Create an event through the actual Android UI.
+9. Verify that the event was created and belongs to the current test run.
+10. Clean up the event using the existing provenance and cleanup mechanisms.
+11. Verify independently that cleanup succeeded and unrelated records were preserved.
+12. Produce a run report.
+
+## Mandatory security requirements
+
+- Never use production services or accounts.
+- Never substitute backend-only sessions for the actual app session.
+- Never log or persist passwords, verification codes or session tokens in diagnostics.
+- Inspect Maestro screenshots, hierarchies, reports and failure artifacts for secret leakage. Redact sensitive input before persistence.
+- Never delete records without verified run ownership.
+- Make cleanup safe to retry.
+- Fail closed if session identity, ownership or cleanup safety cannot be established.
+
+## Implementation requirements
+
+Connect the Android application, Clerk authentication, runner, backend enrollment, fixture tracking and cleanup mechanisms into one working process.
+
+Do not merely add helper functions or tests that simulate the integration.
+
+I will handle manual authentication when the workflow is eventually executed. Do not ask me for OAuth registration or mailbox authorization.
+
+## Execution boundary
+
+Write and integrate the complete workflow first.
+
+Run offline tests, typechecks, static checks and APK configuration verification. Do not execute the authenticated workflow or perform live mutations yet.
+
+## Definition of done
+
+Report whether every step above is implemented and ready for a controlled execution.
+
+Identify the exact remaining external prerequisites, if any.
+
+Once this first workflow is genuinely complete, use the same architecture to implement the other mutation workflows. Do not claim the full suite is ready until all applicable workflows are integrated and protected.
+
+=======
+RESPONSE
+=====
+
+**Not ready for controlled execution.** I did not complete the promoter workflow.
+
+I blocked authenticated runner selections because an offline check confirmed Maestro can persist entered secrets in diagnostics. App-session enrollment, run-owned event verification and runner cleanup remain unintegrated; screenshot and hierarchy redaction remain unverified.
+
+- Offline checks passed: 74 tests, 6 runner-safety tests, typechecks and 48 YAML syntax checks.
+- No authenticated workflow or live mutation ran.
+- No controlled APK was built or pinned. The existing installed APK is the non-controlled artifact.
+- Later execution will require a fresh manual promoter sign-in and verified isolated-service/operator access. There is no safe execution command yet.
+
+=========
+PROMPT
+========
+
+# Task 8 — Finish controlled Maestro execution infrastructure
+
+The promoter event-creation workflow remains incomplete. Previous attempts implemented isolated components but failed to integrate them into a working Android test process.
+
+Your task is to resolve the outstanding blockers and complete the implementation.
+
+**Do not stop at planning, documentation or additional disconnected helper functions.**
+
+## 1. Fix Maestro secret leakage
+
+An offline check confirmed that Maestro can persist entered passwords and verification codes in diagnostic artifacts.
+
+Investigate the actual Maestro diagnostic and artifact-generation paths.
+
+Implement effective protection for:
+- Password entry.
+- Clerk verification-code entry.
+- Screenshots.
+- UI hierarchies.
+- Maestro logs and reports.
+- Failure artifacts and temporary directories.
+
+Use the safest supported approach. Prefer avoiding capture of sensitive screens entirely rather than relying solely on post-processing redaction.
+
+Verify protection with automated tests using synthetic credentials and codes. Confirm that neither plaintext nor recognizable fragments appear in persisted artifacts.
+
+If a diagnostic cannot be made safe, disable that diagnostic for sensitive steps. Do not disable the entire test suite unnecessarily.
+
+## 2. Complete actual app-session enrollment
+
+Integrate the Android application's real Clerk session with the existing restricted test-operator enrollment mechanism.
+
+- Verify the authenticated account's identity and role.
+- Verify the session is valid and belongs to the expected fixture.
+- Enrol that actual session for the current test run.
+- Do not substitute backend-created sessions.
+- Never expose or log session tokens.
+- Reject unverified or expired sessions.
+- Preserve all existing authorization controls.
+
+I will enter passwords and verification codes manually during eventual execution.
+
+## 3. Integrate run-owned event fixtures
+
+Complete the promoter event-creation workflow.
+
+- Establish a persistent run-specific baseline.
+- Create the event through the actual Android UI.
+- Verify its ownership and provenance independently through the backend.
+- Associate it with the current run.
+- Ensure cleanup only targets records demonstrably created by that run.
+- Make cleanup idempotent and recoverable after interruption.
+- Verify that unrelated records remain untouched.
+
+Connect the existing checkpoint, provenance and cleanup mechanisms to the actual Maestro runner.
+
+## 4. Integrate the complete execution lifecycle
+
+The runner must coordinate:
+
+1. APK verification.
+2. App launch.
+3. Manual authentication.
+4. Session identity verification.
+5. Restricted operator enrollment.
+6. Baseline establishment.
+7. UI workflow execution.
+8. Independent backend verification.
+9. Safe cleanup.
+10. Cleanup verification and reporting.
+
+Do not leave these as independent scripts requiring manual coordination.
+
+## 5. Build and verify the controlled APK
+
+Once the application changes are complete:
+
+- Build a fresh controlled-test APK.
+- Verify the bundled Hasura endpoint is exclusively `harmonise-test`.
+- Verify the existing Clerk Development instance.
+- Verify controlled-test mode cannot target production.
+- Update the runner's artifact pin only after independent verification.
+- Verify the installed APK against the reviewed artifact.
+
+Preserve all existing APK and runner safeguards.
+
+## 6. Expand to the remaining mutation workflows
+
+Once promoter event creation works end-to-end architecturally, apply the same infrastructure to:
+
+- Event editing and cancellation.
+- Slot management.
+- Band applications and invitations.
+- Booking and cancellation.
+- Availability and venue requests.
+- Ticket creation and reservations.
+- Reviews.
+- Supported profile changes.
+
+Every mutation must have run-scoped ownership and verified cleanup.
+
+Do not enable unsafe flows merely to increase the test count.
+
+## 7. Validation and execution boundary
+
+Run all safe offline tests, integration tests, typechecks and static validation.
+
+Test secret protection using synthetic credentials. Test cleanup recovery and protection of unrelated records.
+
+Do not execute authenticated Maestro flows or live mutations until the implementation and security checks are complete.
+
+Do not ask me for OAuth registration, mailbox access or credentials during implementation.
+
+## Definition of done
+
+The first promoter event-creation workflow must be fully integrated and ready for controlled execution.
+
+The remaining mutation workflows must use the same working infrastructure, not disconnected implementations.
+
+Report:
+- What was implemented.
+- How secret leakage was prevented and tested.
+- How actual Clerk sessions are verified and enrolled.
+- How run ownership and cleanup work.
+- Whether the controlled APK was built, verified and installed.
+- Which mutation flows are ready.
+- Exact remaining external prerequisites.
+- The single eventual command for running the suite.
+
+**Continue implementation until the actual integration works. Do not report completion merely because individual components or offline tests pass.**
+
+============
+RESPONSE
+=========
+
+**Not ready for execution.** No mutation flows are enabled.
+
+- Added a run-closure lock and tested both concurrency races locally. Lifecycle creation and recovery now reject a missing or mismatched deployed lock.
+- Offline checks passed: 128 targeted tests, 24 PostgreSQL tests, nine Maestro safety/input tests, and both typechecks.
+- The `controlled APK` built successfully. Its bundle contains the test Hasura endpoint and approved Clerk Development key; its SHA-256 is `cb37b850931a78bae3bce4ded9aa533c8dcb669eecfafd32cca9519ab1f52f0e`. It is **not fully verified, installed, or pinned**.
+- Actual app-session enrollment, runner orchestration, and diagnostic secret-leak protection remain unverified and unintegrated. The lock migration has not been verified as deployed.
+
+No authenticated flows or live mutations were run. There is no safe complete-suite command yet.

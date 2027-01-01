@@ -1,5 +1,5 @@
 function:
-  name: apply_to_slot
+  name: apply_to_event
   schema: public
 configuration:
   exposed_as: mutation

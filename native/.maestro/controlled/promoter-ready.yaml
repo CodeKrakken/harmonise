@@ -1,0 +1,11 @@
+appId: com.codekrakken.harmonise
+name: Load the enrolled promoter account
+---
+- extendedWaitUntil:
+    visible: "(?i)^retry account loading$"
+    timeout: 60000
+- tapOn: "(?i)^retry account loading$"
+- extendedWaitUntil:
+    visible: 'Signed in as .+ \(promoter\)'
+    timeout: 90000
+- assertVisible: "Manage events"

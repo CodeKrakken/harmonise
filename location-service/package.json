@@ -1,0 +1,18 @@
+{
+  "name": "harmonise-location-service",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "node prepare-data.mjs",
+    "start": "node server.mjs",
+    "test": "node --test",
+    "dev": "wrangler dev --local",
+    "check:worker": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

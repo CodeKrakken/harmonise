@@ -5,7 +5,13 @@ import type { AccountType } from "../../shared.types";
 import {
   finishMarketplaceRun,
   prepareMarketplaceRun,
+  preparePromoterAppRun,
+  recoverMarketplaceRun,
+  verifyPromoterAppEvent,
 } from "./marketplaceRunLifecycle";
+import {
+  createMarketplaceCheckpoint, readMarketplaceCheckpoint, writeMarketplaceCleanupReport,
+} from "./marketplaceRunCheckpoint";
 import type { EnrollmentConnection } from "./operatorSessionEnrollment";
 import { createMarketplaceTokenProvider } from "./marketplaceSessions";
 import {
@@ -55,6 +61,11 @@ vi.mock("./marketplaceEnrollmentReadback", () => ({
 vi.mock("./marketplaceSessions", () => ({
   createMarketplaceTokenProvider: vi.fn(),
 }));
+vi.mock("./marketplaceRunCheckpoint", () => ({
+  createMarketplaceCheckpoint: vi.fn(),
+  readMarketplaceCheckpoint: vi.fn(),
+  writeMarketplaceCleanupReport: vi.fn(),
+}));
 
 const accounts: Record<AccountType, string> = {
   band: "user_3NCFaE9CfjuK2zfTFxlk1DM4yWd",
@@ -73,8 +84,8 @@ const emails: Record<AccountType, string> = {
   venue: "venue@example.test",
 };
 const metadataFunctions = [
-  "test_apply_to_slot", "test_cancel_event", "test_complete_event", "test_decline_applications",
-  "test_edit_event", "test_invite_application", "test_publish_event", "test_request_venue",
+  "test_apply_to_event", "test_cancel_event", "test_complete_event", "test_decline_applications",
+  "test_edit_event", "test_invite_to_slot", "test_publish_event", "test_request_venue",
   "test_respond_to_invitation", "test_respond_to_venue_request", "test_save_venue_availability",
   "test_create_ticket_type", "test_reserve_tickets", "test_submit_review", "test_submit_venue_review",
 ];
@@ -87,6 +98,15 @@ const runtimePrivileges = {
   operator_member: false, owner_member: false, private_table_read: false,
   create_run: false, enrol: false, complete_run: false, cleanup_run: false,
   reconcile_run: false,
+};
+const lockBody = "\nBEGIN\n  -- reviewed test lock\nEND;\n";
+const lockMigration = `CREATE OR REPLACE FUNCTION harmonise_test.begin_operation(hasura_session json)
+RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$${lockBody}$$;
+`;
+const lockRow = {
+  prosrc: lockBody, prosecdef: true, provolatile: "v", lanname: "plpgsql",
+  proconfig: ["search_path=pg_catalog, pg_temp"],
 };
 const env: NodeJS.ProcessEnv = {
   NEON_API_KEY: "test-neon-key",
@@ -112,6 +132,7 @@ type ConnectionOptions = {
   snapshotRows?: unknown[];
   reconcileRows?: unknown[];
   throwQuery?: (role: string, sql: string, index: number) => Error | undefined;
+  rowsForSql?: (sql: string) => unknown[] | undefined;
   throwConnect?: (role: string) => Error | undefined;
   throwEnd?: (role: string) => Error | undefined;
 };
@@ -163,6 +184,8 @@ function setup(options: ConnectionOptions = {}) {
         const index = client.queries.push(sql) - 1;
         const error = options.throwQuery?.(role, sql, index);
         if (error) throw error;
+        const override = options.rowsForSql?.(sql);
+        if (override) return { rows: override };
         if (sql.includes("current_setting('neon.project_id'")) {
           const target = role === "harmonise_test_runtime"
             ? options.runtimeTarget
@@ -177,6 +200,9 @@ function setup(options: ConnectionOptions = {}) {
             rows: options.runtimePrivilegeRows ??
               [{ ...runtimePrivileges, ...options.runtimePrivileges }],
           };
+        }
+        if (sql.includes("routine.prosrc")) {
+          return { rows: [lockRow] };
         }
         if (sql.includes("public.user_accounts")) {
           const useChanged = role === "harmonise_test_runtime" &&
@@ -221,7 +247,10 @@ describe("marketplace run lifecycle", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("HARMONISE_ENROLL_RUN_ID", "original-test-value");
-    fs.readFileSync.mockReturnValue("PRIVATE_TEST_SETTING=existing\n");
+    fs.readFileSync.mockImplementation((path: unknown) =>
+      String(path).includes("1796680000000_run_completion_lock")
+        ? lockMigration
+        : "PRIVATE_TEST_SETTING=existing\n");
     fs.statSync.mockReturnValue({ mode: 0o100600 });
     fs.writeFileSync.mockImplementation(() => undefined);
     fs.renameSync.mockImplementation(() => undefined);
@@ -273,6 +302,197 @@ describe("marketplace run lifecycle", () => {
     expect(pgClientFactory).toHaveBeenCalledTimes(3);
   });
 
+  it("persists the baseline before run creation and reports verified cleanup", async () => {
+    const steps: string[] = [];
+    vi.mocked(createMarketplaceCheckpoint).mockImplementation(() => { steps.push("checkpoint"); });
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(snapshot);
+    const current = setup({ throwQuery: (_role, sql) => {
+      if (sql.startsWith("SELECT harmonise_test.create_run")) steps.push("create");
+      return undefined;
+    } });
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    const prepared = await prepareMarketplaceRun(config, emails, current.dependencies);
+    expect(steps).toEqual(["checkpoint", "create"]);
+    expect(createMarketplaceCheckpoint).toHaveBeenCalledWith("/private/test", prepared.runId, snapshot);
+    await recoverMarketplaceRun(config, prepared.runId, current.dependencies);
+    expect(readMarketplaceCheckpoint).toHaveBeenCalledWith("/private/test", prepared.runId);
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledWith("/private/test", prepared.runId, {
+      records: [], history: [],
+    });
+  });
+
+  it("blocks creation and recovery if the deployed completion lock is absent or different", async () => {
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    const absent = setup({ rowsForSql: (sql) => sql.includes("routine.prosrc") ? [] : undefined });
+    await expect(prepareMarketplaceRun(config, emails, absent.dependencies))
+      .rejects.toThrow("run-completion lock is not deployed");
+    expect(createMarketplaceCheckpoint).not.toHaveBeenCalled();
+    expect(absent.clients.flatMap((client) => client.queries)
+      .some((sql) => sql.startsWith("SELECT harmonise_test.create_run"))).toBe(false);
+
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(snapshot);
+    const changed = setup({ rowsForSql: (sql) => sql.includes("routine.prosrc") ? [{
+      prosrc: "different", prosecdef: true, provolatile: "v", lanname: "plpgsql",
+      proconfig: ["search_path=pg_catalog, pg_temp"],
+    }] : undefined });
+    await expect(recoverMarketplaceRun(config, "11111111-1111-4111-8111-111111111111", changed.dependencies))
+      .rejects.toThrow("does not match the reviewed migration");
+    expect(changed.clients.flatMap((client) => client.queries)
+      .some((sql) => /harmonise_test\.(complete_run|cleanup_run)/.test(sql))).toBe(false);
+    expect(writeMarketplaceCleanupReport).not.toHaveBeenCalled();
+  });
+
+  it("leaves an uncertain create outcome for operator reconciliation and requires confirmation for recovery", async () => {
+    const current = setup({ throwQuery: (_role, sql) =>
+      sql.startsWith("SELECT harmonise_test.create_run") ? new Error("connection lost") : undefined });
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    await expect(prepareMarketplaceRun(config, emails, current.dependencies))
+      .rejects.toThrow("may have been created; reconcile the persisted checkpoint");
+    expect(createMarketplaceCheckpoint).toHaveBeenCalledOnce();
+    expect(current.clients.flatMap((client) => client.queries)
+      .some((sql) => sql.startsWith("SELECT harmonise_test.cleanup_run"))).toBe(false);
+    await expect(recoverMarketplaceRun(
+      { ...config, HARMONISE_ENROLL_CONFIRMATION: "" },
+      "11111111-1111-4111-8111-111111111111", current.dependencies,
+    )).rejects.toThrow("explicit operator confirmation");
+  });
+
+  it("retries cleanup after an uncertain failure without reporting success early", async () => {
+    let interrupted = true;
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(snapshot);
+    const current = setup({ throwQuery: (_role, sql) => {
+      if (interrupted && sql.startsWith("SELECT harmonise_test.cleanup_run")) {
+        interrupted = false;
+        return new Error("connection lost during cleanup");
+      }
+      return undefined;
+    } });
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    const runId = "11111111-1111-4111-8111-111111111111";
+    await expect(recoverMarketplaceRun(config, runId, current.dependencies))
+      .rejects.toThrow("connection lost during cleanup");
+    expect(writeMarketplaceCleanupReport).not.toHaveBeenCalled();
+    await recoverMarketplaceRun(config, runId, current.dependencies);
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledOnce();
+  });
+
+  it("refuses cleanup before connecting when the supplied baseline differs from the checkpoint", async () => {
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue({ ...snapshot, events: [] });
+    const current = setup();
+    await expect(finishMarketplaceRun(
+      { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" },
+      "11111111-1111-4111-8111-111111111111", snapshot, current.dependencies,
+    )).rejects.toThrow("baseline does not match");
+    expect(current.clients).toHaveLength(0);
+    expect(writeMarketplaceCleanupReport).not.toHaveBeenCalled();
+  });
+
+  it("allows recovery to retry when writing the cleanup report fails", async () => {
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(snapshot);
+    vi.mocked(writeMarketplaceCleanupReport).mockImplementationOnce(() => {
+      throw new Error("report write failed");
+    });
+    const current = setup();
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    const runId = "11111111-1111-4111-8111-111111111111";
+    await expect(recoverMarketplaceRun(config, runId, current.dependencies))
+      .rejects.toThrow("report write failed");
+    await recoverMarketplaceRun(config, runId, current.dependencies);
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledTimes(2);
+  });
+
+  it("verifies and reports cleanup after an enrollment setup failure", async () => {
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(snapshot);
+    vi.mocked(enrollOperatorSession).mockRejectedValueOnce(new Error("enrollment failed"));
+    const current = setup();
+    await expect(prepareMarketplaceRun(
+      { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" }, emails, current.dependencies,
+    )).rejects.toThrow("enrollment failed");
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledOnce();
+  });
+
+  it("enrolls the promoter app session and verifies the event against its provenance", async () => {
+    const now = Date.now();
+    const appSnapshot = {
+      ...snapshot,
+      user_accounts: [{ id: accounts.promoter, account_type: "promoter" }],
+      performance_slots: [],
+    };
+    const eventId = "22222222-2222-4222-8222-222222222222";
+    const slotId = "33333333-3333-4333-8333-333333333333";
+    const runTitle: { value: string } = { value: "" };
+    const current = setup({
+      snapshot: appSnapshot,
+      rowsForSql: (sql) => {
+        if (sql.includes("enrollment_status")) return [{
+          user_id: accounts.promoter, enrolled_at: new Date(now), expires_at: new Date(now + 60000),
+        }];
+        if (sql.includes("run_records")) return [
+          { record_type: "events", record_id: eventId, event_id: eventId,
+            ...(sql.includes("created_by_session") ? { created_by_session: sessions.promoter } : {}) },
+          { record_type: "performance_slots", record_id: slotId, event_id: eventId,
+            ...(sql.includes("created_by_session") ? { created_by_session: sessions.promoter } : {}) },
+        ];
+        if (sql.startsWith("SELECT id::text, title")) return [
+          { id: eventId, title: runTitle.value, promoter_id: accounts.promoter },
+        ];
+        if (sql.startsWith("SELECT id::text, event_id")) return [{ id: slotId, event_id: eventId }];
+        return undefined;
+      },
+    });
+    current.fetcher.mockImplementation(async (input) => {
+      if (String(input).endsWith("/v1/metadata")) return Response.json(sourceMetadata());
+      if (String(input).endsWith("/v1/instance")) {
+        return Response.json({ object: "instance", environment_type: "development", id: "ins_test" });
+      }
+      if (String(input).endsWith(`/v1/sessions/${sessions.promoter}`)) return Response.json({
+        object: "session", id: sessions.promoter, user_id: accounts.promoter,
+        status: "active", actor: null, created_at: now - 1000,
+      });
+      throw new Error("Unexpected request");
+    });
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(appSnapshot);
+    const config = { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" };
+    const run = await preparePromoterAppRun(config, emails.promoter, sessions.promoter, now - 2000, current.dependencies);
+    expect(enrollOperatorSession).toHaveBeenCalledWith(expect.objectContaining({
+      HARMONISE_ENROLL_RUN_ID: run.runId,
+      HARMONISE_ENROLL_SESSION_ID: sessions.promoter,
+      HARMONISE_ENROLL_USER_ID: accounts.promoter,
+    }), current.dependencies);
+    expect(createMarketplaceTokenProvider).not.toHaveBeenCalled();
+    runTitle.value = `Maestro ${run.runId}`;
+    await verifyPromoterAppEvent(config, run, runTitle.value, current.dependencies);
+    await finishMarketplaceRun(config, run.runId, run.baseline, current.dependencies);
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a stale app session and cleans the run without enrolling it", async () => {
+    const now = Date.now();
+    const appSnapshot = {
+      ...snapshot,
+      user_accounts: [{ id: accounts.promoter, account_type: "promoter" }],
+      performance_slots: [],
+    };
+    const current = setup({ snapshot: appSnapshot });
+    current.fetcher.mockImplementation(async (input) => {
+      if (String(input).endsWith("/v1/metadata")) return Response.json(sourceMetadata());
+      if (String(input).endsWith("/v1/instance")) {
+        return Response.json({ object: "instance", environment_type: "development", id: "ins_test" });
+      }
+      return Response.json({
+        object: "session", id: sessions.promoter, user_id: accounts.promoter,
+        status: "active", actor: null, created_at: now - 60000,
+      });
+    });
+    vi.mocked(readMarketplaceCheckpoint).mockReturnValue(appSnapshot);
+    await expect(preparePromoterAppRun(
+      { ...env, HARMONISE_RUN_CHECKPOINT_DIRECTORY: "/private/test" },
+      emails.promoter, sessions.promoter, now - 2000, current.dependencies,
+    )).rejects.toThrow("not a fresh promoter session");
+    expect(enrollOperatorSession).not.toHaveBeenCalled();
+    expect(writeMarketplaceCleanupReport).toHaveBeenCalledOnce();
+  });
+
   it("uses the global fetch fallback for Hasura, Clerk and cleanup verification", async () => {
     const current = setup();
     vi.stubGlobal("fetch", current.fetcher);
@@ -303,6 +523,7 @@ describe("marketplace run lifecycle", () => {
           query: vi.fn(async (sql: string) => {
             client.queries.push(sql);
             if (sql.includes("current_setting('neon.project_id'")) return { rows: [connectedRow(role)] };
+            if (sql.includes("routine.prosrc")) return { rows: [lockRow] };
             if (sql.includes("public.user_accounts")) return { rows: [snapshot] };
             if (sql.includes("pg_role.rolsuper")) return { rows: [runtimePrivileges] };
             return { rows: [] };
@@ -347,6 +568,7 @@ describe("marketplace run lifecycle", () => {
         query: vi.fn(async (sql: string) => {
           client.queries.push(sql);
           if (sql.includes("current_setting('neon.project_id'")) return { rows: [connectedRow(role)] };
+          if (sql.includes("routine.prosrc")) return { rows: [lockRow] };
           if (sql.includes("pg_role.rolsuper")) return { rows: [runtimePrivileges] };
           if (sql.includes("public.user_accounts")) return { rows: [changed] };
           return { rows: [] };
@@ -486,7 +708,13 @@ describe("marketplace run lifecycle", () => {
 
     const changed = setup({ changedSnapshot: { events: [{ id: "foreign-event" }] } });
     await expect(prepareMarketplaceRun({ ...env }, emails, changed.dependencies))
-      .rejects.toThrow("Session enrollment changed application data.");
+      .rejects.toMatchObject({
+        message: "Marketplace setup failed and safe cleanup was blocked.",
+        errors: [
+          expect.objectContaining({ message: "Session enrollment changed application data." }),
+          expect.objectContaining({ message: "Run-scoped cleanup changed pre-existing test data." }),
+        ],
+      });
     expect(changed.clients.at(-1)?.end).toHaveBeenCalledOnce();
   });
 
@@ -565,7 +793,9 @@ describe("marketplace run lifecycle", () => {
   });
 
   it("replaces an existing run ID in the private environment file", async () => {
-    fs.readFileSync.mockReturnValueOnce("PRIVATE_TEST_SETTING=existing\nHARMONISE_ENROLL_RUN_ID=old\n");
+    fs.readFileSync.mockImplementation((path: unknown) =>
+      String(path).includes("1796680000000_run_completion_lock")
+        ? lockMigration : "PRIVATE_TEST_SETTING=existing\nHARMONISE_ENROLL_RUN_ID=old\n");
     const current = setup();
     const result = await prepareMarketplaceRun({ ...env }, emails, current.dependencies);
     expect(fs.writeFileSync).toHaveBeenCalledWith(
@@ -576,7 +806,9 @@ describe("marketplace run lifecycle", () => {
   });
 
   it("adds a line break before appending the run ID when needed", async () => {
-    fs.readFileSync.mockReturnValueOnce("PRIVATE_TEST_SETTING=existing");
+    fs.readFileSync.mockImplementation((path: unknown) =>
+      String(path).includes("1796680000000_run_completion_lock")
+        ? lockMigration : "PRIVATE_TEST_SETTING=existing");
     const current = setup();
     const result = await prepareMarketplaceRun({ ...env }, emails, current.dependencies);
     expect(fs.writeFileSync).toHaveBeenCalledWith(

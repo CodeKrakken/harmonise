@@ -1,5 +1,5 @@
 function:
-  name: invite_application
+  name: set_event_location
   schema: public
 configuration:
   exposed_as: mutation

@@ -27,11 +27,18 @@ select_permissions:
         - description
         - starts_at
         - location
+        - location_venue_id
+        - location_venue_name
+        - city
+        - postcode
+        - currency_code
+        - currency_symbol
         - ticket_price_pence
         - capacity
         - status
         - cancelled_at
         - status_before_cancellation
+        - draft_data
       filter:
         _or:
           - status:
@@ -50,11 +57,18 @@ select_permissions:
         - description
         - starts_at
         - location
+        - location_venue_id
+        - location_venue_name
+        - city
+        - postcode
+        - currency_code
+        - currency_symbol
         - ticket_price_pence
         - capacity
         - status
         - cancelled_at
         - status_before_cancellation
+        - draft_data
       filter:
         _or:
           - status:

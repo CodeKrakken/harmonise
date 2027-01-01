@@ -15,6 +15,7 @@ type EventFormProps = {
   promoter: LocalAccount;
   initialEvent?: LiveEvent;
   submitLabel?: string;
+  shared?: boolean;
   onSubmit: (
     event: Omit<
       LiveEvent,
@@ -78,6 +79,7 @@ function EventForm({
   promoter,
   initialEvent,
   submitLabel = "Publish event",
+  shared = false,
   onSubmit,
 }: EventFormProps) {
   const [slots, setSlots] = useState<FormSlot[]>(() =>
@@ -137,7 +139,7 @@ function EventForm({
       ),
       capacity: Number(readField(formData, "capacity")),
       slots: slots.map(({ id, existing }) =>
-        readSlot(formData, id, existing)),
+        readSlot(formData, id, existing, shared)),
     });
   }
 
@@ -262,7 +264,7 @@ function EventForm({
         slotId={id} number={index + 1}
         removable={slots.length > 1 &&
           (!existing || existing.status === "available")}
-        initialSlot={existing}
+        initialSlot={existing} shared={shared}
         onRemove={() => setSlots((current) =>
           current.filter((slot) => slot.id !== id))} />)}
       <button type="button" onClick={() => {

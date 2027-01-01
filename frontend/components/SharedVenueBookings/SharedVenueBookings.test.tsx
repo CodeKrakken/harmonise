@@ -27,7 +27,7 @@ const event: LiveEvent = {
   status: "open",
   slots: [{
     id: "22222222-2222-4222-8222-222222222222",
-    title: "Opening act", genre: "Soul", startTime: "19:30",
+    startTime: "19:30",
     durationMinutes: 45, financialTerms: { type: "no_guarantee" },
     status: "available",
   }],

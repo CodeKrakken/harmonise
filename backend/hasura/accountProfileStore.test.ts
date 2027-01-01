@@ -65,6 +65,8 @@ const venueProfile: VenueProfile = {
   additionalInfo: "",
   capacity: 120,
   address: "12 Rye Lane, London",
+  city: "London",
+  postcode: "SE15 5BU",
   facilities: ["PA", "Drum kit"],
 };
 
@@ -146,6 +148,8 @@ function profileRow(profile: Profile): Record<string, unknown> {
     venue_profile: [{
       capacity: profile.capacity,
       address: profile.address,
+      city: profile.city,
+      postcode: profile.postcode,
       facilities: profile.facilities,
     }],
   };

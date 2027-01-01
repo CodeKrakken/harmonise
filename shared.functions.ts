@@ -86,17 +86,17 @@ function formatFinancialTerms(
   }
 
   if (terms.type === "percentage_ticket_revenue") {
-    return `${terms.percentage}% of ticket revenue`;
+    return `${terms.percentage}% of ${terms.basis ? `${terms.basis} ` : ""}ticket revenue`;
   }
 
   if (terms.type === "door_split") {
-    return `${terms.bandPercentage}% door split`;
+    return `${terms.bandPercentage}% ${terms.basis ? `${terms.basis} ` : ""}door split`;
   }
 
   if (terms.type === "guaranteed_minimum_plus_percentage") {
     return (
       `£${(terms.minimumPence / 100).toFixed(2)} ` +
-      `guarantee + ${terms.percentage}%`
+      `guarantee + ${terms.percentage}%${terms.basis ? ` ${terms.basis}` : ""}`
     );
   }
 
@@ -120,11 +120,13 @@ function validateFinancialTerms(
     return ["Fixed fee cannot be negative."];
   }
 
-  if (
-    terms.type === "percentage_ticket_revenue" &&
-    !isPercentage(terms.percentage)
-  ) {
-    return ["Percentage must be between 0 and 100."];
+  if (terms.type === "percentage_ticket_revenue") {
+    if (terms.basis !== "gross" && terms.basis !== "net") {
+      return ["Choose gross or net."];
+    }
+    if (!isPercentage(terms.percentage)) {
+      return ["Percentage must be between 0 and 100."];
+    }
   }
 
   if (
@@ -137,6 +139,9 @@ function validateFinancialTerms(
   if (
     terms.type === "guaranteed_minimum_plus_percentage"
   ) {
+    if (terms.basis !== "gross" && terms.basis !== "net") {
+      return ["Choose gross or net."];
+    }
     if (
       !Number.isFinite(terms.minimumPence) ||
       terms.minimumPence < 0
@@ -190,14 +195,6 @@ function validateEvent(event: LiveEvent): string[] {
   }
 
   event.slots.forEach((slot) => {
-    if (!slot.title.trim()) {
-      errors.push("Add a performance slot title.");
-    }
-
-    if (!slot.genre.trim()) {
-      errors.push("Add a performance genre.");
-    }
-
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.startTime)) {
       errors.push("Enter a valid slot start time.");
     }
@@ -231,15 +228,18 @@ function isFinancialTerms(
   }
 
   if (value.type === "fixed_fee") {
-    return typeof value.amountPence === "number";
+    return typeof value.amountPence === "number" &&
+      (value.basis === undefined || value.basis === null);
   }
 
   if (value.type === "percentage_ticket_revenue") {
-    return typeof value.percentage === "number";
+    return typeof value.percentage === "number" &&
+      (value.basis === "gross" || value.basis === "net");
   }
 
   if (value.type === "door_split") {
-    return typeof value.bandPercentage === "number";
+    return typeof value.bandPercentage === "number" &&
+      (value.basis === undefined || value.basis === "gross" || value.basis === "net");
   }
 
   if (
@@ -247,11 +247,13 @@ function isFinancialTerms(
   ) {
     return (
       typeof value.minimumPence === "number" &&
-      typeof value.percentage === "number"
+      typeof value.percentage === "number" &&
+      (value.basis === "gross" || value.basis === "net")
     );
   }
 
-  return value.type === "no_guarantee";
+  return value.type === "no_guarantee" &&
+    (value.basis === undefined || value.basis === null);
 }
 
 const londonFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -353,7 +355,6 @@ function filterAvailableEvents(
   filters: EventFilters,
 ): LiveEvent[] {
   const location = filters.location?.trim().toLowerCase();
-  const genre = filters.genre?.trim().toLowerCase();
   const date = filters.date?.trim();
 
   return events.filter((event) =>
@@ -361,12 +362,6 @@ function filterAvailableEvents(
     event.slots.some((slot) => slot.status === "available") &&
     (!location ||
       event.location.toLowerCase().includes(location)) &&
-    (!genre ||
-      event.slots.some(
-        (slot) =>
-          slot.status === "available" &&
-          slot.genre.toLowerCase().includes(genre),
-      )) &&
     (!date || (
       Number.isFinite(Date.parse(event.startsAt)) &&
       londonDate(event.startsAt) === date

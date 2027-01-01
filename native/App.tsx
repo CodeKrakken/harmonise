@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  NativeModules,
   Platform,
   Pressable,
   ScrollView,
@@ -290,6 +291,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
     getToken: (options) => getTokenRef.current(options),
     isSessionActive: () => sessionActive.current,
     testOnlySession: testOnlySession === "true",
+    getApprovedSession: testOnlySession === "true"
+      ? () => NativeModules.HarmoniseControlledSession.getApprovedSession()
+      : undefined,
   }), [endpoint, userId]);
   getTokenRef.current = getToken;
   accountRef.current = account;
@@ -465,7 +469,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
                     return <EventsScreen account={account} backend={backend}
                       refreshVersion={eventsVersion} active={active}
                       onManageEvents={() => props.navigation.navigate("ManageEvents")}
-                      onApply={(eventId, slotId) => props.navigation.navigate("Apply", { eventId, slotId })} />;
+                      onApply={(eventId) => props.navigation.navigate("Apply", { eventId })} />;
                   }
                   if (account?.accountType === "venue") return <VenueBookingsScreen
                     key={`${account.id}:${account.accountType}`} account={account} backend={backend}
@@ -483,7 +487,7 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             <MainStack.Screen name="Events" options={{ title: "" }}>
               {({ navigation }) => <EventsScreen account={account} backend={backend} refreshVersion={eventsVersion}
                 onManageEvents={() => navigation.navigate("ManageEvents")}
-                onApply={(eventId, slotId) => navigation.navigate("Apply", { eventId, slotId })} />}
+                onApply={(eventId) => navigation.navigate("Apply", { eventId })} />}
             </MainStack.Screen>
             <MainStack.Screen name="ManageEvents">
               {({ route, navigation }) => {
@@ -517,9 +521,9 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
             </MainStack.Screen>
             <MainStack.Screen name="Apply" options={{ headerShown: false }}
               listeners={{ focus: () => setProfileFocused(false) }}>
-              {({ route, navigation }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}:${route.params.slotId}`}
+              {({ route, navigation }) => <ApplyScreen key={`${account?.id}:${route.params.eventId}`}
                 account={account} marketplace={backend.marketplace} eventId={route.params.eventId}
-                slotId={route.params.slotId} onMutationError={setEventError}
+                onMutationError={setEventError}
                 onMarketplaceChanged={() => setEventsVersion((value) => value + 1)} onCancel={() => navigation.goBack()} />}
             </MainStack.Screen>
             <MainStack.Screen name="Bookings">
@@ -561,6 +565,18 @@ function SignedInAccount({ endpoint, userId }: { endpoint: string; userId: strin
 
 function AuthenticatedApp({ endpoint }: { endpoint: string }) {
   const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
+  useEffect(() => {
+    if (testOnlySession !== "true") return;
+    const bridge = NativeModules.HarmoniseControlledSession as
+      { setSession: (user: string | null, session: string | null) => void } | undefined;
+    if (!bridge) return;
+    bridge.setSession(isLoaded && isSignedIn ? userId ?? null : null,
+      isLoaded && isSignedIn ? sessionId ?? null : null);
+    return () => bridge.setSession(null, null);
+  }, [isLoaded, isSignedIn, userId, sessionId]);
+  if (testOnlySession === "true" && !NativeModules.HarmoniseControlledSession) {
+    return <View style={styles.container}><Text>Controlled test session support is unavailable.</Text></View>;
+  }
   if (!isLoaded) {
     return <View style={styles.container}><ActivityIndicator color={colors.primary} accessibilityLabel="Loading authentication" /></View>;
   }

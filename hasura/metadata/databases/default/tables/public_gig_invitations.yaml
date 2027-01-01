@@ -1,0 +1,34 @@
+table:
+  name: gig_invitations
+  schema: public
+object_relationships:
+  - name: application
+    using:
+      manual_configuration:
+        remote_table:
+          name: gig_applications
+          schema: public
+        column_mapping:
+          id: id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - event_id
+        - slot_id
+        - offered_terms
+      filter:
+        _and:
+          - application:
+              event:
+                status:
+                  _neq: draft
+          - _or:
+              - application:
+                  band_id:
+                    _eq: X-Hasura-User-Id
+              - application:
+                  event:
+                    promoter_id:
+                      _eq: X-Hasura-User-Id

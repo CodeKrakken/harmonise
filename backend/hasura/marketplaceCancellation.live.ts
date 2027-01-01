@@ -51,8 +51,6 @@ function newEvent(): LiveEvent {
     status: "open",
     slots: [{
       id: randomUUID(),
-      title: "Test slot",
-      genre: "Test",
       startTime: "19:00",
       durationMinutes: 45,
       financialTerms: { type: "no_guarantee" },
@@ -67,8 +65,8 @@ async function fixture(kind: "application" | "invitation" | "venue") {
   const request = randomUUID();
   await storeFor("promoter").publish(event);
   if (kind === "invitation") {
-    await storeFor("band").apply(application, event.slots[0].id, "Test application");
-    await storeFor("promoter").invite(application);
+    await storeFor("band").applyToGig(application, event.id, "Test application");
+    await storeFor("promoter").inviteToSlot(application, event.slots[0].id, event.slots[0].financialTerms);
   }
   if (kind === "venue") {
     await storeFor("promoter").requestVenue(request, event.id, identities.venue.userId);
@@ -128,12 +126,12 @@ async function runCancellationRace(cancelFirst: boolean): Promise<void> {
     }
     if (cancelFirst) {
       expect((await call(first, "cancel_event", [event.id, sessionArgument("promoter")])).rowCount).toBe(1);
-      pending = call(second, "apply_to_slot", [
-        applicationId, event.slots[0].id, "Concurrent test", sessionArgument("band"),
+      pending = call(second, "apply_to_event", [
+        applicationId, event.id, "Concurrent test", sessionArgument("band"),
       ]);
     } else {
-      expect((await call(first, "apply_to_slot", [
-        applicationId, event.slots[0].id, "Concurrent test", sessionArgument("band"),
+      expect((await call(first, "apply_to_event", [
+        applicationId, event.id, "Concurrent test", sessionArgument("band"),
       ])).rowCount).toBe(1);
       pending = call(second, "cancel_event", [event.id, sessionArgument("promoter")]);
     }
@@ -185,6 +183,29 @@ afterAll(async () => {
 });
 
 describe("isolated Hasura marketplace permissions", () => {
+  it("applies to a gig and carries the invited slot and fee into the booking", async () => {
+    const event = newEvent();
+    const applicationId = randomUUID();
+    const promoter = storeFor("promoter");
+    const band = storeFor("band");
+    const venue = storeFor("venue");
+    const terms = { type: "percentage_ticket_revenue" as const, percentage: 30, basis: "net" as const };
+
+    await promoter.publish(event);
+    await band.applyToGig(applicationId, event.id, "Test application");
+    const application = (await band.getApplications()).find((row) => row.id === applicationId);
+    expect(application).toMatchObject({ eventId: event.id, status: "pending" });
+    expect(application).not.toHaveProperty("slotId");
+    expect((await venue.getApplications()).some((row) => row.id === applicationId)).toBe(false);
+
+    await promoter.inviteToSlot(applicationId, event.slots[0].id, terms);
+    const invitation = (await band.getApplications()).find((row) => row.id === applicationId)?.invitation;
+    expect(invitation).toMatchObject({ slotId: event.slots[0].id, offeredTerms: terms });
+    await band.respondToInvitation(applicationId, "accept");
+    expect((await band.getConfirmedBookings()).find((row) => row.eventId === event.id))
+      .toMatchObject({ slotId: event.slots[0].id, financialTerms: terms });
+  }, 180_000);
+
   it("shares published events, preserves participant history and denies unauthorized writes", async () => {
     const { event, application, request } = await fixture("invitation");
     const promoter = storeFor("promoter");
@@ -213,7 +234,7 @@ describe("isolated Hasura marketplace permissions", () => {
       .toMatchObject({ status: "cancelled", statusBeforeCancellation: "accepted" });
     await expect(promoter.cancel(event.id)).rejects.toThrow();
     const lateApplication = randomUUID();
-    await expect(band.apply(lateApplication, event.slots[0].id, "Too late")).rejects.toThrow();
+    await expect(band.applyToGig(lateApplication, event.id, "Too late")).rejects.toThrow();
     const lateRequest = randomUUID();
     await expect(promoter.requestVenue(lateRequest, event.id, identities.venue.userId)).rejects.toThrow();
 
@@ -239,8 +260,8 @@ describe("isolated Hasura marketplace permissions", () => {
     expect((await promoter.getEvents()).find((row) => row.id === event.id))
       .toMatchObject({ title: editedEvent.title, description: editedEvent.description });
 
-    await band.apply(application, event.slots[0].id, "Decline-path test");
-    await promoter.invite(application);
+    await band.applyToGig(application, event.id, "Decline-path test");
+    await promoter.inviteToSlot(application, event.slots[0].id, event.slots[0].financialTerms);
     await band.respondToInvitation(application, "decline");
     expect((await promoter.getApplications()).find((row) => row.id === application))
       .toMatchObject({ status: "declined" });

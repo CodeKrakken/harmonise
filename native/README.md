@@ -20,26 +20,64 @@ test-only provenance wrappers in this mode. Changing ticketing grants is
 disabled because no run-scoped grant cleanup is available.
 
 `backend.marketplace` uses Hasura for event, slot, application, invitation,
-booking, venue availability and venue request operations. Cancellation requires
-the corresponding test-only migration and metadata. The Events screen shows
-open events with available slots and their promoters, refreshing on focus and
-after relevant changes. Promoters can create events and manage their own open events and
-slots through the authenticated marketplace adapter. The native marketplace
-screens have not been verified against live services.
-Slot titles and genres are hidden in the native interface. New slots use the
-temporary values `Slot` and `Unspecified` to satisfy existing backend validation;
-editing existing slots preserves their stored values. Other clients may display
-or filter using these values.
+booking, venue availability and venue request operations. Promoters can save
+incomplete private gig drafts, reopen them and publish once the required fields
+are complete. Draft data is visible only to its creating promoter.
+Slot titles and genres are not part of the shared event model. Legacy local
+event snapshots are normalized when read or saved.
+Booking slot titles are removed by migration `179676`; deploy its metadata and
+matching clients together, because older clients still request that column.
+The removed titles cannot be recovered by rolling the migration back.
+The native marketplace screens have not been verified against live services.
+The gig editor uses the location Worker for venue, city and postcode suggestions.
+Venue owners can supply city and postcode in their profiles; selecting one fills
+and locks those gig fields. Saved gig locations are snapshots and do not update
+automatically if a venue later changes its profile. Suggestions are UK-only and may be incomplete or
+approximate. The database currently assigns GBP to any entered non-empty city;
+it does not verify that a manually entered city is in the UK or that a postcode
+matches it. The native editor checks manually entered postcodes against the
+Worker before publishing and asks for confirmation if the Worker cannot suggest
+the entered city. A suggestion is approximate, not proof of a match; incomplete
+drafts can still be saved. Other clients and direct API calls do not perform this
+check. The location migration, metadata and Worker venue route must be
+deployed together before this integration works against Hasura.
+On the restricted test source, gig location writes require an enrolled
+controlled-test session; ordinary sessions cannot execute the location mutation.
+Venue profile updates are disabled in controlled-test mode and the test runtime
+does not have venue-profile write privileges, so venue locations must be
+populated separately there.
 Date-time displays use `HH:mm, Day dd/mm/yy` in London time. Per-location time
 zones are not yet available because events do not store a time zone. Date-only
 availability and time-only slot values retain their original formats.
 Slot end times are calculated from the stored start time and duration, wrapping
 past midnight; the event editor still accepts durations in minutes.
-Bands can apply to available slots and review applications and invitations;
-promoters can review applications to their events and invite applicants.
-An invitation can only be sent for an existing pending application, and the
-backend permits only one application per band and slot, even if it is declined.
-Only one invitation can be active per slot.
+Bands apply to gigs without seeing slots or advertised deals. Promoters choose
+an available slot and a deal for each invitation; bands see that offer before
+accepting. Only one application per band and gig and one active invitation per
+slot are allowed. Offers can use fixed fees, ticket percentages, a guarantee
+plus percentage, a door split or no guarantee. Percentage deals record gross or net as a label; no revenue or
+deduction calculation is performed. Older percentage deals are migrated as gross.
+New or changed percentage deals require a gross/net selection. Existing door
+splits with no recorded basis remain unspecified until their terms change.
+Incomplete drafts can leave that selection empty; migrations `179672`,
+`179673`, and `179675` must be applied before using this version of the editor.
+
+The `179665`–`179668` migrations require a backup and coordinated deployment
+of the matching metadata and clients. They remove slot titles and genres, and
+delete legacy slot-specific applications not linked to confirmed bookings;
+confirmed booking history is retained. The migrations cannot restore deleted
+data. Controlled-test application records must be cleaned up before migration;
+the test-only `179669` through `179671` migrations and their metadata are required
+for draft, application and location operations in controlled mode.
+The shared-backend web screens use gig applications and per-invitation offers;
+private draft management remains available in the native app only. Older
+clients using slot-based mutations must be updated before deployment.
+The local preview discards unconfirmed legacy slot applications when its
+application store is read; confirmed bookings and their terms are retained.
+Migration `179677` separates invitations into their own table and cannot be
+rolled back automatically. It refuses to run on a controlled-test database
+until its provenance, cancellation and cleanup safeguards are updated for
+the new table. Do not deploy the migration or matching clients independently.
 Bands and promoters can view confirmed bookings from accepted invitations,
 including the agreed booking snapshot and current event and counterpart profile
 details. Pull down to refresh. Cancelled bookings remain in booking history and are not shown on
@@ -73,7 +111,7 @@ as those fields do not exist on promoter or venue profiles.
 The dashboard header provides profile access and an account menu with sign-out.
 When Profile is opened from an application form, Dashboard returns to that form.
 Its reputation button opens Reviews when the account has reviews. Bands have a
-filterable gigs feed with expandable cards containing slot and application
+filterable gigs feed with expandable cards containing gig and application
 details. Promoters can open event management, Applications or Invitations in
 the dashboard; venues can open Events or booking requests. Venue-to-promoter
 invitations are not supported and are not shown. Promoter and venue dashboard
@@ -210,41 +248,53 @@ uses the real sign-in screen, checks the expected account, restarts the app,
 checks the account again, and signs out. The band flow also exercises
 read-only marketplace screens. The three role flows have passed on the emulator
 against the isolated backend using manually supplied device codes. The flows do
-not create or clean up marketplace records.
+not create or clean up marketplace records. **Authenticated flows are currently
+blocked:** Maestro can persist evaluated passwords and verification codes in
+diagnostics. Do not run these flows directly to bypass the runner.
 
 Install Maestro CLI 2.14.0, a compatible Node.js version, and Android SDK
 platform-tools. Start an emulator and install the preserved test APK above.
-Create the ignored, owner-only file `native/.env.maestro.local` with the
-passwords of the existing isolated Clerk Development fixture accounts (do not
-put them in chat or commit them):
+When authenticated execution is made safe, fixture passwords can be entered
+into the runner's one-time local password prompt. Do not put them in chat or
+commit them. Alternatively, create the
+ignored, owner-only file `native/.env.maestro.local` with the passwords of the
+existing isolated Clerk Development fixture accounts:
 
 ```dotenv
 HARMONISE_TEST_BAND_PASSWORD=<band fixture password>
 HARMONISE_TEST_PROMOTER_PASSWORD=<promoter fixture password>
 HARMONISE_TEST_VENUE_PASSWORD=<venue fixture password>
-HARMONISE_MAIL_GOOGLE_CLIENT_ID=<Google desktop OAuth client ID>
-HARMONISE_MAIL_GOOGLE_CLIENT_SECRET=<Google desktop OAuth client secret>
-HARMONISE_MAIL_MICROSOFT_CLIENT_ID=<Microsoft public-client application ID>
-HARMONISE_MAESTRO_CLERK_SENDER=<exact sender email address of the Clerk device-verification messages>
 ```
 
 Set its permissions with `chmod 600 native/.env.maestro.local`. Alternatively,
 set those variables in the local environment; environment values take
-precedence. The runner reads the fixture emails and isolated-service
+precedence. Missing passwords are prompted for after isolated-service and
+fixture-account verification. The runner reads fixture emails and isolated-service
 verification credentials from owner-only `frontend/.env.test.local`. It
 verifies the approved Clerk fixture identities and Neon test branch before
 running authenticated flows. It does not create, change or reset accounts.
 
-Device-verification codes are entered manually by default. Set
+The blocked authentication path uses manual device-verification codes by
+default. Once it is made safe, set
 `HARMONISE_MAESTRO_MANUAL_CODE=YES` to make that explicit in the command.
-When Clerk
-requests a device code, open the printed one-time localhost URL and enter the
+When Clerk requests a device code, its existing prompt opens a one-time
+localhost URL for entering the
 code from the corresponding fixture inbox. The code is not printed or saved
 by the prompt; do not share the URL or put the code in chat. The page expires
 after fifteen minutes. This option still uses the real sign-in screen and all
 isolated-environment checks.
 
-#### One-time mailbox authorization
+#### Optional mailbox authorization
+
+Manual verification does not require OAuth. To use mailbox polling instead,
+add these settings to the owner-only file described above:
+
+```dotenv
+HARMONISE_MAIL_GOOGLE_CLIENT_ID=<Google desktop OAuth client ID>
+HARMONISE_MAIL_GOOGLE_CLIENT_SECRET=<Google desktop OAuth client secret>
+HARMONISE_MAIL_MICROSOFT_CLIENT_ID=<Microsoft public-client application ID>
+HARMONISE_MAESTRO_CLERK_SENDER=<exact Clerk verification sender address>
+```
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), select or create
    a project and enable **Gmail API** under APIs & Services. Configure its OAuth
@@ -302,57 +352,62 @@ npm --prefix native run test:maestro:offline
 MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/bin/maestro check-syntax native/.maestro/*.yaml
 ```
 
-The suite is discovered in this order: signed-out launch and registration
-smoke tests, Band authentication/profile/application/ticket/review flows,
-Promoter authentication/event/application/venue/ticket/review flows, Venue
-authentication/availability/history/ticket/review flows, and role-restriction
-and authentication-recovery flows. An authenticated run signs in once per
-role flow, restores session after app restart, executes that flow, and signs
-out before switching roles. Clerk device verification pauses at a local
-manual-code prompt and does not continue until the code is entered.
+The default selection lists the signed-out smoke tests, three authentication
+flows and then the role-specific flows in the order defined by the runner.
+Authenticated selections currently fail before emulator checks, credential
+access or prompts because secret-safe diagnostics are not implemented.
 
-Mutation flows use the runner-generated `MAESTRO_TEST_RUN_LABEL` and cancel
-events or actions created in the same flow where supported. Profile editing
-is cancelled after validation. Application, venue, ticket and review mutations
-remain guarded by run-owned fixture records and disposable-live lifecycle
-prerequisites; do not execute them until fresh Clerk sessions and operator
-enrollment are available for the run. No flow deletes records owned outside
-the current run, and no fallback injects a session or changes permissions.
+The complete suite is **blocked**, including its default command. The runner
+refuses `band-application-actions` and `promoter-event-create-cancel` because
+they can write without verified run ownership and cleanup. It also refuses
+`profile-edit-band` and `promoter-event-validation`: although intended as
+validation tests, they tap Save or Publish without a safe recovery mechanism
+if a write occurs. The YAML files remain available for future integration;
+never run them directly with Maestro.
 
-For the complete suite, from the repository root:
+The other marketplace flows currently inspect screens or edit unsaved drafts;
+their names do not imply that applications, invitations, bookings, tickets or
+reviews are created. The runner checks a reviewed fingerprint for every YAML
+file and runs private copies of the reviewed flows. A changed, added or missing
+flow is refused until its actions and subflows are reviewed and the safety
+inventory is updated. This review must account for the pinned APK's actual
+behavior, not just the flow name.
+
+For the two signed-out smoke tests, from the repository root:
 
 ```sh
 export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb -s emulator-5554 install -r native/builds/harmonise-test-release.apk
-HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY HARMONISE_MAESTRO_MANUAL_CODE=YES npm --prefix native run test:maestro
+HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm --prefix native run test:maestro -- auth-validation registration-navigation
 ```
 
 The current verified test APK is
 `native/builds/harmonise-test-release.apk` with SHA-256
-`79495a4805793c24c70c3ba3c59a3705b7cdaefb5d2612ed7b1796f72682df0f`.
+`1bc618860609e91672bac593d38a7a7761195e255ac3b2e4ffe0d1aea924a372`.
 
-The default runs the two smoke tests followed by all three role flows. To run
-only the smoke tests, append `-- auth-validation registration-navigation`;
-to run a role, append `-- auth-band`, `-- auth-promoter` or `-- auth-venue`.
-Smoke tests expect the app to be signed out. The role flows do not require a
-manual emulator sign-in.
+Selecting any authenticated or otherwise blocked flow, including as part of
+the default suite, fails before authentication. Smoke tests expect the app to
+be signed out.
 Set `ANDROID_SERIAL` for a different emulator and `MAESTRO_CLI` if Maestro is
 not at `~/.maestro/bin/maestro`. The runner only accepts emulator serials,
 requires explicit confirmation and checks the SHA-256 of both the local and
 installed APK against the specifically reviewed test artifact. That artifact
 embeds the isolated `harmonise-test.hasura.app` endpoint and the existing
-Clerk Development publishable key. It is an older build, so passing these
-flows does not verify changes made since that APK was built. A new APK must
-be independently reviewed for its bundled endpoint and Clerk instance before
-updating the runner's pinned hash. Do not run these flows directly against an
-unverified build.
+Clerk Development publishable key. Changes made after the APK was built are
+not covered by its verification. A new APK must be independently reviewed for
+its bundled endpoint and Clerk instance before updating the runner's pinned
+hash. Do not run these flows directly against an unverified build.
 
-Maestro analytics are disabled. Passwords are passed to Maestro in its process
-environment, not in command-line arguments. The runner captures its output and
+Maestro analytics are disabled. The currently blocked authentication path
+passes passwords to Maestro in its process environment, not in command-line
+arguments. The runner captures its output and
 puts debug logs, hierarchies and screenshots in an owner-only temporary
 directory, which it deletes after each flow. These artifacts may contain
-passwords and account information; an interrupted or forcibly killed process
+passwords, verification codes and account information: Maestro serializes
+evaluated input text even when the command has a label. Thus authenticated
+flows do not yet meet a requirement that credentials never be logged. An
+interrupted or forcibly killed process
 may leave a `harmonise-maestro-private-*` directory in the system temporary
 directory. Inspect and securely remove any such remnants. Other processes
 running as the same OS user may be able to read process environments or files.
@@ -361,8 +416,8 @@ For local failure diagnosis, set `HARMONISE_MAESTRO_KEEP_FAILED_ARTIFACTS=YES`;
 the runner reports the private directory rather than deleting it on failure.
 Inspect it locally and remove it afterward; never share the artifacts.
 
-When Clerk requests device verification, the runner polls the authorized
-fixture inbox for a new message from the configured sender, addressed to that
+The currently blocked optional mailbox path polls the authorized fixture inbox
+for a new message from the configured sender, addressed to that
 fixture and sent and received after the sign-in attempt (allowing the mail
 timestamp's one-second precision). Duplicate messages with the same code are
 accepted; conflicting codes are rejected. A previously rejected code is not
@@ -382,12 +437,24 @@ and rerun the suite; investigate emulator resource pressure or restart the
 emulator if it recurs. The flows intentionally do not dismiss system errors
 or clear app data.
 
-The requested authenticated marketplace mutation suite is not implemented. It needs
-verified automated test-account login, fresh independently verified and operator-enrolled
-Clerk sessions, and run-scoped fixture setup and cleanup before mutations can
-be tested safely. The controlled-test mode currently disables profile writes.
-The runner does not yet create a controlled-test APK or enroll the actual
-sessions established by the app; existing backend-only sessions are not a
-substitute. The default pinned APK does not enable controlled-test mode.
+The requested authenticated marketplace mutation suite is not implemented. The
+installed APK does not enable controlled-test mutation routing. A build with
+controlled routing enabled is rejected unless it uses the exact isolated Hasura
+endpoint and approved Clerk Development instance; production builds also reject
+that mode. The runner cannot yet establish and enroll the actual fresh Clerk
+sessions used by the app or invoke the existing operator lifecycle for
+UI-created records. The backend lifecycle optionally persists a private
+baseline and verified cleanup report when `HARMONISE_RUN_CHECKPOINT_DIRECTORY`
+points to an owner-only directory outside the repository. Its
+`recoverMarketplaceRun` function requires explicit operator confirmation and
+reuses the existing provenance-checked cleanup. This checkpoint support is not
+integrated with the Android runner or validated against live services; a
+partially linked checkpoint must be investigated rather than bypassed.
+Run creation and recovery also require the deployed `begin_operation` function
+to match the reviewed run-completion lock migration exactly; its deployment
+has not been verified. This lock makes run closure wait for in-flight writes.
+An event title or cancellation is not proof of ownership or deletion. Profile
+writes are disabled in controlled-test mode and need a separate safe strategy.
+Backend-only enrolled sessions are not a substitute for the app's sessions.
 See [disposable live fixtures](../docs/test-fixtures/disposable-live.md);
 do not bypass those guards or use unowned records for UI tests.

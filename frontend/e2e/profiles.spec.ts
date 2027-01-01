@@ -1214,6 +1214,7 @@ async function createEvent(
     arrangement: string;
     fixedFee?: string;
     revenuePercentage?: string;
+    percentageBasis?: "gross" | "net";
     guaranteedMinimum?: string;
     capacity?: string;
     startsAt?: string;
@@ -1246,6 +1247,8 @@ async function createEvent(
   if (options.revenuePercentage) {
     await page.getByLabel("Revenue percentage (%)")
       .fill(options.revenuePercentage);
+    await page.getByLabel("Percentage basis")
+      .selectOption(options.percentageBasis ?? "gross");
   }
 
   await page.getByRole("button", { name: "Publish event" }).click();
@@ -1943,8 +1946,9 @@ test("promoters can publish the remaining financial arrangements", async ({
     title: "Ticket Revenue Night",
     arrangement: "percentage_ticket_revenue",
     revenuePercentage: "30",
+    percentageBasis: "gross",
   });
-  await expect(page.getByText("30% of ticket revenue"))
+  await expect(page.getByText("30% of gross ticket revenue"))
     .toBeVisible();
 
   await createEvent(page, {
@@ -1952,8 +1956,9 @@ test("promoters can publish the remaining financial arrangements", async ({
     arrangement: "guaranteed_minimum_plus_percentage",
     guaranteedMinimum: "25",
     revenuePercentage: "40",
+    percentageBasis: "gross",
   });
-  await expect(page.getByText("£25.00 guarantee + 40%"))
+  await expect(page.getByText("£25.00 guarantee + 40% gross"))
     .toBeVisible();
 
   await createEvent(page, {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import type { ConfirmedBooking, GigApplication, LiveEvent, LocalAccount, Profile } from "../shared.types";
+import type { ConfirmedBooking, GigApplication, GigDraft, LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { ApplicationsScreen } from "./ApplicationsScreen";
 import { EmptyGigTumbleweed } from "./EmptyGigTumbleweed";
@@ -14,12 +14,12 @@ import { Button, colors, themeStyles } from "./theme";
 
 type Backend = Pick<ReturnType<typeof createNativeBackend>, "getAllProfiles"> & {
   marketplace: Pick<ReturnType<typeof createNativeBackend>["marketplace"],
-    "getEvents" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "invite" | "respondToInvitation">;
+    "getEvents" | "getDrafts" | "getApplications" | "getConfirmedBookings" | "publish" | "edit" | "cancel" | "saveDraft" | "publishDraft" | "inviteToSlot" | "respondToInvitation">;
 };
 type Filter = "Draft" | "Published" | "Completed" | "Cancelled";
 type Resource<T> = { status: "loaded"; value: T } | { status: "error"; message: string };
 type Data = {
-  events: LiveEvent[]; applications: Resource<GigApplication[]>;
+  events: LiveEvent[]; drafts: GigDraft[]; applications: Resource<GigApplication[]>;
   bookings: Resource<ConfirmedBooking[]>; profiles: Resource<Profile[]>;
 };
 type State = { accountId?: string; backend?: Backend } & (
@@ -55,6 +55,9 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   const [selectedFilters, setSelectedFilters] = useState<Filter[]>(filters);
   const [selectedId, setSelectedId] = useState<string>();
   const [editingEvent, setEditingEvent] = useState<LiveEvent>();
+  const [editingDraft, setEditingDraft] = useState<GigDraft>();
+  const [cancelDraftId, setCancelDraftId] = useState<string>();
+  const [draftCancelling, setDraftCancelling] = useState(false);
   const [creation, setCreation] = useState<{ accountId: string; backend: Backend }>();
   const [editorBusy, setEditorBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -70,7 +73,8 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     return () => { mounted.current = false; };
   }, []);
   useEffect(() => {
-    setSelectedFilters(filters); setSelectedId(undefined); setEditingEvent(undefined); setCreation(undefined); setEditorBusy(false); setNotice("");
+    setSelectedFilters(filters); setSelectedId(undefined); setEditingEvent(undefined); setEditingDraft(undefined);
+    setCancelDraftId(undefined); setDraftCancelling(false); setCreation(undefined); setEditorBusy(false); setNotice("");
   }, [accountId, backend]);
   useEffect(() => {
     if (!focused || !accountId) return;
@@ -78,15 +82,17 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
     setState({ status: "loading", accountId, backend });
     void Promise.all([
       backend.marketplace.getEvents(),
+      backend.marketplace.getDrafts(),
       Promise.allSettled([
         backend.marketplace.getApplications(), backend.marketplace.getConfirmedBookings(), backend.getAllProfiles(),
       ]),
-    ]).then(([events, [applications, bookings, profiles]]) => {
+    ]).then(([events, drafts, [applications, bookings, profiles]]) => {
       if (!activeRequest) return;
       const ownedEvents = events.filter((event) => event.promoterId === accountId);
       const ownedIds = new Set(ownedEvents.map((event) => event.id));
       setState({ status: "loaded", accountId, backend, data: {
         events: ownedEvents,
+        drafts: drafts.filter((draft) => draft.promoterId === accountId),
         applications: resource(applications, (items) => items.filter((application) => ownedIds.has(application.eventId)),
           "Could not load applications."),
         bookings: resource(bookings, (items) => items.filter((booking) => booking.promoterId === accountId &&
@@ -107,10 +113,12 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
   const data = current && state.status === "loaded" ? state.data : undefined;
   const visible = data?.events.filter((event) => selectedFilters.some((filter) => event.status === statuses[filter]))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
+  const visibleDrafts = data?.drafts.filter((draft) =>
+    selectedFilters.includes(draft.status === "draft" ? "Draft" : "Cancelled")) ?? [];
   const errors = data && [data.applications, data.bookings, data.profiles]
     .filter((item) => item.status === "error");
   const creating = creation?.accountId === accountId && creation.backend === backend;
-  const editing = current && editingEvent?.promoterId === accountId;
+  const editing = current && (editingEvent?.promoterId === accountId || editingDraft?.promoterId === accountId);
   const editorOpen = creating || editing;
   const isCurrentAccount = () => identity.current.accountId === accountId && identity.current.backend === backend;
 
@@ -123,6 +131,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
           onPress={() => {
             setSelectedId(undefined);
             setEditingEvent(undefined);
+            setEditingDraft(undefined);
             setSelectedFilters((previous) => previous.includes(item)
               ? previous.filter((filter) => filter !== item) : [...previous, item]);
           }} />
@@ -137,6 +146,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
             if (editorOpen) {
               setCreation(undefined);
               setEditingEvent(undefined);
+              setEditingDraft(undefined);
               return;
             }
             setSelectedId(undefined);
@@ -177,7 +187,61 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         </Text>)}
         <Button color={colors.card} title="Retry gig details" onPress={() => setAttempt((value) => value + 1)} />
       </View>}
-      {data && !creating && selectedFilters.length > 0 && visible.length === 0 && <EmptyGigTumbleweed active={focused} />}
+      {data && !creating && selectedFilters.length > 0 && visible.length === 0 && visibleDrafts.length === 0 && <EmptyGigTumbleweed active={focused} />}
+      {data && visibleDrafts.map((draft) => {
+        const title = draft.data.title.trim() || "Untitled draft";
+        const date = draft.data.dateParts;
+        const dateSummary = date.day && date.month && date.year
+          ? `${date.day}/${date.month}/${date.year}` : "Date TBC";
+        if (editingDraft?.id === draft.id) return <View key={draft.id} style={styles.card}>
+          <EventEditor account={account} marketplace={backend.marketplace} initialDraft={editingDraft} focused={focused} inline
+            onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
+            onCancel={() => setEditingDraft(undefined)}
+            onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
+            onSaved={(message) => {
+              if (!isCurrentAccount()) return;
+              onMarketplaceChanged();
+              if (mounted.current) { setEditingDraft(undefined); setNotice(message); setAttempt((value) => value + 1); }
+            }} />
+        </View>;
+        const expanded = selectedId === draft.id;
+        return <View key={draft.id} style={styles.card}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Open gig ${title}`}
+            accessibilityState={{ expanded }} style={styles.summary}
+            onPress={() => setSelectedId((previous) => previous === draft.id ? undefined : draft.id)}>
+            <View style={styles.statusRow}><Text style={[styles.status, { color: statusColors[draft.status] }]}>
+              {labels[draft.status]}
+            </Text></View>
+            <View style={styles.summaryRow}>
+              <Text style={[themeStyles.text, styles.summaryText]}>{dateSummary}</Text>
+              <Text style={[themeStyles.text, styles.summaryRight]}>{draft.data.location.trim() || "Venue TBC"}</Text>
+            </View>
+            <Text style={[themeStyles.text, styles.heading]}>{title}</Text>
+          </Pressable>
+          {expanded && <View style={styles.details}>
+            {!!draft.data.description && <Text style={themeStyles.text}>{draft.data.description}</Text>}
+            {draft.status === "draft" && (cancelDraftId === draft.id ? <>
+              <Text style={themeStyles.text}>Cancel this draft?</Text>
+              <Button color={colors.primary} title="Confirm" disabled={draftCancelling} onPress={() => {
+                if (draftCancelling) return;
+                setDraftCancelling(true);
+                void backend.marketplace.cancel(draft.id).then(() => {
+                  if (isCurrentAccount()) {
+                    onMarketplaceChanged();
+                    if (mounted.current) { setCancelDraftId(undefined); setNotice("Draft cancelled."); setAttempt((value) => value + 1); }
+                  }
+                }).catch((cause: unknown) => {
+                  if (isCurrentAccount()) onMutationError(cause instanceof Error ? cause.message : "Could not cancel draft.");
+                }).finally(() => { if (mounted.current && isCurrentAccount()) setDraftCancelling(false); });
+              }} />
+              <Button color={colors.card} title="Keep" disabled={draftCancelling} onPress={() => setCancelDraftId(undefined)} />
+            </> : <>
+              <Button color={colors.primary} title="Edit" onPress={() => { setEditingDraft(draft); setSelectedId(undefined); }} />
+              <Button color={colors.card} title="Cancel" onPress={() => setCancelDraftId(draft.id)} />
+            </>)}
+          </View>}
+        </View>;
+      })}
       {data && visible.map((event) => {
         const applications = data.applications.status === "loaded"
           ? data.applications.value.filter((application) => application.eventId === event.id) : undefined;
@@ -188,7 +252,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
             ? data.profiles.value.find((profile) => profile.id === event.venueId && profile.accountType === "venue")?.name
             : undefined) ?? "Venue unavailable"
           : undefined;
-        const location = event.location.trim();
+        const location = event.location?.trim() ?? "";
         const venueSummary = [venue, location].filter(Boolean).join(", ") || "Venue TBC";
         const expanded = selectedId === event.id;
         const hasCancellation = !!event.cancelledAt && Number.isFinite(Date.parse(event.cancelledAt));

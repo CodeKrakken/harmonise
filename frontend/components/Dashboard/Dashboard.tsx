@@ -134,7 +134,7 @@ function Dashboard({
     const bookedSlots = new Set(
       acceptedApplications.map(
         (application) =>
-          `${application.eventId}:${application.slotId}`,
+          `${application.eventId}:${application.booking?.slotId}`,
       ),
     );
     const eventListings = events.map((event) => ({
@@ -193,7 +193,6 @@ function Dashboard({
               {upcoming.map((booking) => (
                 <li key={booking.id}>
                   <strong>{booking.eventTitle}</strong>
-                  <span>{booking.slotTitle}</span>
                   <time dateTime={booking.startsAt}>
                     {new Date(booking.startsAt)
                       .toLocaleDateString("en-GB", {
@@ -250,7 +249,6 @@ function Dashboard({
               {past.map((booking) => (
                 <li key={booking.id}>
                   <strong>{booking.eventTitle}</strong>
-                  <span>{booking.slotTitle}</span>
                 </li>
               ))}
             </ul>

@@ -15,6 +15,7 @@ import { sampleProfiles } from "../../../shared.data";
 import type {
   ConfirmedBooking,
   EventFilters,
+  FinancialTerms,
   GigApplication,
   LocalAccount,
   LiveEvent,
@@ -26,6 +27,7 @@ import type {
 import { EventForm } from "../EventForm/EventForm";
 import { TicketOrderForm } from "../TicketOrderForm/TicketOrderForm";
 import { reviewFields } from "../reviewFields";
+import { InvitationForm } from "../SharedEventsPage/SharedEventsPage";
 
 const eventStore = createEventStore(
   window.localStorage,
@@ -110,7 +112,7 @@ function EventsPage({
       )
       .map(
         (application) =>
-          `${application.eventId}:${application.slotId}`,
+          `${application.eventId}:${application.booking?.slotId}`,
       ),
   );
   const eventsWithBookings = events.map((event) => ({
@@ -497,20 +499,18 @@ function EventsPage({
     }
   }
 
-  function applyForSlot(
+  function applyForGig(
     applicant: LocalAccount,
     event: LiveEvent,
-    slot: LiveEvent["slots"][number],
   ) {
     try {
       applicationStore.submit({
         event,
-        slot,
         applicant,
         message: "",
       });
       setApplications(applicationStore.getAll());
-      setNotice(`Application sent for ${slot.title}.`);
+      setNotice(`Application sent for ${event.title}.`);
     } catch (error) {
       setNotice(
         error instanceof Error
@@ -524,12 +524,15 @@ function EventsPage({
     promoter: LocalAccount,
     application: GigApplication,
     event: LiveEvent,
+    offer: { slotId: string; terms: FinancialTerms },
   ) {
     try {
       const invited = applicationStore.invite({
         applicationId: application.id,
         promoter,
         event,
+        slotId: offer.slotId,
+        offeredTerms: offer.terms,
       });
       setApplications(applicationStore.getAll());
       setNotice(`Invitation sent to ${invited.bandName}.`);
@@ -606,8 +609,8 @@ function EventsPage({
       setApplications(applicationStore.getAll());
       setNotice(
         decision === "accept"
-          ? `Booking confirmed for ${slot.title}.`
-          : `Invitation declined for ${slot.title}.`,
+          ? `Booking confirmed for ${slot.startTime}.`
+          : `Invitation declined for ${slot.startTime}.`,
       );
     } catch (error) {
       setNotice(
@@ -1011,7 +1014,6 @@ function EventsPage({
                         <ul>
                           {event.slots.map((slot) => (
                             <li key={slot.id}>
-                              {slot.title} · {slot.genre} ·{" "}
                               {slot.startTime} ·{" "}
                               {formatFinancialTerms(
                                 slot.financialTerms,
@@ -1081,19 +1083,6 @@ function EventsPage({
             })
           }
         />
-        <label htmlFor="filter-genre">
-          Filter by genre
-        </label>
-        <input
-          id="filter-genre"
-          value={filters.genre ?? ""}
-          onChange={(change) =>
-            setFilters({
-              ...filters,
-              genre: change.target.value,
-            })
-          }
-        />
         <label htmlFor="filter-date">
           Filter by date
         </label>
@@ -1152,56 +1141,40 @@ function EventsPage({
                         ? "general admission" : "tickets"} · {event.capacity} capacity
                   </p>
                   <ul>
-                    {event.slots.map((slot) => {
+                    {event.slots.map((slot) => (
+                        <li key={slot.id}>
+                          <span>{slot.startTime} · {formatFinancialTerms(slot.financialTerms)}</span>
+                        </li>
+                    ))}
+                  </ul>
+                  {currentAccount?.accountType === "band" && (() => {
                       const bandApplication =
                         currentAccount?.accountType === "band"
                           ? applications.find(
                               (application) =>
                                 application.eventId === event.id &&
-                                application.slotId === slot.id &&
                                 application.bandId ===
                                   currentAccount.id,
                             )
                           : undefined;
-
-                      return (
-                        <li key={slot.id}>
-                          <span>
-                            {slot.title} · {slot.genre} ·{" "}
-                            {slot.startTime} ·{" "}
-                            {formatFinancialTerms(
-                              slot.financialTerms,
-                            )}
-                          </span>
-                          {currentAccount?.accountType ===
-                            "band" &&
-                            slot.status === "available" &&
-                            (bandApplication ? (
+                      return bandApplication ? (
                               <span>
                                 {bandApplication.status === "pending"
                                   ? "Application pending"
                                   : bandApplication.status === "invited"
                                     ? "Invitation sent"
-                                    : "Application declined"}
+                                    : bandApplication.status === "accepted"
+                                      ? "Booking confirmed" : "Application declined"}
                               </span>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  applyForSlot(
-                                    currentAccount,
-                                    event,
-                                    slot,
-                                  )
-                                }
+                                onClick={() => applyForGig(currentAccount, event)}
                               >
-                                Apply for {slot.title}
+                                Apply for {event.title}
                               </button>
-                            ))}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            );
+                  })()}
                   {renderTickets(event)}
                 </article>
               );
@@ -1243,42 +1216,22 @@ function EventsPage({
                     (item) =>
                       item.id === application.eventId,
                   );
-                  const slot = event?.slots.find(
-                    (item) => item.id === application.slotId,
-                  );
-
-                  if (!event || !slot) {
+                  if (!event) {
                     return (
                       <li
                         key={application.id}
                         role="alert"
                       >
-                        This application refers to an
-                        unavailable event or performance
-                        slot.
+                        This application refers to an unavailable event.
                       </li>
                     );
                   }
-
-                  const invitationPending =
-                    promoterApplications.some(
-                      (item) =>
-                        item.status === "invited" &&
-                        item.eventId === event.id &&
-                        item.slotId === slot.id,
-                    );
-                  const canInvite =
-                    application.status === "pending" &&
-                    event.status === "open" &&
-                    slot.status === "available" &&
-                    !invitationPending;
 
                   return (
                     <li key={application.id}>
                       <strong>{application.bandName}</strong>
                       <span>
-                        {" "}applied for {slot.title} at{" "}
-                        {event.title}
+                        {" "}applied for {event.title}
                       </span>
                       <p>
                         {application.status === "pending"
@@ -1311,24 +1264,15 @@ function EventsPage({
                               }
                             />
                             Select application from{" "}
-                            {application.bandName} for{" "}
-                            {slot.title}
+                            {application.bandName} for {event.title}
                           </label>
-                          {canInvite && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                inviteApplication(
-                                  currentAccount,
-                                  application,
-                                  event,
-                                )
-                              }
-                            >
-                              Invite {application.bandName} for{" "}
-                              {slot.title}
-                            </button>
-                          )}
+                          {event.status === "open" && <InvitationForm
+                            application={application}
+                            event={event}
+                            applications={promoterApplications}
+                            disabled={false}
+                            onInvite={(offer) => inviteApplication(currentAccount, application, event, offer)}
+                          />}
                           <button
                             type="button"
                             onClick={() =>
@@ -1363,10 +1307,10 @@ function EventsPage({
                   (item) => item.id === application.eventId,
                 );
                 const slot = event?.slots.find(
-                  (item) => item.id === application.slotId,
+                  (item) => item.id === application.invitation?.slotId,
                 );
 
-                if (!event || !slot) {
+                if (!event || !slot || !application.invitation) {
                   return (
                     <li
                       key={application.id}
@@ -1382,9 +1326,9 @@ function EventsPage({
                 return (
                   <li key={application.id}>
                     <p>
-                      {event.title} · {slot.title} ·{" "}
+                      {event.title} · {slot.startTime} ·{" "}
                       {formatFinancialTerms(
-                        slot.financialTerms,
+                        application.invitation.offeredTerms,
                       )}
                     </p>
                     <button
@@ -1399,7 +1343,7 @@ function EventsPage({
                         )
                       }
                     >
-                      Accept invitation for {slot.title}
+                      Accept invitation for {slot.startTime}
                     </button>
                     <button
                       type="button"
@@ -1413,7 +1357,7 @@ function EventsPage({
                         )
                       }
                     >
-                      Decline invitation for {slot.title}
+                      Decline invitation for {slot.startTime}
                     </button>
                   </li>
                 );
@@ -1433,7 +1377,6 @@ function EventsPage({
               {visibleBookings.map((booking) => (
                 <li key={booking.id}>
                   <strong>{booking.eventTitle}</strong>
-                  <span> · {booking.slotTitle}</span>
                   <p>{booking.bandName}</p>
                   <p>
                     {formatLondonEventTime(booking.startsAt)}

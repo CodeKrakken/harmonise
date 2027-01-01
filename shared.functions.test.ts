@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   filterAvailableEvents,
+  isFinancialTerms,
   londonWallTime,
+  validateFinancialTerms,
   validateProfile,
 } from "./shared.functions";
 import type {
@@ -76,8 +78,6 @@ const gig: LiveEvent = {
   slots: [
     {
       id: "slot-1",
-      title: "Opening act",
-      genre: "Soul",
       startTime: "19:30",
       durationMinutes: 45,
       financialTerms: {
@@ -193,27 +193,17 @@ describe("filterAvailableEvents", () => {
     ).toEqual([gig]);
   });
 
-  it("matches location, genre and date together", () => {
+  it("matches location and date together", () => {
     const otherDate = {
       ...gig,
       id: "event-other-date",
       startsAt: "2027-03-14T19:00:00.000Z",
     };
-    const otherGenre = {
-      ...gig,
-      id: "event-other-genre",
-      slots: gig.slots.map((slot) => ({
-        ...slot,
-        genre: "Jazz",
-      })),
-    };
-
     expect(
       filterAvailableEvents(
-        [gig, otherDate, otherGenre],
+        [gig, otherDate],
         {
           location: "camden",
-          genre: "sOuL",
           date: "2027-02-14",
         },
       ),
@@ -264,7 +254,7 @@ describe("filterAvailableEvents", () => {
     });
   });
 
-  it("excludes events without an available matching genre", () => {
+  it("excludes events without an available slot", () => {
     const unavailableGenre = {
       ...gig,
       slots: gig.slots.map((slot) => ({
@@ -274,9 +264,7 @@ describe("filterAvailableEvents", () => {
     };
 
     expect(
-      filterAvailableEvents([unavailableGenre], {
-        genre: "soul",
-      }),
+      filterAvailableEvents([unavailableGenre], {}),
     ).toEqual([]);
   });
 
@@ -287,5 +275,31 @@ describe("filterAvailableEvents", () => {
         { date: "2027-02-14" },
       ),
     ).toEqual([]);
+  });
+});
+
+
+describe("financial percentage basis", () => {
+  it.each(["gross", "net"] as const)("accepts %s for percentage terms", (basis) => {
+    expect(isFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis })).toBe(true);
+    expect(isFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis })).toBe(true);
+    expect(validateFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis })).toEqual([]);
+    expect(validateFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis })).toEqual([]);
+  });
+
+  it("rejects missing or invalid percentage basis", () => {
+    expect(isFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25 })).toBe(false);
+    expect(isFinancialTerms({ type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 10, basis: "other" })).toBe(false);
+    expect(validateFinancialTerms({ type: "percentage_ticket_revenue", percentage: 25, basis: undefined } as never))
+      .toContain("Choose gross or net.");
+  });
+
+  it("allows absent or null basis only for fixed and no-guarantee terms", () => {
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000 })).toBe(true);
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000, basis: null })).toBe(true);
+    expect(isFinancialTerms({ type: "fixed_fee", amountPence: 5000, basis: "gross" })).toBe(false);
+    expect(isFinancialTerms({ type: "no_guarantee" })).toBe(true);
+    expect(isFinancialTerms({ type: "no_guarantee", basis: null })).toBe(true);
+    expect(isFinancialTerms({ type: "no_guarantee", basis: "net" })).toBe(false);
   });
 });

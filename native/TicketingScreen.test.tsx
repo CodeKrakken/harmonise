@@ -48,7 +48,7 @@ const receipt: SharedTicketReservation = {
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot", slotTitle: "Opening", promoterId: promoter.id, bandId: band.id,
+  slotId: "slot", promoterId: promoter.id, bandId: band.id,
   bandName: band.username, startsAt: event.startsAt, financialTerms: { type: "no_guarantee" },
   status: "confirmed", confirmedAt: event.startsAt,
 };

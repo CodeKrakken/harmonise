@@ -7,7 +7,6 @@ import { filterAvailableEvents } from "../shared.functions";
 import type { LiveEvent, LocalAccount, Profile } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { formatDateTime } from "./formatDateTime";
-import { formatSlotFee } from "./formatSlotFee";
 import { formatSlotEndTime, formatSlotTime } from "./formatSlotTime";
 
 type NativeBackend = ReturnType<typeof createNativeBackend>;
@@ -24,7 +23,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
   account: LocalAccount | undefined;
   backend: EventsBackend;
   onManageEvents?: () => void;
-  onApply?: (eventId: string, slotId: string) => void;
+  onApply?: (eventId: string) => void;
   refreshVersion?: number;
   active?: boolean;
 }) {
@@ -43,7 +42,10 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
     setState({ status: "loading", accountId });
     void (async () => {
       try {
-        const events = filterAvailableEvents(await backend.marketplace.getEvents(), {});
+        const allEvents = await backend.marketplace.getEvents();
+        const events = account?.accountType === "band"
+          ? allEvents.filter((event) => event.status === "open")
+          : filterAvailableEvents(allEvents, {});
         if (!active) return;
         const profiles = events.length ? await backend.getAllProfiles() : [];
         if (active) setState({ status: "loaded", accountId, events, profiles });
@@ -58,7 +60,7 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
       }
     })();
     return () => { active = false; };
-  }, [account?.id, backend, focused, attempt, refreshVersion]);
+  }, [account?.id, account?.accountType, backend, focused, attempt, refreshVersion]);
 
   const current = account && state.accountId === account.id;
   return (
@@ -86,20 +88,17 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
                 <Text style={[themeStyles.text, styles.centred]}>{formatDateTime(event.startsAt)}</Text>
                 <Text style={[themeStyles.text, styles.centred]}>{event.location}</Text>
                 <Text style={[themeStyles.text, styles.centred]}>Promoter: {promoter?.name || "Promoter profile unavailable"}</Text>
-                <View style={styles.slots}>
+                {account?.accountType !== "band" && <View style={styles.slots}>
                   {slots.map((slot) => {
                     const details = <>
                       <Text style={[themeStyles.text, styles.centred]}>{slot.startTime}</Text>
                       <Text style={[themeStyles.text, styles.centred]}>- {formatSlotEndTime(slot)}</Text>
-                      <Text style={[themeStyles.text, styles.centred]}>
-                        {formatSlotFee(slot.financialTerms)}
-                      </Text>
                     </>;
                     return <View key={slot.id} style={styles.slotColumn}>
                       {slots.length === 1
                         ? <View style={styles.slot}>{details}</View>
                         : <Pressable accessibilityRole="radio"
-                            accessibilityLabel={`${formatSlotTime(slot)}, ${formatSlotFee(slot.financialTerms)}`}
+                            accessibilityLabel={formatSlotTime(slot)}
                             accessibilityState={{ selected: selected?.id === slot.id }}
                             style={[styles.slot, selected?.id === slot.id && styles.selectedSlot]}
                             onPress={() => setSelectedSlots((previous) => ({ ...previous, [event.id]: slot.id }))}>
@@ -107,9 +106,9 @@ function EventsScreen({ account, backend, onManageEvents, onApply, refreshVersio
                           </Pressable>}
                     </View>;
                   })}
-                </View>
-                {account?.accountType === "band" && onApply && selected &&
-                  <Button color={colors.primary} title="Apply" onPress={() => onApply(event.id, selected.id)} />}
+                </View>}
+                {account?.accountType === "band" && onApply &&
+                  <Button color={colors.primary} title="Apply" onPress={() => onApply(event.id)} />}
               </View>
             );
           })

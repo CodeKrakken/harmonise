@@ -75,6 +75,8 @@ function ProfileView({ profile, onEdit }: { profile: Profile; onEdit: () => void
       {profile.accountType === "venue" && <>
         <Text style={themeStyles.text}>Capacity: {profile.capacity || "Not provided"}</Text>
         <Text style={themeStyles.text}>Address: {profile.address || "Not provided"}</Text>
+        <Text style={themeStyles.text}>City: {profile.city || "Not provided"}</Text>
+        <Text style={themeStyles.text}>Postcode: {profile.postcode || "Not provided"}</Text>
         <Text style={themeStyles.text}>Facilities: {profile.facilities.join(", ") || "Not listed"}</Text>
       </>}
       <Button color={colors.primary} title="Edit profile" onPress={onEdit} />
@@ -126,6 +128,7 @@ function ProfileEditor({
         technicalDetails: draft.technicalDetails.trim() };
     } else if (draft.accountType === "venue") {
       updated = { ...draft, ...commonFields, capacity: Number(capacity), address: draft.address.trim(),
+        city: (draft.city ?? "").trim(), postcode: (draft.postcode ?? "").trim(),
         facilities: lines(facilities) };
       if (updated.capacity > 0 && !Number.isInteger(updated.capacity)) issues.push("Venue capacity must be a whole number.");
     } else {
@@ -186,6 +189,8 @@ function ProfileEditor({
         {draft.accountType === "venue" && <>
           {field("Capacity", capacity, setCapacity, { keyboardType: "numeric" })}
           {field("Street address", draft.address, (value) => setDraft((current) => current.accountType === "venue" ? { ...current, address: value } : current))}
+          {field("Venue city", draft.city ?? "", (value) => setDraft((current) => current.accountType === "venue" ? { ...current, city: value } : current))}
+          {field("Venue postcode", draft.postcode ?? "", (value) => setDraft((current) => current.accountType === "venue" ? { ...current, postcode: value } : current))}
           <Text style={themeStyles.text}>Enter one facility per line.</Text>
           {field("Facilities", facilities, setFacilities, { multiline: true })}
         </>}

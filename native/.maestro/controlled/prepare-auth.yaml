@@ -1,0 +1,21 @@
+appId: com.codekrakken.harmonise
+name: Prepare a signed-out controlled session
+---
+- launchApp
+- extendedWaitUntil:
+    visible: 'CREATE AN ACCOUNT|SIGN OUT|START OVER'
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "SIGN OUT"
+    commands:
+      - tapOn: "SIGN OUT"
+- runFlow:
+    when:
+      visible: "START OVER"
+    commands:
+      - tapOn: "START OVER"
+- extendedWaitUntil:
+    visible: "CREATE AN ACCOUNT"
+    timeout: 60000
+- stopApp

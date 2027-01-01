@@ -5,9 +5,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { ConfirmedBooking, LiveEvent, LocalAccount } from "../shared.types";
 import type { createNativeBackend } from "./backend";
 import { ManageEventsScreen } from "./ManageEventsScreen";
+import { checkManualLocation } from "./locationService";
 import { Button } from "./theme";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("./locationService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./locationService")>(),
+  checkManualLocation: vi.fn(),
+}));
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
   ActivityIndicator: "ActivityIndicator", Button: "Button", ScrollView: "ScrollView",
@@ -22,20 +27,23 @@ const event: LiveEvent = {
   id: "event-1", promoterId: promoter.id, title: "Existing event", description: "Live music",
   startsAt: "2030-07-01T18:00:00.000Z", location: "London", ticketPricePence: 1000,
   capacity: 100, status: "open", slots: [{
-    id: "slot-1", title: "Headliner", genre: "Jazz", startTime: "20:00",
+    id: "slot-1", startTime: "20:00",
     durationMinutes: 45, status: "available", financialTerms: { type: "fixed_fee", amountPence: 5000 },
   }],
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot-1", slotTitle: "Headliner", promoterId: promoter.id, bandId: "band",
+  slotId: "slot-1", promoterId: promoter.id, bandId: "band",
   bandName: "Confirmed Band", startsAt: event.startsAt, financialTerms: event.slots[0].financialTerms,
   status: "confirmed", confirmedAt: event.startsAt,
 };
 const marketplace = {
   getEvents: vi.fn<() => Promise<LiveEvent[]>>(),
+  getDrafts: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["getDrafts"]>(),
   getConfirmedBookings: vi.fn<() => Promise<ConfirmedBooking[]>>(),
   publish: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publish"]>(),
+  saveDraft: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["saveDraft"]>(),
+  publishDraft: vi.fn<ReturnType<typeof createNativeBackend>["marketplace"]["publishDraft"]>(),
   edit: vi.fn<(event: LiveEvent) => Promise<void>>(),
   cancel: vi.fn<(eventId: string) => Promise<void>>(),
 };
@@ -46,9 +54,13 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(checkManualLocation).mockResolvedValue({ city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£" });
   marketplace.getEvents.mockResolvedValue([event]);
+  marketplace.getDrafts.mockResolvedValue([]);
   marketplace.getConfirmedBookings.mockResolvedValue([]);
   marketplace.publish.mockResolvedValue(undefined);
+  marketplace.saveDraft.mockResolvedValue(undefined);
+  marketplace.publishDraft.mockResolvedValue(undefined);
   marketplace.edit.mockResolvedValue(undefined);
   marketplace.cancel.mockResolvedValue(undefined);
 });
@@ -80,7 +92,8 @@ async function fillEvent(): Promise<void> {
   await enter("Event title", "New event");
   await enter("Description", "A night of music");
   await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
-  await enter("Location", "Manchester");
+  await enter("City", "Manchester");
+  await enter("Postcode", "M1 1AE");
   await enter("Ticket price (GBP)", "12.50");
   await enter("Capacity", "200");
   await enter("Slot 1 start hour", "19");
@@ -90,6 +103,112 @@ async function fillEvent(): Promise<void> {
 }
 
 describe("native promoter event management", () => {
+  it("keeps the editor open without publishing when location validation fails", async () => {
+    vi.mocked(checkManualLocation).mockRejectedValue(new Error("Location search is unavailable. Try again."));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(content()).toContain("Location search is unavailable");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Save draft");
+    expect(marketplace.saveDraft).toHaveBeenCalledOnce();
+  });
+
+  it("unblocks the editor if the location lookup times out", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(checkManualLocation).mockImplementation((_city, _postcode, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }));
+      await render();
+      await press("Create event");
+      await fillEvent();
+      await press("Publish event");
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(content()).toContain("Location check timed out");
+      expect(marketplace.publish).not.toHaveBeenCalled();
+      expect(renderer?.root.findByProps({ title: "Publish event" }).props.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a manual city and postcode mismatch returned by the location API", async () => {
+    vi.mocked(checkManualLocation).mockRejectedValue(new Error("The city and postcode do not match"));
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(content()).toContain("city and postcode do not match");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+  });
+
+  it("saves the canonical city and postcode returned by the location API", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({
+      city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+    });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      location: "Manchester",
+      locationDetails: expect.objectContaining({
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+      }),
+    }));
+  });
+
+  it("uses the currency returned for a manually entered city and postcode", async () => {
+    vi.mocked(checkManualLocation).mockResolvedValue({
+      city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+    });
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await press("Publish event");
+    expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+      ticketPricePence: 1250,
+      locationDetails: {
+        city: "Manchester", postcode: "M1 1AE", currencyCode: "GBP", currencySymbol: "£",
+      },
+      slots: [expect.objectContaining({
+        financialTerms: { type: "fixed_fee", amountPence: 12500 },
+      })],
+    }));
+  });
+
+  it("publishes the selected venue and its city, postcode and currency", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      new Response(JSON.stringify({ results: String(input).includes("/venues?")
+        ? [{ id: "venue", name: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS",
+          currencyCode: "GBP", currencySymbol: "£" }] : [] }), { status: 200 }));
+    try {
+      await render();
+      await press("Create event");
+      await fillEvent();
+      await enter("Venue", "Belfast");
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      await press("Belfast Stage — Belfast, BT1 5GS");
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" })).toBeDefined();
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" })).toBeDefined();
+      const mutedCurrencySymbols = renderer?.root.findAllByType("Text").filter((node) =>
+        node.props.children === "£" && node.props.style?.color === "#B3B3B3");
+      expect(mutedCurrencySymbols).toHaveLength(2);
+      await press("Publish event");
+      expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
+        location: "Belfast Stage", locationDetails: { venueId: "venue", venueName: "Belfast Stage",
+          city: "Belfast", postcode: "BT1 5GS", currencyCode: "GBP", currencySymbol: "£" },
+      }));
+    } finally {
+      fetcher.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("opens only the selected owned event and links its workflows", async () => {
     const onViewApplications = vi.fn();
     const onViewBookings = vi.fn();
@@ -296,14 +415,15 @@ describe("native promoter event management", () => {
     await enter("Slot 2 duration (minutes)", "60");
     await pressOption("Slot 2: Percentage ticket sales");
     await enter("Slot 2 percentage", "55");
+    await pressOption("Slot 2 gross ticket revenue");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledOnce();
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       promoterId: promoter.id, title: "New event", startsAt: "2030-07-01T18:00:00.000Z",
       ticketPricePence: 1250, capacity: 200,
       slots: [
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
-        expect.objectContaining({ title: "Slot", genre: "Unspecified", status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55 } }),
+        expect.objectContaining({ status: "available", financialTerms: { type: "fixed_fee", amountPence: 12500 } }),
+        expect.objectContaining({ status: "available", financialTerms: { type: "percentage_ticket_revenue", percentage: 55, basis: "gross" } }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();
@@ -333,8 +453,8 @@ describe("native promoter event management", () => {
   });
 
   it.each([
-    ["Percentage ticket sales", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5 }],
-    ["Fee plus percentage ticket sales", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20 }],
+    ["Percentage ticket sales", "15.5", { type: "percentage_ticket_revenue", percentage: 15.5, basis: "gross" }],
+    ["Fee plus percentage ticket sales", "20", { type: "guaranteed_minimum_plus_percentage", minimumPence: 5000, percentage: 20, basis: "gross" }],
   ])("publishes the %s financial arrangement", async (label, percentage, terms) => {
     await render();
     await press("Create event");
@@ -342,9 +462,25 @@ describe("native promoter event management", () => {
     await pressOption(`Slot 1: ${label}`);
     if (percentage) await enter("Slot 1 percentage", percentage);
     if (label === "Fee plus percentage ticket sales") await enter("Slot 1 guaranteed minimum (GBP)", "50");
+    await pressOption("Slot 1 gross ticket revenue");
     await press("Publish event");
     expect(marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
       slots: [expect.objectContaining({ financialTerms: terms })],
+    }));
+  });
+
+  it("requires a percentage basis to publish but allows saving an incomplete draft", async () => {
+    await render();
+    await press("Create event");
+    await fillEvent();
+    await pressOption("Slot 1: Percentage ticket sales");
+    await enter("Slot 1 percentage", "30");
+    await press("Publish event");
+    expect(content()).toContain("Choose gross or net ticket revenue.");
+    expect(marketplace.publish).not.toHaveBeenCalled();
+    await press("Save draft");
+    expect(marketplace.saveDraft).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      slots: [expect.objectContaining({ basis: "", arrangement: "percentage_ticket_revenue" })],
     }));
   });
 
@@ -392,8 +528,8 @@ describe("native promoter event management", () => {
     expect(marketplace.edit).toHaveBeenCalledWith(expect.objectContaining({
       id: event.id, title: "Updated event", startsAt: event.startsAt,
       slots: [
-        expect.objectContaining({ id: "slot-1", title: "Headliner", genre: "Jazz", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
-        expect.objectContaining({ id: "slot-2", title: "Booked", genre: "Jazz", status: "filled" }),
+        expect.objectContaining({ id: "slot-1", financialTerms: { type: "fixed_fee", amountPence: 7500 } }),
+        expect.objectContaining({ id: "slot-2", status: "filled" }),
       ],
     }));
     expect(onEventChanged).toHaveBeenCalledOnce();

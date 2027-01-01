@@ -1,4 +1,16 @@
 - function:
+    name: test_apply_to_slot
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_invite_application
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
     name: test_publish_event
     schema: public
   configuration: { exposed_as: mutation, session_argument: hasura_session }
@@ -6,6 +18,24 @@
     - role: user
 - function:
     name: test_edit_event
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_save_event_draft
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_set_event_location
+    schema: public
+  configuration: { exposed_as: mutation, session_argument: hasura_session }
+  permissions:
+    - role: user
+- function:
+    name: test_publish_event_draft
     schema: public
   configuration: { exposed_as: mutation, session_argument: hasura_session }
   permissions:
@@ -23,13 +53,13 @@
   permissions:
     - role: user
 - function:
-    name: test_apply_to_slot
+    name: test_apply_to_event
     schema: public
   configuration: { exposed_as: mutation, session_argument: hasura_session }
   permissions:
     - role: user
 - function:
-    name: test_invite_application
+    name: test_invite_to_slot
     schema: public
   configuration: { exposed_as: mutation, session_argument: hasura_session }
   permissions:

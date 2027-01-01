@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       VITE_CLERK_PUBLISHABLE_KEY: ""
@@ -21,6 +21,11 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Install native dependencies for native tests
+        run: npm ci --prefix native
+      - name: Test location service
+        run: npm --prefix location-service test
+      - run: npm ci --prefix native
       - run: npm run build
       - run: npm run test:coverage
       - run: npm run native:test

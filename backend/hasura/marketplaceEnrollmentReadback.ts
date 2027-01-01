@@ -1,10 +1,10 @@
 import pg from "pg";
 import type { AccountType } from "../../shared.types";
-import { EXISTING_TEST_IDENTITY } from "./disposableLedger";
-import { databaseUrl, verifyNeonTarget, verifyOperatorRole } from "./operatorSessionEnrollment";
+import { EXISTING_TEST_IDENTITY } from "./disposableLedger.ts";
+import { databaseUrl, verifyNeonTarget, verifyOperatorRole } from "./operatorSessionEnrollment.ts";
 import type { EnrollmentDependencies } from "./operatorSessionEnrollment";
 import type { SessionIdentity } from "./marketplaceSessions";
-import { IDENTITY_SQL } from "./verifiedDatabase";
+import { IDENTITY_SQL } from "./verifiedDatabase.ts";
 
 const roles: AccountType[] = ["band", "promoter", "venue"];
 const STATUS_SQL = `SELECT user_id, enrolled_at, expires_at

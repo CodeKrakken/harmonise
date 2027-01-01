@@ -61,8 +61,6 @@ const event: LiveEvent = {
   status: "completed",
   slots: [{
     id: "slot-1",
-    title: "Opening act",
-    genre: "Soul",
     startTime: "19:30",
     durationMinutes: 45,
     financialTerms: {
@@ -79,7 +77,6 @@ const booking: ConfirmedBooking = {
   eventId: event.id,
   eventTitle: event.title,
   slotId: "slot-1",
-  slotTitle: "Opening act",
   promoterId: promoter.id,
   bandId: band.id,
   bandName: band.username,
@@ -96,7 +93,7 @@ const booking: ConfirmedBooking = {
 const acceptedApplication: GigApplication = {
   id: booking.applicationId,
   eventId: event.id,
-  slotId: booking.slotId,
+  invitation: { id: booking.applicationId, eventId: event.id, slotId: booking.slotId, offeredTerms: booking.financialTerms },
   bandId: band.id,
   bandName: band.username,
   message: "",
@@ -151,6 +148,11 @@ describe("createReviewStore", () => {
       "live-music-applications",
       JSON.stringify([acceptedApplication]),
     );
+  });
+
+  it("allows reviews for bookings without slot labels", () => {
+    expect(createReviewStore(localStorage).submit(submission(band, promoter.id)))
+      .toMatchObject({ bookingId: booking.id, reviewerId: band.id, revieweeId: promoter.id });
   });
 
   it("allows one reciprocal promoter–venue review per completed event without a band booking", () => {

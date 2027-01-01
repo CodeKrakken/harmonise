@@ -1,6 +1,6 @@
-import { assertMatchingDatabaseIdentity } from "./disposableTarget";
+import { assertMatchingDatabaseIdentity } from "./disposableTarget.ts";
 import type { DatabaseTarget } from "./disposableTarget";
-import { refuseUnpreparedLiveTests } from "./isolatedTestGuard";
+import { refuseUnpreparedLiveTests } from "./isolatedTestGuard.ts";
 
 type IdentityRow = {
   project: string | null;

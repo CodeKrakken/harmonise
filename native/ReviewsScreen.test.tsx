@@ -29,7 +29,7 @@ const event: LiveEvent = {
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot", slotTitle: "Opening", promoterId: promoter.id, bandId: band.id, venueId: venue.id,
+  slotId: "slot", promoterId: promoter.id, bandId: band.id, venueId: venue.id,
   bandName: "The Band", startsAt: event.startsAt, financialTerms: { type: "no_guarantee" },
   status: "confirmed", confirmedAt: event.startsAt,
 };

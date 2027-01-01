@@ -1,0 +1,3 @@
+ALTER TABLE public.confirmed_bookings DROP CONSTRAINT confirmed_bookings_percentage_basis_valid;
+ALTER TABLE public.gig_applications DROP CONSTRAINT gig_applications_percentage_basis_valid;
+ALTER TABLE public.performance_slots DROP CONSTRAINT performance_slots_percentage_basis_valid;

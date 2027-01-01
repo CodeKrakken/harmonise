@@ -30,12 +30,14 @@ const terms: FinancialTerms[] = [
   {
     type: "percentage_ticket_revenue",
     percentage: 30,
+    basis: "gross",
   },
   { type: "door_split", bandPercentage: 60 },
   {
     type: "guaranteed_minimum_plus_percentage",
     minimumPence: 3000,
     percentage: 40,
+    basis: "gross",
   },
   { type: "no_guarantee" },
 ];
@@ -53,9 +55,7 @@ const event: LiveEvent = {
   status: "open",
   slots: terms.map((financialTerms, index) => ({
     id: `slot-${index}`,
-    title: `Act ${index}`,
-    genre: "Soul",
-    startTime: "19:30",
+    startTime: `19:${30 + index}`,
     durationMinutes: 45,
     financialTerms,
     status: "available",
@@ -107,16 +107,23 @@ function applicationFor(
   return {
     id,
     eventId: promoterEvent.id,
-    slotId: promoterEvent.slots[0].id,
     bandId: applicant.id,
     bandName: applicant.username,
     message: "We would love to play.",
     status,
     createdAt: "2027-01-01T12:00:00.000Z",
     ...(status === "invited"
-      ? { invitedAt: "2027-01-02T12:00:00.000Z" }
+      ? { invitedAt: "2027-01-02T12:00:00.000Z",
+        invitation: { id, eventId: promoterEvent.id, slotId: promoterEvent.slots[0].id,
+          offeredTerms: promoterEvent.slots[0].financialTerms } }
       : {}),
   };
+}
+
+async function fillInvitation(user: ReturnType<typeof userEvent.setup>, bandName: string) {
+  const form = within(screen.getByRole("form", { name: `Invitation for ${bandName}` }));
+  await user.selectOptions(form.getByLabelText("Slot"), promoterEvent.slots[0].id);
+  await user.type(form.getByLabelText("Fee (£)"), "50");
 }
 
 function acceptedApplicationFor(
@@ -130,7 +137,7 @@ function acceptedApplicationFor(
   return {
     id,
     eventId: event.id,
-    slotId: slot.id,
+    invitation: { id, eventId: event.id, slotId: slot.id, offeredTerms: slot.financialTerms },
     bandId: applicant.id,
     bandName: applicant.username,
     message: "",
@@ -144,7 +151,6 @@ function acceptedApplicationFor(
       eventId: event.id,
       eventTitle: event.title,
       slotId: slot.id,
-      slotTitle: slot.title,
       promoterId: event.promoterId,
       bandId: applicant.id,
       bandName: applicant.username,
@@ -207,14 +213,6 @@ function fillNewEventForm(): void {
   fireEvent.change(
     screen.getByLabelText("Capacity"),
     { target: { value: "100" } },
-  );
-  fireEvent.change(
-    screen.getByLabelText("Slot title"),
-    { target: { value: "Opening act" } },
-  );
-  fireEvent.change(
-    screen.getByLabelText("Genre"),
-    { target: { value: "Soul" } },
   );
   fireEvent.change(
     screen.getByLabelText("Slot start time"),
@@ -976,7 +974,6 @@ describe("EventsPage", () => {
     const application = {
       id: "application-1",
       eventId: promoterEvent.id,
-      slotId: promoterEvent.slots[0].id,
       bandId: bandAccount.id,
       bandName: bandAccount.username,
       message: "We would love to play.",
@@ -1013,7 +1010,7 @@ describe("EventsPage", () => {
     });
     expect(inbox).toHaveTextContent("The Night Owls");
     expect(inbox).toHaveTextContent("North Star Sessions");
-    expect(inbox).toHaveTextContent("Act 0");
+    expect(inbox).toHaveTextContent("19:30");
     expect(inbox).toHaveTextContent("Pending");
     expect(inbox).not.toHaveTextContent("Other Band");
   });
@@ -1028,7 +1025,7 @@ describe("EventsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("reports applications that refer to unavailable slots", () => {
+  it("discards unconfirmed legacy slot applications", () => {
     localStorage.setItem(
       "live-music-events",
       JSON.stringify([{
@@ -1054,10 +1051,8 @@ describe("EventsPage", () => {
       <EventsPage currentAccount={promoterAccount} />,
     );
 
-    expect(screen.getByRole("alert"))
-      .toHaveTextContent(
-        "This application refers to an unavailable event or performance slot.",
-      );
+    expect(screen.getByText("No applications received yet.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("live-music-applications") ?? "[]")).toEqual([]);
   });
 
   it("asks signed-out users to sign in as a promoter", () => {
@@ -1095,7 +1090,7 @@ describe("EventsPage", () => {
       screen.getAllByText(/Fixed fee £50.00/),
     ).toHaveLength(3);
     expect(
-      screen.getAllByText(/30% of ticket revenue/),
+      screen.getAllByText(/30% of gross ticket revenue/),
     ).toHaveLength(3);
     expect(
       screen.getAllByText(/60% door split/),
@@ -1164,10 +1159,6 @@ describe("EventsPage", () => {
       screen.getByLabelText("Filter by location"),
       "camden",
     );
-    await user.type(
-      screen.getByLabelText("Filter by genre"),
-      "soul",
-    );
     fireEvent.change(
       screen.getByLabelText("Filter by date"),
       { target: { value: "2027-02-14" } },
@@ -1180,13 +1171,13 @@ describe("EventsPage", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Apply for Act 0",
+        name: "Apply for North Star Sessions",
       }),
     );
 
     expect(
       screen.getByRole("status"),
-    ).toHaveTextContent("Application sent for Act 0.");
+    ).toHaveTextContent("Application sent for North Star Sessions.");
     expect(
       screen.getByText("Application pending"),
     ).toBeInTheDocument();
@@ -1236,7 +1227,7 @@ describe("EventsPage", () => {
     render(<EventsPage currentAccount={bandAccount} />);
     await user.click(
       screen.getByRole("button", {
-        name: "Apply for Act 0",
+        name: "Apply for North Star Sessions",
       }),
     );
 
@@ -1259,7 +1250,7 @@ describe("EventsPage", () => {
     render(<EventsPage currentAccount={bandAccount} />);
     await user.click(
       screen.getByRole("button", {
-        name: "Apply for Act 0",
+        name: "Apply for North Star Sessions",
       }),
     );
 
@@ -1354,19 +1345,17 @@ describe("EventsPage", () => {
     await user.click(secondBandCheckbox);
     await user.click(secondBandCheckbox);
     await user.click(secondBandCheckbox);
+    await fillInvitation(user, "The Night Owls");
     await user.click(
     screen.getByRole("button", {
-      name: "Invite The Night Owls for Act 0",
+      name: "Invite The Night Owls",
     }),
     );
 
     expect(screen.getByRole("status"))
     .toHaveTextContent("Invitation sent to The Night Owls.");
-    expect(
-    screen.queryByRole("button", {
-      name: "Invite Second Band for Act 0",
-    }),
-    ).not.toBeInTheDocument();
+    expect(within(screen.getByRole("form", { name: "Invitation for Second Band" }))
+      .queryByRole("option", { name: /19:30/ })).not.toBeInTheDocument();
 
     await user.click(
     screen.getByRole("button", {
@@ -1443,12 +1432,12 @@ describe("EventsPage", () => {
     );
     await user.click(
     screen.getByRole("button", {
-      name: "Accept invitation for Act 0",
+      name: "Accept invitation for 19:30",
     }),
     );
 
     expect(screen.getByRole("status"))
-    .toHaveTextContent("Booking confirmed for Act 0.");
+    .toHaveTextContent("Booking confirmed for 19:30.");
     expect(
     screen.getByRole("region", {
       name: "Confirmed bookings",
@@ -1456,7 +1445,7 @@ describe("EventsPage", () => {
     ).toHaveTextContent("Fixed fee £50.00");
     expect(
     screen.queryByRole("button", {
-      name: "Apply for Act 0",
+      name: "Apply for North Star Sessions",
     }),
     ).not.toBeInTheDocument();
 
@@ -1499,7 +1488,6 @@ describe("EventsPage", () => {
     eventId: pastEvent.id,
     eventTitle: pastEvent.title,
     slotId: pastEvent.slots[0].id,
-    slotTitle: pastEvent.slots[0].title,
     promoterId: promoterAccount.id,
     bandId: bandAccount.id,
     bandName: bandAccount.username,
@@ -1834,7 +1822,6 @@ describe("EventsPage", () => {
     eventId: pastEvent.id,
     eventTitle: pastEvent.title,
     slotId: pastEvent.slots[0].id,
-    slotTitle: pastEvent.slots[0].title,
     promoterId: promoterAccount.id,
     bandId: bandAccount.id,
     bandName: bandAccount.username,
@@ -1941,12 +1928,12 @@ describe("EventsPage", () => {
     render(<EventsPage currentAccount={bandAccount} />);
     await user.click(
     screen.getByRole("button", {
-      name: "Decline invitation for Act 0",
+      name: "Decline invitation for 19:30",
     }),
     );
 
     expect(screen.getByRole("status"))
-    .toHaveTextContent("Invitation declined for Act 0.");
+    .toHaveTextContent("Invitation declined for 19:30.");
     expect(
     screen.getByText("No invitations received yet."),
     ).toBeInTheDocument();
@@ -1971,7 +1958,8 @@ describe("EventsPage", () => {
           "application-stale-invitation",
           "invited",
         ),
-        slotId: "missing-slot",
+        invitation: { ...applicationFor(bandAccount, "application-stale-invitation", "invited").invitation,
+          slotId: "missing-slot" },
       },
     ]),
     );
@@ -2000,6 +1988,7 @@ describe("EventsPage", () => {
     render(
     <EventsPage currentAccount={promoterAccount} />,
     );
+    await fillInvitation(user, "The Night Owls");
     vi.spyOn(Storage.prototype, "setItem")
     .mockImplementation(() => {
       throw new Error("Storage is unavailable.");
@@ -2007,7 +1996,7 @@ describe("EventsPage", () => {
 
     await user.click(
     screen.getByRole("button", {
-      name: "Invite The Night Owls for Act 0",
+      name: "Invite The Night Owls",
     }),
     );
 
@@ -2107,7 +2096,7 @@ describe("EventsPage", () => {
 
     await user.click(
     screen.getByRole("button", {
-      name: "Accept invitation for Act 0",
+      name: "Accept invitation for 19:30",
     }),
     );
 
@@ -2140,10 +2129,11 @@ describe("EventsPage", () => {
     const invitationPage = render(
     <EventsPage currentAccount={promoterAccount} />,
     );
+    await fillInvitation(user, "The Night Owls");
     failStorageWrite();
     await user.click(
     screen.getByRole("button", {
-      name: "Invite The Night Owls for Act 0",
+      name: "Invite The Night Owls",
     }),
     );
     expect(screen.getByRole("status"))
@@ -2191,7 +2181,7 @@ describe("EventsPage", () => {
     failStorageWrite();
     await user.click(
     screen.getByRole("button", {
-      name: "Accept invitation for Act 0",
+      name: "Accept invitation for 19:30",
     }),
     );
     expect(screen.getByRole("status"))

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { createEventBookingStore } from "../../../backend/hasura/eventBookingStore";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import {
-  formatFinancialTerms,
   formatLondonEventTime,
   londonDate,
 } from "../../../shared.functions";
@@ -322,7 +321,7 @@ function SharedVenueBookings({
                           <p>{event.description}</p>
                           <p>{event.location} · {event.capacity} capacity · £{(event.ticketPricePence / 100).toFixed(2)} tickets</p>
                           <ul>{event.slots.map((slot) => (
-                            <li key={slot.id}>{slot.title} · {slot.genre} · {slot.startTime} · {formatFinancialTerms(slot.financialTerms)}</li>
+                            <li key={slot.id}>{slot.startTime} · {slot.durationMinutes} minutes</li>
                           ))}</ul>
                         </>
                       ) : eventsLoading ? (

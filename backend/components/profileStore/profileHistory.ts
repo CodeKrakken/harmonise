@@ -15,7 +15,7 @@ export function getCompletedProfileEvents(
       request.eventId === event.id && request.venueId === profileId && request.status === "accepted");
     if (bandBookings.some((booking) => booking.promoterId !== event.promoterId ||
       booking.startsAt !== event.startsAt || !event.slots.some((slot) =>
-        slot.id === booking.slotId && slot.title === booking.slotTitle)) ||
+        slot.id === booking.slotId)) ||
       venueRequests.some((request) => request.promoterId !== event.promoterId ||
         request.venueId !== event.venueId)) {
       throw new Error("Completed event history is inconsistent with its booking records.");

@@ -41,8 +41,6 @@ function isPerformanceSlot(
 
   return (
     typeof value.id === "string" &&
-    typeof value.title === "string" &&
-    typeof value.genre === "string" &&
     typeof value.startTime === "string" &&
     typeof value.durationMinutes === "number" &&
     isFinancialTerms(value.financialTerms) &&
@@ -83,6 +81,13 @@ function isLiveEvent(value: unknown): value is LiveEvent {
   );
 }
 
+function normalizeEvent(event: LiveEvent): LiveEvent {
+  return { ...event, slots: event.slots.map((slot) => ({
+    id: slot.id, startTime: slot.startTime, durationMinutes: slot.durationMinutes,
+    financialTerms: slot.financialTerms, status: slot.status,
+  })) };
+}
+
 function readEvents(storage: EventStorage): LiveEvent[] {
   const stored = storage.getItem(STORAGE_KEY);
 
@@ -111,7 +116,7 @@ function readEvents(storage: EventStorage): LiveEvent[] {
     throw new Error("Stored events are invalid.");
   }
 
-  return parsed;
+  return parsed.map(normalizeEvent);
 }
 
 function createEventStore(
@@ -147,7 +152,7 @@ function createEventStore(
       ...events.filter(
         (existing) => existing.id !== event.id,
       ),
-      event,
+      normalizeEvent(event),
     ];
 
     storage.setItem(

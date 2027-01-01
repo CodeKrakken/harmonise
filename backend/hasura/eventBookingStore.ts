@@ -6,8 +6,11 @@ import {
 } from "../../shared.functions";
 import type {
   ConfirmedBooking,
+  EventLocation,
   FinancialTerms,
   GigApplication,
+  GigDraft,
+  GigDraftData,
   LiveEvent,
   PerformanceSlot,
   VenueAvailability,
@@ -22,6 +25,7 @@ type PublishableEvent = Pick<
   | "description"
   | "startsAt"
   | "location"
+  | "locationDetails"
   | "ticketPricePence"
   | "capacity"
   | "slots"
@@ -30,10 +34,12 @@ type PublishableEvent = Pick<
 type Mutation =
   | "publish_event"
   | "edit_event"
+  | "save_event_draft"
+  | "publish_event_draft"
   | "complete_event"
   | "cancel_event"
-  | "apply_to_slot"
-  | "invite_application"
+  | "apply_to_event"
+  | "invite_to_slot"
   | "respond_to_invitation"
   | "decline_applications"
   | "save_venue_availability"
@@ -45,7 +51,7 @@ const INVALID_RESPONSE =
   "The change may have succeeded; refresh before retrying.";
 const INVALID_DATA = "Hasura returned invalid booking data.";
 const BOOKING_FIELDS = `
-  id application_id event_id event_title slot_id slot_title
+  id application_id event_id event_title slot_id
   promoter_id band_id band_name starts_at financial_terms confirmed_at status
   cancelled_venue_id
   event { accepted_event_venues { venue_id } }
@@ -110,7 +116,9 @@ function list(value: unknown): unknown[] {
 function terms(value: unknown): FinancialTerms {
   if (
     !isFinancialTerms(value) ||
-    validateFinancialTerms(value).length > 0
+    validateFinancialTerms(value).length > 0 ||
+    ((value.type === "percentage_ticket_revenue" || value.type === "guaranteed_minimum_plus_percentage") &&
+      value.basis !== "gross" && value.basis !== "net")
   ) {
     throw new Error(INVALID_DATA);
   }
@@ -144,13 +152,30 @@ function slotFromRow(value: unknown): PerformanceSlot {
 
   return {
     id: identifier(row.id),
-    title: text(row.title),
-    genre: text(row.genre),
     startTime: startTime.slice(0, 5),
     durationMinutes: integer(row.duration_minutes),
     financialTerms: terms(row.financial_terms),
     status,
   };
+}
+
+function locationFromRow(row: Record<string, unknown>): EventLocation | undefined {
+  if (row.city === undefined) return undefined;
+  const city = text(row.city);
+  const postcode = text(row.postcode);
+  const selectedVenueId = row.location_venue_id === null ? undefined : identifier(row.location_venue_id);
+  const selectedVenueName = row.location_venue_name === null ? undefined : text(row.location_venue_name);
+  const currencyCode = row.currency_code === null ? undefined : text(row.currency_code);
+  const currencySymbol = row.currency_symbol === null ? undefined : text(row.currency_symbol);
+  const validPostcode = postcode === "" ||
+    /^(?:GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})$/i.test(postcode);
+  if (!!selectedVenueId !== !!selectedVenueName || !!currencyCode !== !!currencySymbol ||
+    (city === "") !== (postcode === "") || !validPostcode ||
+    (!!city && (currencyCode !== "GBP" || currencySymbol !== "£"))) {
+    throw new Error(INVALID_DATA);
+  }
+  return { city, postcode, ...(selectedVenueId ? { venueId: selectedVenueId, venueName: selectedVenueName } : {}),
+    ...(currencyCode ? { currencyCode, currencySymbol } : {}) };
 }
 
 function eventFromRow(value: unknown): LiveEvent {
@@ -181,6 +206,7 @@ function eventFromRow(value: unknown): LiveEvent {
     description: text(row.description),
     startsAt: timestamp(row.starts_at),
     location: text(row.location),
+    ...(row.city === undefined ? {} : { locationDetails: locationFromRow(row) }),
     ...(venue ? { venueId: venue } : {}),
     ticketPricePence: integer(row.ticket_price_pence),
     capacity: integer(row.capacity),
@@ -196,6 +222,44 @@ function eventFromRow(value: unknown): LiveEvent {
   }
 
   return event;
+}
+
+function draftFromRow(value: unknown): GigDraft {
+  const row = record(value);
+  const raw = record(row.draft_data);
+  const date = raw.dateParts === undefined ? {} : record(raw.dateParts);
+  const optionalText = (value: unknown) => value === undefined ? "" : text(value);
+  const status = row.status;
+  if (status !== "draft" && status !== "cancelled") throw new Error(INVALID_DATA);
+  const cancelledAt = row.cancelled_at === null ? undefined : timestamp(row.cancelled_at);
+  if (status === "cancelled" ? row.status_before_cancellation !== "draft" || !cancelledAt
+    : row.status_before_cancellation !== null || cancelledAt !== undefined) throw new Error(INVALID_DATA);
+  const slots: GigDraftData["slots"] = (raw.slots === undefined ? [] : list(raw.slots)).map((value) => {
+    const slot = record(value);
+    if (slot.status !== "available" && slot.status !== "filled" && slot.status !== "cancelled") throw new Error(INVALID_DATA);
+    if (slot.arrangement !== "fixed_fee" && slot.arrangement !== "percentage_ticket_revenue" &&
+      slot.arrangement !== "guaranteed_minimum_plus_percentage" && slot.arrangement !== "door_split" &&
+      slot.arrangement !== "no_guarantee") throw new Error(INVALID_DATA);
+    if (slot.basis !== "" && slot.basis !== "gross" && slot.basis !== "net") throw new Error(INVALID_DATA);
+    return {
+      id: identifier(slot.id), status: slot.status,
+      startTime: text(slot.startTime), duration: text(slot.duration), arrangement: slot.arrangement,
+      fee: text(slot.fee), minimum: text(slot.minimum), percentage: text(slot.percentage), basis: slot.basis,
+    };
+  });
+  return {
+    id: identifier(row.id), promoterId: identifier(row.promoter_id), status,
+    ...(cancelledAt ? { cancelledAt } : {}),
+    data: {
+      title: optionalText(raw.title), description: optionalText(raw.description), startsAt: optionalText(raw.startsAt),
+      dateParts: { day: optionalText(date.day), month: optionalText(date.month), year: optionalText(date.year),
+        hour: optionalText(date.hour), minute: optionalText(date.minute) },
+      yearCentury: raw.yearCentury === undefined ? "20" : text(raw.yearCentury),
+      location: optionalText(raw.location), price: optionalText(raw.price),
+      ...(row.city === undefined ? {} : { locationDetails: locationFromRow(row) }),
+      capacity: optionalText(raw.capacity), occurrence: optionalText(raw.occurrence), slots,
+    },
+  };
 }
 
 function bookingFromRow(value: unknown): ConfirmedBooking {
@@ -221,7 +285,6 @@ function bookingFromRow(value: unknown): ConfirmedBooking {
     eventId: identifier(row.event_id),
     eventTitle: text(row.event_title),
     slotId: identifier(row.slot_id),
-    slotTitle: text(row.slot_title),
     promoterId: identifier(row.promoter_id),
     bandId: identifier(row.band_id),
     bandName: text(row.band_name),
@@ -252,12 +315,18 @@ function applicationFromRow(value: unknown): GigApplication {
 
   const invitedAt = optionalTimestamp(row.invited_at);
   const respondedAt = optionalTimestamp(row.responded_at);
+  const invitationRow = row.invitation === null ? undefined : record(row.invitation);
+  const invitation = invitationRow ? {
+    id: identifier(invitationRow.id),
+    eventId: identifier(invitationRow.event_id),
+    slotId: identifier(invitationRow.slot_id),
+    offeredTerms: terms(invitationRow.offered_terms),
+  } : undefined;
   const bookings = list(row.confirmed_bookings).map(bookingFromRow);
   const booking = bookings[0];
   const application: GigApplication = {
     id: identifier(row.id),
     eventId: identifier(row.event_id),
-    slotId: identifier(row.slot_id),
     bandId: identifier(row.band_id),
     bandName: text(row.band_name),
     message: text(row.message),
@@ -267,24 +336,27 @@ function applicationFromRow(value: unknown): GigApplication {
     createdAt: timestamp(row.created_at),
     ...(invitedAt ? { invitedAt } : {}),
     ...(respondedAt ? { respondedAt } : {}),
+    ...(invitation ? { invitation } : {}),
     ...(booking ? { booking } : {}),
   };
   const matches = booking &&
     booking.applicationId === application.id &&
     booking.eventId === application.eventId &&
-    booking.slotId === application.slotId &&
+    booking.slotId === application.invitation?.slotId &&
     booking.bandId === application.bandId;
   const effectiveStatus = status === "cancelled" ? previous : status;
   const valid = effectiveStatus === "pending"
-    ? !invitedAt && !respondedAt && !booking
+    ? !invitation && !invitedAt && !respondedAt && !booking
     : effectiveStatus === "invited"
-      ? !!invitedAt && !respondedAt && !booking
+      ? !!invitation && !!invitedAt && !respondedAt && !booking
       : effectiveStatus === "accepted"
-        ? !!invitedAt && !!respondedAt && !!matches &&
+        ? !!invitation && !!invitedAt && !!respondedAt && !!matches &&
           booking?.status === (status === "cancelled" ? "cancelled" : "confirmed")
-        : !!respondedAt && !booking;
+        : !!respondedAt && !booking && (invitedAt
+          ? !!invitation : !invitation);
 
-  if (!valid || bookings.length > 1) {
+  if (!valid || bookings.length > 1 || (invitation &&
+    (invitation.id !== application.id || invitation.eventId !== application.eventId))) {
     throw new Error(INVALID_DATA);
   }
 
@@ -359,12 +431,13 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
   async function getEvents(): Promise<LiveEvent[]> {
     const response = record(await client.request<unknown>(`
       query BookingEvents {
-        events(order_by: {starts_at: asc}) {
+        events(where: {draft_data: {_is_null: true}}, order_by: {starts_at: asc}) {
           id promoter_id title description starts_at location
+          location_venue_id location_venue_name city postcode currency_code currency_symbol
           ticket_price_pence capacity status cancelled_at status_before_cancellation
           accepted_event_venues { venue_id }
           performance_slots(order_by: {start_time: asc}) {
-            id title genre start_time duration_minutes financial_terms status
+            id start_time duration_minutes financial_terms status
           }
         }
       }
@@ -372,12 +445,25 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     return list(response.events).map(eventFromRow);
   }
 
+  async function getDrafts(): Promise<GigDraft[]> {
+    const response = record(await client.request<unknown>(`
+      query BookingDrafts {
+        events(where: {draft_data: {_is_null: false}}) {
+          id promoter_id status cancelled_at status_before_cancellation draft_data
+          location_venue_id location_venue_name city postcode currency_code currency_symbol
+        }
+      }
+    `));
+    return list(response.events).map(draftFromRow);
+  }
+
   async function getApplications(): Promise<GigApplication[]> {
     const response = record(await client.request<unknown>(`
       query BookingApplications {
         gig_applications {
-          id event_id slot_id band_id band_name message status status_before_cancellation
+          id event_id band_id band_name message status status_before_cancellation
           created_at invited_at responded_at
+          invitation { id event_id slot_id offered_terms }
           confirmed_bookings { ${BOOKING_FIELDS} }
         }
       }
@@ -509,8 +595,29 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     args: Record<string, unknown>,
     expectedId: string,
     key: "id" | "venue_id" = "id",
+    location?: EventLocation,
   ): Promise<void> {
-    const ids = await mutate(field, args, key);
+    let ids: string[];
+    if (location) {
+      const operation = options.testOnly ? `test_${field}` : field;
+      const locationOperation = options.testOnly ? "test_set_event_location" : "set_event_location";
+      const response = record(await client.request<unknown>(`
+        mutation ${field}($args: ${operation}_args!, $location: ${locationOperation}_args!) {
+          ${field}: ${operation}(args: $args) { ${key} }
+          location: ${locationOperation}(args: $location) { id }
+        }`, {
+        args,
+        location: { requested_event_id: expectedId, requested_venue_id: location.venueId ?? null,
+          requested_city: location.city, requested_postcode: location.postcode },
+      }));
+      if (!Array.isArray(response[field]) || !Array.isArray(response.location) ||
+        response.location.length !== 1 || record(response.location[0]).id !== expectedId) {
+        throw new Error(INVALID_RESPONSE);
+      }
+      ids = response[field].map((row: unknown) => text(record(row)[key]));
+    } else {
+      ids = await mutate(field, args, key);
+    }
     const expected = key === "id"
       ? expectedId.toLowerCase()
       : expectedId;
@@ -533,7 +640,7 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
       event_ticket_price_pence: event.ticketPricePence,
       event_capacity: event.capacity,
       requested_slots: event.slots,
-    }, event.id);
+    }, event.id, "id", event.locationDetails);
   }
 
   async function edit(event: LiveEvent): Promise<void> {
@@ -546,7 +653,25 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
       event_ticket_price_pence: event.ticketPricePence,
       event_capacity: event.capacity,
       requested_slots: event.slots,
-    }, event.id);
+    }, event.id, "id", event.locationDetails);
+  }
+
+  async function saveDraft(id: string, data: GigDraftData): Promise<void> {
+    const { locationDetails, ...draftData } = data;
+    await mutateOne("save_event_draft", { requested_event_id: id, requested_data: draftData }, id, "id", locationDetails);
+  }
+
+  async function publishDraft(event: PublishableEvent): Promise<void> {
+    await mutateOne("publish_event_draft", {
+      requested_event_id: event.id,
+      event_title: event.title,
+      event_description: event.description,
+      event_starts_at: event.startsAt,
+      event_location: event.location,
+      event_ticket_price_pence: event.ticketPricePence,
+      event_capacity: event.capacity,
+      requested_slots: event.slots,
+    }, event.id, "id", event.locationDetails);
   }
 
   async function complete(eventId: string): Promise<void> {
@@ -561,21 +686,19 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     }, eventId);
   }
 
-  async function apply(
-    applicationId: string,
-    slotId: string,
-    message: string,
-  ): Promise<void> {
-    await mutateOne("apply_to_slot", {
+  async function applyToGig(applicationId: string, eventId: string, message: string): Promise<void> {
+    await mutateOne("apply_to_event", {
       application_id: applicationId,
-      requested_slot_id: slotId,
+      requested_event_id: eventId,
       application_message: message,
     }, applicationId);
   }
 
-  async function invite(applicationId: string): Promise<void> {
-    await mutateOne("invite_application", {
+  async function inviteToSlot(applicationId: string, slotId: string, offeredTerms: FinancialTerms): Promise<void> {
+    await mutateOne("invite_to_slot", {
       requested_application_id: applicationId,
+      requested_slot_id: slotId,
+      requested_terms: offeredTerms,
     }, applicationId);
   }
 
@@ -645,6 +768,7 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
 
   return {
     getEvents,
+    getDrafts,
     getApplications,
     getConfirmedBookings,
     getBookingHistory,
@@ -653,10 +777,12 @@ function createEventBookingStore(client: HasuraClient, options: { testOnly?: boo
     getVenueAvailabilities,
     publish,
     edit,
+    saveDraft,
+    publishDraft,
     complete,
     cancel,
-    apply,
-    invite,
+    applyToGig,
+    inviteToSlot,
     respondToInvitation,
     declineMany,
     saveVenueAvailability,

@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { createEventBookingStore } from "../../../backend/hasura/eventBookingStore";
 import type { HasuraClient } from "../../../backend/hasura/hasuraClient";
 import {
-  filterAvailableEvents,
   formatFinancialTerms,
   formatLondonEventTime,
+  londonDate,
   validateEvent,
 } from "../../../shared.functions";
 import type {
   EventFilters,
+  FinancialTerms,
   GigApplication,
   LiveEvent,
   LocalAccount,
@@ -46,6 +47,81 @@ type ApplicationState =
     client: HasuraClient;
     applications: GigApplication[];
   };
+
+export function InvitationForm({ application, event, applications, disabled, onInvite }: {
+  application: GigApplication;
+  event: LiveEvent;
+  applications: GigApplication[];
+  disabled: boolean;
+  onInvite: (offer: { slotId: string; terms: FinancialTerms }) => void;
+}) {
+  const [type, setType] = useState<FinancialTerms["type"]>("fixed_fee");
+  const [error, setError] = useState("");
+  const slots = event.slots.filter((slot) => slot.status === "available" &&
+    !applications.some((item) => item.invitation?.slotId === slot.id && (item.status === "invited" || item.status === "accepted")));
+  if (slots.length === 0) return <p>No slots available for an invitation.</p>;
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const slotId = String(data.get("slot") ?? "");
+    const fee = String(data.get("fee") ?? "").trim();
+    const percentageText = String(data.get("percentage") ?? "").trim();
+    const basis = data.get("basis");
+    const amount = Math.round(Number(fee) * 100);
+    const percentage = Number(percentageText);
+    if (!slots.some((slot) => slot.id === slotId) ||
+      ((type === "fixed_fee" || type === "guaranteed_minimum_plus_percentage") &&
+        (!/^\d+(?:\.\d{1,2})?$/.test(fee) || !Number.isSafeInteger(amount) || amount > 2147483647)) ||
+      (type !== "fixed_fee" && type !== "no_guarantee" && (!/^\d+(?:\.\d+)?$/.test(percentageText) ||
+        !Number.isFinite(percentage) || percentage > 100 || (basis !== "gross" && basis !== "net")))) {
+      setError("Choose a slot and enter valid offer terms.");
+      return;
+    }
+    let terms: FinancialTerms;
+    if (type === "fixed_fee") terms = { type, amountPence: amount };
+    else if (type === "no_guarantee") terms = { type };
+    else if (basis === "gross" || basis === "net") {
+      if (type === "door_split") terms = { type, bandPercentage: percentage, basis };
+      else if (type === "percentage_ticket_revenue") terms = { type, percentage, basis };
+      else terms = { type, minimumPence: amount, percentage, basis };
+    } else {
+      setError("Choose gross or net.");
+      return;
+    }
+    setError("");
+    onInvite({ slotId, terms });
+  }
+  return <form onSubmit={submit} aria-label={`Invitation for ${application.bandName}`}>
+    <label>Slot
+      <select name="slot" required defaultValue="">
+        <option value="" disabled>Choose a slot</option>
+        {slots.map((slot) => <option key={slot.id} value={slot.id}>{slot.startTime} · {slot.durationMinutes} minutes</option>)}
+      </select>
+    </label>
+    <label>Deal
+      <select value={type} onChange={(e) => {
+        const value = e.target.value;
+        if (value === "fixed_fee" || value === "percentage_ticket_revenue" ||
+          value === "guaranteed_minimum_plus_percentage" || value === "door_split" || value === "no_guarantee") setType(value);
+      }}>
+        <option value="fixed_fee">Fee</option>
+        <option value="percentage_ticket_revenue">Percentage ticket sales</option>
+        <option value="guaranteed_minimum_plus_percentage">Fee plus percentage ticket sales</option>
+        <option value="door_split">Door split</option>
+        <option value="no_guarantee">No guarantee</option>
+      </select>
+    </label>
+    {(type === "fixed_fee" || type === "guaranteed_minimum_plus_percentage") && <label>Fee (£)<input name="fee" type="number" min="0" step="0.01" required /></label>}
+    {type !== "fixed_fee" && type !== "no_guarantee" && <>
+      <label>Percentage<input name="percentage" type="number" min="0" max="100" step="any" required /></label>
+      <label>Percentage basis<select name="basis" defaultValue="" required>
+        <option value="" disabled>Choose gross or net</option><option value="gross">Gross</option><option value="net">Net</option>
+      </select></label>
+    </>}
+    {error && <p role="alert">{error}</p>}
+    <button type="submit" disabled={disabled}>Invite {application.bandName}</button>
+  </form>;
+}
 
 function SharedEventsPage({
   client,
@@ -90,6 +166,10 @@ function SharedEventsPage({
     ? currentAccount.id
     : undefined;
   const applicationsAccountId = bandId ?? (reviewing ? promoterId : undefined);
+  const availableEvents = state.status === "loaded" ? state.events.filter((event) =>
+    event.status === "open" &&
+    (!filters.location?.trim() || event.location.toLowerCase().includes(filters.location.trim().toLowerCase())) &&
+    (!filters.date || londonDate(event.startsAt) === filters.date)) : [];
 
   useEffect(() => {
     let active = true;
@@ -218,13 +298,13 @@ function SharedEventsPage({
     }
   }
 
-  async function applyForSlot(slot: LiveEvent["slots"][number]): Promise<void> {
+  async function applyForGig(event: LiveEvent): Promise<void> {
     setApplying(true);
     setApplicationError("");
     setNotice("");
     try {
-      await createEventBookingStore(client).apply(crypto.randomUUID(), slot.id, "");
-      setNotice(`Application sent for ${slot.title}.`);
+      await createEventBookingStore(client).applyToGig(crypto.randomUUID(), event.id, "");
+      setNotice(`Application sent for ${event.title}.`);
     } catch (cause: unknown) {
       const message = cause instanceof Error
         ? cause.message
@@ -241,6 +321,7 @@ function SharedEventsPage({
   async function updateInvitation(
     application: GigApplication,
     action: "invite" | "accept" | "decline" | "decline_application",
+    offer?: { slotId: string; terms: FinancialTerms },
   ): Promise<void> {
     setApplying(true);
     setApplicationError("");
@@ -248,7 +329,8 @@ function SharedEventsPage({
     try {
       const store = createEventBookingStore(client);
       if (action === "invite") {
-        await store.invite(application.id);
+        if (!offer) throw new Error("Choose a slot and valid terms.");
+        await store.inviteToSlot(application.id, offer.slotId, offer.terms);
         setNotice(`Invitation sent to ${application.bandName}.`);
       } else if (action === "decline_application") {
         await store.declineMany([application.id]);
@@ -354,6 +436,7 @@ function SharedEventsPage({
           {creating ? (
             <fieldset disabled={publishing}>
               <EventForm
+                shared
                 promoter={currentAccount}
                 onSubmit={(details) => {
                   void saveEvent(currentAccount, details);
@@ -366,6 +449,7 @@ function SharedEventsPage({
           ) : editingEvent ? (
             <fieldset disabled={publishing}>
               <EventForm
+                shared
                 key={editingEvent.id}
                 promoter={currentAccount}
                 initialEvent={editingEvent}
@@ -440,8 +524,8 @@ function SharedEventsPage({
               const event = state.events.find((item) =>
                 item.id === application.eventId &&
                 (bandId ? application.bandId === bandId : item.promoterId === promoterId));
-              const slot = event?.slots.find((item) => item.id === application.slotId);
-              if (!event || !slot) {
+              const slot = event?.slots.find((item) => item.id === application.invitation?.slotId);
+              if (!event || (bandId && !slot && !application.booking)) {
                 return bandId ? (
                   <p role="alert" key={application.id}>
                     Invitation details are unavailable. Refresh before responding.
@@ -450,35 +534,32 @@ function SharedEventsPage({
               }
               return (
                 <article key={application.id}>
-                  <h3>{event.title} · {slot.title}</h3>
+                  <h3>{event.title}{slot ? ` · ${slot.startTime}` : ""}</h3>
                   <p>{application.bandName} · Application {application.status}</p>
                   {application.message && <p>{application.message}</p>}
                   {application.booking ? (
                     <p>
                       Confirmed booking · {formatFinancialTerms(application.booking.financialTerms)}
                     </p>
-                  ) : (
-                    <p>{formatFinancialTerms(slot.financialTerms)}</p>
-                  )}
+                  ) : application.invitation ? <p>{formatFinancialTerms(application.invitation.offeredTerms)}</p> : null}
                   {bandId && application.status === "invited" && (
                     <>
-                      <button type="button" disabled={applying} onClick={() =>
+                      <button type="button" disabled={applying || !slot || !application.invitation} onClick={() =>
                         { void updateInvitation(application, "accept"); }}>
-                        Accept invitation for {slot.title}
+                        Accept invitation
                       </button>
                       <button type="button" disabled={applying} onClick={() =>
                         { void updateInvitation(application, "decline"); }}>
-                        Decline invitation for {slot.title}
+                        Decline invitation
                       </button>
                     </>
                   )}
                   {promoterId && application.status === "pending" &&
-                    event.status === "open" && slot.status === "available" && (
+                    event.status === "open" && (
                       <>
-                        <button type="button" disabled={applying} onClick={() =>
-                          { void updateInvitation(application, "invite"); }}>
-                          Invite {application.bandName}
-                        </button>
+                        <InvitationForm application={application} event={event}
+                          applications={applications.applications} disabled={applying}
+                          onInvite={(offer) => { void updateInvitation(application, "invite", offer); }} />
                         <button type="button" disabled={applying} onClick={() =>
                           { void updateInvitation(application, "decline_application"); }}>
                           Decline {application.bandName}
@@ -552,15 +633,6 @@ function SharedEventsPage({
                 location: change.target.value,
               })}
             />
-            <label htmlFor="shared-filter-genre">Filter by genre</label>
-            <input
-              id="shared-filter-genre"
-              value={filters.genre ?? ""}
-              onChange={(change) => setFilters({
-                ...filters,
-                genre: change.target.value,
-              })}
-            />
             <label htmlFor="shared-filter-date">Filter by date</label>
             <input
               id="shared-filter-date"
@@ -574,7 +646,7 @@ function SharedEventsPage({
           </section>
           <section aria-label="Event listings">
             <h2>Available gigs</h2>
-            {filterAvailableEvents(state.events, filters).length === 0 ? (
+            {availableEvents.length === 0 ? (
               <p>
                 {state.events.length === 0
                   ? "No events published yet."
@@ -582,7 +654,7 @@ function SharedEventsPage({
               </p>
             ) : (
               <div className="event-list">
-                {filterAvailableEvents(state.events, filters).map((event) => {
+                {availableEvents.map((event) => {
                   const venue = profiles.find(
                     (profile) =>
                       profile.id === event.venueId &&
@@ -604,37 +676,16 @@ function SharedEventsPage({
                         £{(event.ticketPricePence / 100).toFixed(2)} tickets
                         {" · "}{event.capacity} capacity
                       </p>
-                      <ul>
-                        {event.slots.map((slot) => {
-                          const canApply = bandId &&
-                            applications.status === "loaded" &&
-                            applications.accountId === bandId &&
-                            applications.client === client;
-                          const application = canApply
-                            ? applications.applications.find(
-                              (item) => item.eventId === event.id &&
-                                item.slotId === slot.id && item.bandId === bandId,
-                            )
-                            : undefined;
-                          return (
-                            <li key={slot.id}>
-                              {slot.title} · {slot.genre} · {slot.startTime} ·{" "}
-                              {formatFinancialTerms(slot.financialTerms)}
-                              {application ? (
-                                <span> · Application {application.status}</span>
-                              ) : canApply && slot.status === "available" ? (
-                                <button
-                                  type="button"
-                                  disabled={applying}
-                                  onClick={() => { void applyForSlot(slot); }}
-                                >
-                                  Apply for {slot.title}
-                                </button>
-                              ) : null}
-                            </li>
-                          );
-                        })}
-                      </ul>
+                      {bandId && applications.status === "loaded" &&
+                        applications.accountId === bandId && applications.client === client &&
+                        (() => {
+                          const application = applications.applications.find((item) =>
+                            item.eventId === event.id && item.bandId === bandId);
+                          return application ? <p>Application {application.status}</p> :
+                            <button type="button" disabled={applying} onClick={() => { void applyForGig(event); }}>
+                              Apply for {event.title}
+                            </button>;
+                        })()}
                     </article>
                   );
                 })}

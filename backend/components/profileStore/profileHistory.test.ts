@@ -6,12 +6,12 @@ const event: LiveEvent = {
   id: "event", promoterId: "promoter", title: "Past show", description: "Live",
   startsAt: "2000-01-01T19:00:00Z", location: "London", ticketPricePence: 0,
   capacity: 100, status: "completed", venueId: "venue",
-  slots: [{ id: "slot", title: "Opening", genre: "Soul", startTime: "19:00",
+  slots: [{ id: "slot", startTime: "19:00",
     durationMinutes: 45, financialTerms: { type: "no_guarantee" }, status: "filled" }],
 };
 const booking: ConfirmedBooking = {
   id: "booking", applicationId: "application", eventId: event.id, eventTitle: event.title,
-  slotId: "slot", slotTitle: "Opening", promoterId: "promoter", bandId: "band",
+  slotId: "slot", promoterId: "promoter", bandId: "band",
   bandName: "Band", startsAt: event.startsAt, financialTerms: { type: "no_guarantee" },
   confirmedAt: event.startsAt, status: "confirmed",
 };
@@ -32,6 +32,12 @@ describe("completed local profile history", () => {
     expect(getCompletedProfileEvents("promoter", [
       { ...event, status: "open" }, { ...event, id: "future", startsAt: "2100-01-01T19:00:00Z" },
     ], [], [])).toEqual([]);
+  });
+
+  it("uses the slot identity rather than a historical slot title", () => {
+    const updated = { ...event, slots: [{ ...event.slots[0], title: "" }] };
+    expect(getCompletedProfileEvents("band", [updated], [booking], []))
+      .toEqual([{ id: event.id, name: event.title, date: event.startsAt }]);
   });
 
   it("reports inconsistent booking or venue records instead of attributing the event", () => {
