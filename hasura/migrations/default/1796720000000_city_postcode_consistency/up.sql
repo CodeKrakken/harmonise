@@ -44,7 +44,8 @@ BEGIN
       FROM public.venue_profiles v JOIN public.profiles p ON p.id = v.profile_id
       WHERE v.profile_id = requested_venue_id;
     IF NOT FOUND OR city_value = '' OR postcode_value !~*
-      '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})
+      '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})$'
+    THEN RAISE EXCEPTION 'This venue does not have a valid city and postcode.'; END IF;
   ELSE
     IF (city_value = '') <> (postcode_value = '') THEN
       RAISE EXCEPTION 'Enter both a city and postcode, or leave both blank.';
