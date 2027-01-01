@@ -42,7 +42,7 @@ describe("gig location persistence", () => {
     const result = await setLocation("venue", "London", "SW1A 1AA");
     expect(result.rows).toMatchObject([{ location_venue_id: "venue", location_venue_name: "Belfast Stage",
       location: "Belfast Stage", city: "Belfast", postcode: "BT1 5GS", currency_code: "GBP", currency_symbol: "£" }]);
-    await expect(setLocation("incomplete", "", "")).rejects.toThrow("does not have a city and postcode");
+    await expect(setLocation("incomplete", "", "")).rejects.toThrow("valid city and postcode");
     await expect(setLocation("venue", "", "", "other")).rejects.toThrow("does not belong to you");
   });
 
