@@ -67,23 +67,6 @@ describe("gig location persistence", () => {
     expect(updated.rows).toEqual([{ location_venue_id: null, city: "", postcode: "", currency_code: null }]);
   });
 
-  it("keeps linked gig locations consistent when a venue changes or is removed", async () => {
-    await setLocation("venue", "", "");
-    await db.query("UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA' WHERE profile_id = 'venue'");
-    await db.query("UPDATE public.profiles SET name = 'Derry Stage' WHERE id = 'venue'");
-    const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
-    expect(changed.rows).toEqual([{
-      location_venue_id: "venue", location_venue_name: "Derry Stage", location: "Derry Stage",
-      city: "Derry", postcode: "BT48 6AA",
-    }]);
-    await db.query("DELETE FROM public.venue_profiles WHERE profile_id = 'venue'");
-    const removed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
-    expect(removed.rows).toEqual([{
-      location_venue_id: null, location_venue_name: null, location: "Derry",
-      city: "Derry", postcode: "BT48 6AA",
-    }]);
-  });
-
   it("supports controlled-test provenance for location changes", async () => {
     await db.exec("CREATE ROLE harmonise_test_runtime; CREATE ROLE harmonise_test_operator;");
     await db.exec(await readFile("hasura/test-only/migrations/1796640000000_session_provenance/up.sql", "utf8"));
@@ -105,4 +88,21 @@ describe("gig location persistence", () => {
       [draft, actor]);
     expect(saved.rows).toEqual([{ city: "Belfast", postcode: "BT1 5GS" }]);
   });
+  it("keeps linked gig locations consistent when a venue changes or is removed", async () => {
+    await setLocation("venue", "", "");
+    await db.query("UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA' WHERE profile_id = 'venue'");
+    await db.query("UPDATE public.profiles SET name = 'Derry Stage' WHERE id = 'venue'");
+    const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    expect(changed.rows).toEqual([{
+      location_venue_id: "venue", location_venue_name: "Derry Stage", location: "Derry Stage",
+      city: "Derry", postcode: "BT48 6AA",
+    }]);
+    await db.query("DELETE FROM public.venue_profiles WHERE profile_id = 'venue'");
+    const removed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    expect(removed.rows).toEqual([{
+      location_venue_id: null, location_venue_name: null, location: "Derry",
+      city: "Derry", postcode: "BT48 6AA",
+    }]);
+  });
+
 });
