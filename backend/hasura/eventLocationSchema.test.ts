@@ -19,7 +19,7 @@ describe("gig location persistence", () => {
       "1796630000000_event_cancellation", "1796650000000_percentage_basis",
       "1796660000000_gig_applications", "1796670000000_private_event_drafts",
       "1796680000000_remove_slot_labels", "1796690000000_location_details",
-      "1796720000000_city_postcode_consistency",
+      "1796780000000_city_postcode_consistency",
     ]) await db.exec(await readFile(`hasura/migrations/default/${name}/up.sql`, "utf8"));
     await db.exec(`
       INSERT INTO public.user_accounts (id, email, name, account_type) VALUES
