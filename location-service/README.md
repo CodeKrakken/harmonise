@@ -115,3 +115,7 @@ deploy command. Wrangler runs the configured data build during deployment.
 The build image needs Node.js 22.19 or later, `curl` and `unzip`; set the build
 variable `NODE_VERSION` to `24` if needed. No runtime secrets or bindings are
 required. Git builds can deploy automatically; review their settings first.
+
+### Manual gig location validation
+
+The `GET /validate-location?city=...&postcode=...` endpoint validates a complete UK city/postcode pair. It resolves the full postcode through Postcodes.io, checks that the selected city is associated with the postcode's outcode, and returns the canonical city, postcode, and currency. It returns HTTP 422 when the city and postcode do not match. The native app calls this endpoint before publishing or editing a manually located gig; the database separately enforces paired, trimmed city/postcode values and postcode format.
