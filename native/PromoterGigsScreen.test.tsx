@@ -569,7 +569,8 @@ describe("promoter gig feed", () => {
     ]) {
       const input = card?.findByProps({ accessibilityLabel });
       expect(input?.props.placeholder).toBe(label);
-      expect(input?.parent?.findAllByType("Text").some((text) => text.children.join("") === label)).toBe(true);
+      expect([input?.parent, input?.parent?.parent].some((container) =>
+        container?.findAllByType("Text").some((text) => text.children.join("") === label))).toBe(true);
     }
     expect(content()).not.toContain("Create event");
     expect(content()).not.toContain("Publishing as");
@@ -620,8 +621,12 @@ describe("promoter gig feed", () => {
     const hour = root.findByProps({ accessibilityLabel: "Slot 1 start hour" });
     const duration = root.findByProps({ accessibilityLabel: "Slot 1 duration (minutes)" });
     expect(hour.props.style).toEqual(day.props.style);
-    expect(hour.parent?.parent?.parent?.parent).toBe(duration.parent?.parent?.parent?.parent);
-    expect(duration.parent?.parent?.parent?.parent?.props.style.flexDirection).toBe("row");
+    let slotTimeRow = hour.parent;
+    while (slotTimeRow && !slotTimeRow.findAllByProps({ accessibilityLabel: "Slot 1 duration (minutes)" }).length) {
+      slotTimeRow = slotTimeRow.parent;
+    }
+    expect(slotTimeRow?.findAllByProps({ accessibilityLabel: "Slot 1 duration (minutes)" })).toHaveLength(1);
+    expect(slotTimeRow?.props.style.flexDirection).toBe("row");
     const options = root.findAllByType(Button).filter((button) => String(button.props.accessibilityLabel).startsWith("Slot 1:"));
     expect(options.map((button) => button.props.title)).toEqual(["Fee", "%", "Fee + %"]);
     expect(options.every((button) => button.parent === options[0].parent)).toBe(true);
