@@ -330,6 +330,7 @@ describe("EventForm", () => {
           financialTerms: {
             type: "percentage_ticket_revenue",
             percentage: 25,
+            basis: "gross",
           },
           status: "available",
         },
@@ -348,6 +349,7 @@ describe("EventForm", () => {
             type: "guaranteed_minimum_plus_percentage",
             minimumPence: 2000,
             percentage: 10,
+            basis: "gross",
           },
           status: "available",
         },
@@ -513,6 +515,13 @@ describe("EventForm", () => {
           screen.getByLabelText(arrangement.field),
           { target: { value: arrangement.value } },
         );
+      }
+
+      if (arrangement.type === "percentage_ticket_revenue" ||
+        arrangement.type === "guaranteed_minimum_plus_percentage") {
+        fireEvent.change(screen.getByLabelText("Percentage basis"), {
+          target: { value: "gross" },
+        });
       }
 
       if (

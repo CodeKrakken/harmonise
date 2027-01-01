@@ -30,12 +30,14 @@ const terms: FinancialTerms[] = [
   {
     type: "percentage_ticket_revenue",
     percentage: 30,
+    basis: "gross",
   },
   { type: "door_split", bandPercentage: 60 },
   {
     type: "guaranteed_minimum_plus_percentage",
     minimumPence: 3000,
     percentage: 40,
+    basis: "gross",
   },
   { type: "no_guarantee" },
 ];
@@ -1088,7 +1090,7 @@ describe("EventsPage", () => {
       screen.getAllByText(/Fixed fee £50.00/),
     ).toHaveLength(3);
     expect(
-      screen.getAllByText(/30% of ticket revenue/),
+      screen.getAllByText(/30% of gross ticket revenue/),
     ).toHaveLength(3);
     expect(
       screen.getAllByText(/60% door split/),

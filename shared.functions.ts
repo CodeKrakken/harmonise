@@ -120,11 +120,13 @@ function validateFinancialTerms(
     return ["Fixed fee cannot be negative."];
   }
 
-  if (
-    terms.type === "percentage_ticket_revenue" &&
-    !isPercentage(terms.percentage)
-  ) {
-    return ["Percentage must be between 0 and 100."];
+  if (terms.type === "percentage_ticket_revenue") {
+    if (terms.basis !== "gross" && terms.basis !== "net") {
+      return ["Choose gross or net."];
+    }
+    if (!isPercentage(terms.percentage)) {
+      return ["Percentage must be between 0 and 100."];
+    }
   }
 
   if (
@@ -137,6 +139,9 @@ function validateFinancialTerms(
   if (
     terms.type === "guaranteed_minimum_plus_percentage"
   ) {
+    if (terms.basis !== "gross" && terms.basis !== "net") {
+      return ["Choose gross or net."];
+    }
     if (
       !Number.isFinite(terms.minimumPence) ||
       terms.minimumPence < 0
@@ -223,12 +228,13 @@ function isFinancialTerms(
   }
 
   if (value.type === "fixed_fee") {
-    return typeof value.amountPence === "number";
+    return typeof value.amountPence === "number" &&
+      (value.basis === undefined || value.basis === null);
   }
 
   if (value.type === "percentage_ticket_revenue") {
     return typeof value.percentage === "number" &&
-      (value.basis === undefined || value.basis === "gross" || value.basis === "net");
+      (value.basis === "gross" || value.basis === "net");
   }
 
   if (value.type === "door_split") {
@@ -242,11 +248,12 @@ function isFinancialTerms(
     return (
       typeof value.minimumPence === "number" &&
       typeof value.percentage === "number" &&
-      (value.basis === undefined || value.basis === "gross" || value.basis === "net")
+      (value.basis === "gross" || value.basis === "net")
     );
   }
 
-  return value.type === "no_guarantee";
+  return value.type === "no_guarantee" &&
+    (value.basis === undefined || value.basis === null);
 }
 
 const londonFormatter = new Intl.DateTimeFormat("en-GB", {
