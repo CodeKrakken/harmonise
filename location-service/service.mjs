@@ -139,7 +139,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     const cityName = term(cityValue, 'city');
     const postcode = term(postcodeValue, 'postcode');
     if (!isFullPostcode(postcode)) throw new HttpError(400, 'postcode must be a full UK postcode');
-    const found = await lookup(`/postcodes/${encodeURIComponent(postcode.replace(/\\s+/g, ''))}`);
+    const found = await lookup(`/postcodes/${encodeURIComponent(postcode.replace(/[[:space:]]+/g, ''))}`);
     if (!found || !UK_COUNTRIES.has(found.country)) {
       throw new HttpError(422, 'This UK postcode was not found');
     }
