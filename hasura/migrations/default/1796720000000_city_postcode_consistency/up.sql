@@ -1,3 +1,24 @@
+UPDATE public.events SET
+  city = trim(coalesce(city, '')),
+  postcode = upper(regexp_replace(trim(coalesce(postcode, '')), '[[:space:]]+', ' ', 'g'));
+
+UPDATE public.events SET
+  city = '',
+  postcode = '',
+  location_venue_id = NULL,
+  location_venue_name = NULL,
+  currency_code = NULL,
+  currency_symbol = NULL
+WHERE ((city = '') <> (postcode = ''))
+  OR (postcode <> '' AND postcode !~* '^(GIR 0AA|[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2})$')
+  OR (location_venue_id IS NOT NULL AND (city = '' OR postcode = '' OR location_venue_name IS NULL))
+  OR (location_venue_id IS NULL AND location_venue_name IS NOT NULL);
+
+UPDATE public.events SET currency_code = 'GBP', currency_symbol = '£'
+WHERE city <> '';
+UPDATE public.events SET currency_code = NULL, currency_symbol = NULL
+WHERE city = '';
+
 ALTER TABLE public.events
   ADD CONSTRAINT event_city_postcode_pair CHECK (
     (city = '' AND postcode = '') OR (city <> '' AND postcode <> '')
