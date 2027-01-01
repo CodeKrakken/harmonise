@@ -80,7 +80,9 @@ let renderer: ReactTestRenderer | undefined;
 beforeAll(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(checkManualLocation).mockResolvedValue({ match: "suggested", currencyCode: "GBP", currencySymbol: "£" });
+  vi.mocked(checkManualLocation).mockImplementation(async (city, postcode) => ({
+    match: "suggested", city, postcode, currencyCode: "GBP", currencySymbol: "£",
+  }));
   navigation.focused = true;
   backend.getAllProfiles.mockResolvedValue([createBasicProfile(venue)]);
   backend.marketplace.getEvents.mockResolvedValue([
