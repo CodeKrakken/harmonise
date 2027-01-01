@@ -19,6 +19,7 @@ describe("gig location persistence", () => {
       "1796630000000_event_cancellation", "1796650000000_percentage_basis",
       "1796660000000_gig_applications", "1796670000000_private_event_drafts",
       "1796680000000_remove_slot_labels", "1796690000000_location_details",
+      "1796720000000_city_postcode_consistency",
     ]) await db.exec(await readFile(`hasura/migrations/default/${name}/up.sql`, "utf8"));
     await db.exec(`
       INSERT INTO public.user_accounts (id, email, name, account_type) VALUES
@@ -53,11 +54,10 @@ describe("gig location persistence", () => {
     expect(empty.rows).toMatchObject([{ city: "", postcode: "", currency_code: null, currency_symbol: null }]);
   });
 
-  it("does not validate malformed or inconsistent manually entered city and postcode values", async () => {
-    const malformed = await setLocation(null, "Belfast", "not a postcode");
-    expect(malformed.rows).toMatchObject([{ city: "Belfast", postcode: "not a postcode" }]);
-    const inconsistent = await setLocation(null, "Belfast", "SW1A 1AA");
-    expect(inconsistent.rows).toMatchObject([{ city: "Belfast", postcode: "SW1A 1AA" }]);
+  it("rejects malformed or incomplete manual city and postcode values at the database boundary", async () => {
+    await expect(setLocation(null, "Belfast", "not a postcode")).rejects.toThrow("valid full UK postcode");
+    await expect(setLocation(null, "Belfast", "")).rejects.toThrow("both a city and postcode");
+    await expect(setLocation(null, "", "BT1 5GS")).rejects.toThrow("both a city and postcode");
   });
 
   it("clears structured details if an older client changes the legacy location", async () => {
@@ -65,6 +65,23 @@ describe("gig location persistence", () => {
     await db.query("UPDATE public.events SET location = 'London' WHERE id = $1", [eventId]);
     const updated = await db.query("SELECT location_venue_id, city, postcode, currency_code FROM public.events WHERE id = $1", [eventId]);
     expect(updated.rows).toEqual([{ location_venue_id: null, city: "", postcode: "", currency_code: null }]);
+  });
+
+  it("keeps linked gig locations consistent when a venue changes or is removed", async () => {
+    await setLocation("venue", "", "");
+    await db.query("UPDATE public.venue_profiles SET city = 'Derry', postcode = 'BT48 6AA' WHERE profile_id = 'venue'");
+    await db.query("UPDATE public.profiles SET name = 'Derry Stage' WHERE id = 'venue'");
+    const changed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    expect(changed.rows).toEqual([{
+      location_venue_id: "venue", location_venue_name: "Derry Stage", location: "Derry Stage",
+      city: "Derry", postcode: "BT48 6AA",
+    }]);
+    await db.query("DELETE FROM public.venue_profiles WHERE profile_id = 'venue'");
+    const removed = await db.query("SELECT location_venue_id, location_venue_name, location, city, postcode FROM public.events WHERE id = $1", [eventId]);
+    expect(removed.rows).toEqual([{
+      location_venue_id: null, location_venue_name: null, location: "Derry",
+      city: "Derry", postcode: "BT48 6AA",
+    }]);
   });
 
   it("supports controlled-test provenance for location changes", async () => {
