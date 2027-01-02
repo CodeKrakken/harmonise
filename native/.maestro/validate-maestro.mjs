@@ -56,7 +56,6 @@ for (const name of [
   "promoter-events", "promoter-event-validation", "promoter-slots",
   "band-applications", "promoter-applications", "venue-availability", "promoter-venues",
   "confirmed-bookings-band", "confirmed-bookings-promoter",
-  "booking-history-band", "booking-history-promoter", "booking-history-venue",
   "tickets-band", "tickets-promoter", "tickets-venue",
   "reviews-band", "reviews-promoter", "reviews-venue",
   "role-restrictions-band", "role-restrictions-promoter", "role-restrictions-venue",
