@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import pg from "pg";
-import { assertRunnable, auditFlows, rolesForFlows, stageFlows } from "./flow-safety.mjs";
+import { assertRunnable, auditFlows, blocked, rolesForFlows, stageFlows } from "./flow-safety.mjs";
 import { loadMailbox, MailboxTimeoutError, pollCode, verifyMailbox } from "./mailbox.mjs";
 import { requestManualCode, requestManualPassword } from "./manual-code.mjs";
 
@@ -40,7 +40,9 @@ const roleFlows = [
   "venue-request-response", "venue-response-actions",
   "ticket-reservation-validation", "review-submit-validation",
 ];
-const flows = [...smokeFlows, ...authFlows, ...roleFlows];
+const allFlows = [...smokeFlows, ...authFlows, ...roleFlows];
+// Keep safety-blocked mutations out of the default run while retaining explicit rejection.
+const flows = allFlows.filter((flow) => !Object.hasOwn(blocked, flow));
 const roleFlowRoles = new Map(Object.entries({
   "auth-band": "band", "auth-promoter": "promoter", "auth-venue": "venue",
   "profile-band": "band", "profile-edit-band": "band",
@@ -188,7 +190,7 @@ try {
     throw new Error("Set HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY.");
   }
   const selected = process.argv.slice(2);
-  if (selected.some((name) => !flows.includes(name))) {
+  if (selected.some((name) => !allFlows.includes(name))) {
     throw new Error(`Unknown flow. Choose from: ${flows.join(", ")}.`);
   }
   const chosen = selected.length ? selected : flows;
