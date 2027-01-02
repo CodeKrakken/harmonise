@@ -27,7 +27,7 @@ const reviewed = {
   "profile-promoter": "2e49be4739964b6aaffa59802078510defeaed05155e393add991285461a7af8",
   "profile-venue": "5149df55df78a43926a73809be1191697f4dbdcfc44d6f44bf8198fa298b97ba",
   "promoter-applications": "899fe18ad014b4849a614e0d114a323561c2d8ff8c5ff03899f90132eaa42a56",
-  "promoter-event-create-cancel": "2d1996c9cd521ae8fed3eea7fbbca6e2adda4c5f80698da322a87f0bfbb06e75",
+  "promoter-event-create-cancel": "95dd0742e5e92cae393b6c879f82cdc6203e29e0815fa7a0173bf7ea76a34e53",
   "promoter-event-edit-cancel": "9e1c4c8575c91c07b9f3c8f0c779384a810933341516060fadd3110be999c1f1",
   "promoter-events": "23b1e041d74f2a1cddef2f4f948eb8c9a2799fc5595f907b51b2e7106ba2b4da",
   "promoter-event-validation": "6754363a71a4b9680fc14958f68324f2558e2df52ef2402a6a0897e738fd3fe4",

@@ -161,7 +161,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         enabled={focused && !editing} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setAttempt((value) => value + 1); }} />
     }>
       {creating && <View style={styles.card} testID="new-gig-card">
-        <EventEditor account={account} marketplace={backend.marketplace} focused={focused} inline
+        <EventEditor account={account} marketplace={backend.marketplace} focused={focused} inline scrollRef={listRef}
           onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
           onCancel={() => setCreation(undefined)}
           onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
@@ -194,7 +194,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         const dateSummary = date.day && date.month && date.year
           ? `${date.day}/${date.month}/${date.year}` : "Date TBC";
         if (editingDraft?.id === draft.id) return <View key={draft.id} style={styles.card}>
-          <EventEditor account={account} marketplace={backend.marketplace} initialDraft={editingDraft} focused={focused} inline
+          <EventEditor account={account} marketplace={backend.marketplace} initialDraft={editingDraft} focused={focused} inline scrollRef={listRef}
             onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
             onCancel={() => setEditingDraft(undefined)}
             onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}
@@ -236,8 +236,8 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
               }} />
               <Button color={colors.card} title="Keep" disabled={draftCancelling} onPress={() => setCancelDraftId(undefined)} />
             </> : <>
-              <Button color={colors.primary} title="Edit" onPress={() => { setEditingDraft(draft); setSelectedId(undefined); }} />
-              <Button color={colors.card} title="Cancel" onPress={() => setCancelDraftId(draft.id)} />
+              <Button color={colors.amberButton} title="Edit" onPress={() => { setEditingDraft(draft); setSelectedId(undefined); }} />
+              <Button color={colors.primary} title="Cancel" onPress={() => setCancelDraftId(draft.id)} />
             </>)}
           </View>}
         </View>;
@@ -258,7 +258,7 @@ function PromoterGigsScreen({ account, backend, active = true, refreshVersion = 
         const hasCancellation = !!event.cancelledAt && Number.isFinite(Date.parse(event.cancelledAt));
         const hint = [labels[event.status], formatDate(event.startsAt), venueSummary].join(". ");
         if (editingEvent?.id === event.id) return <View key={event.id} style={styles.card}>
-          <EventEditor account={account} marketplace={backend.marketplace} initialEvent={editingEvent} focused={focused} inline
+          <EventEditor account={account} marketplace={backend.marketplace} initialEvent={editingEvent} focused={focused} inline scrollRef={listRef}
             onBusyChange={(busy) => { if (mounted.current && isCurrentAccount()) setEditorBusy(busy); }}
             onCancel={() => setEditingEvent(undefined)}
             onSaveFailed={(message) => { if (isCurrentAccount()) onMutationError(message); }}

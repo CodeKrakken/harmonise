@@ -1201,7 +1201,49 @@ PROMPT
 ========
 
 Replace placeholder text in Event title, description, location, ticket price, capacity, duration and fee with '...'
-Put Location, Ticket price and capacity on the same line. Capacity should be wide enough for 6 digits. Price should be wide enough for 4 digits. Location can take up the rest of the row.
-Mark each compulsory field with a *. If compulsory fields missing when PUBLISH is pressed, clarify error by moving the view to the topmost empty compulsory field and adding a red * by each problem field. Remove error message at the bottom.
+Put Ticket price and capacity on the same line. Capacity should be wide enough for 6 digits. Price should be wide enough for 4 digits.
+Mark each compulsory field with a * by the label. If compulsory fields missing when PUBLISH is pressed, clarify error by moving the view to the topmost empty compulsory field and adding a red * by each problem field. Remove error message at the bottom.
 Remove (GBP) from Ticket price label.
 Gig card EDIT button should be amber.
+
+========
+RESPONSE
+========
+
+Implemented the gig editor and card changes.
+
+- Full suite: **1,893 passed, 27 skipped**.
+- Native typecheck and production build passed.
+- Maestro safety checks passed; its offline selector validation still fails on unrelated stale selectors.
+
+=========
+PROMPT
+=======
+
+EDIT and ADD SLOT buttons on promoter view dashboard still have red border - should be dark amber
+CANCEL button on promoter view gig card should be red
+Entering venue name does not produce a dropdown
+Adding postcode is suggesting local area, not city
+Venue, City and postcode can go on the same line.
+Remove "Suggestions may be incomplete ..."
+Card should not appear with any blank slots added - user should press ADD SLOT.
+Remove Hour and Minute labels
+Remove Fee label
+Make Basis switch into an icon that looks like an actual switch to toggle between them.
+SAVE DRAFT button should be amber.
+
+========
+RESPONSE
+========
+
+Implemented the gig-card and editor changes, including the location layout and Gross/Net switch.
+
+Tests: **1,899 passed, 27 skipped**; location service **12 passed**; native typecheck passed.
+
+Venue lookup remains limited to registered venues. The location-service changes need deployment and have not been verified live.
+
+======
+PROMPT
+=======
+
+Sign in button should be green

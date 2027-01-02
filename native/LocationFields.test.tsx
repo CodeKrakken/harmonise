@@ -53,6 +53,32 @@ afterEach(async () => {
 });
 
 describe("gig location selection", () => {
+  it("looks up the city after a complete postcode is typed", async () => {
+    await enter("Postcode", "BT1 5GS");
+    await waitForSearch();
+    expect(locationService.citiesForPostcode).toHaveBeenCalledWith("BT1 5GS", expect.any(AbortSignal));
+    await press("Belfast");
+    expect(result()).toMatchObject({ city: "Belfast", postcode: "BT1 5GS" });
+  });
+
+  it("shows a clear message when no venue profiles match", async () => {
+    vi.mocked(locationService.venues).mockResolvedValue([]);
+    await enter("Venue", "Unknown venue");
+    await waitForSearch();
+    expect(JSON.stringify(renderer.toJSON())).toContain("No matching venues");
+  });
+
+  it("places the location fields together and reports venue lookup failures", async () => {
+    const row = renderer.root.findByProps({ accessibilityLabel: "Venue" }).parent?.parent?.parent;
+    expect(row?.props.style.flexDirection).toBe("row");
+    expect(row?.findByProps({ accessibilityLabel: "City" })).toBeDefined();
+    expect(row?.findByProps({ accessibilityLabel: "Postcode" })).toBeDefined();
+    vi.mocked(locationService.venues).mockRejectedValue(new Error("Venue search unavailable"));
+    await enter("Venue", "Belfast");
+    await waitForSearch();
+    expect(JSON.stringify(renderer.toJSON())).toContain("Venue search unavailable");
+  });
+
   it("selects a Belfast venue, locks its location, and allows manual entry after clearing", async () => {
     await enter("Venue", "Belfast");
     await waitForSearch();
@@ -102,11 +128,11 @@ describe("gig location selection", () => {
     expect(result()).toMatchObject({ city: "Belfast", postcode: "BT1 5GS", ...currency });
   });
 
-  it("warns that manual postcodes may be invalid or inconsistent and clears them when the city changes", async () => {
+  it("accepts manual postcodes and clears them when the city changes", async () => {
     await enter("City", "Belfast");
     await enter("Postcode", "not a postcode");
     expect(result()).toMatchObject({ city: "Belfast", postcode: "not a postcode" });
-    expect(JSON.stringify(renderer.toJSON())).toContain("check that city and postcode match");
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Suggestions may be incomplete");
     await enter("Postcode", "SW1A 1AA");
     expect(result()).toMatchObject({ city: "Belfast", postcode: "SW1A 1AA" });
     await enter("City", "London");

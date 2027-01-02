@@ -16,7 +16,7 @@ name: Promoter run-scoped event creation and cancellation
 - inputText:
     text: "Maestro isolated venue"
 - tapOn:
-    text: "Ticket price (GBP)"
+    text: "Ticket price"
 - inputText:
     text: "10"
 - tapOn:

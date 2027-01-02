@@ -111,6 +111,16 @@ beforeEach(() => {
 afterEach(async () => { if (renderer) await act(async () => { renderer?.unmount(); }); renderer = undefined; });
 async function press(title: string) { await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); }); }
 async function pressOption(label: string) {
+  const basis = /^Slot (\d+) (gross|net) ticket revenue$/.exec(label);
+  if (basis) {
+    const control = () => renderer!.root.findByProps({ accessibilityLabel: `Slot ${basis[1]} ticket revenue basis` });
+    const desired = basis[2] === "gross" ? "Gross" : "Net";
+    for (let i = 0; i < 2 && !control().props.accessibilityHint.startsWith(`${desired} selected`); i++) {
+      await act(async () => { control().props.onPress(); });
+    }
+    expect(control().props.accessibilityHint).toContain(`${desired} selected`);
+    return;
+  }
   const option = renderer?.root.findAllByType(Button).find((button) => button.props.accessibilityLabel === label);
   expect(option).toBeDefined();
   await act(async () => { option?.props.onPress(); });
@@ -128,8 +138,9 @@ async function fillEvent() {
   await enter("Event minute (London time)", "00");
   await enter("City", "Manchester");
   await enter("Postcode", "M1 1AE");
-  await enter("Ticket price (GBP)", "12");
+  await enter("Ticket price", "12");
   await enter("Capacity", "200");
+  if (!renderer!.root.findAllByProps({ accessibilityLabel: "Slot 1 start hour" }).length) await press("Add slot");
   await enter("Slot 1 start hour", "19");
   await enter("Slot 1 start minute", "30");
   await enter("Slot 1 duration (minutes)", "45");
@@ -155,6 +166,49 @@ async function swipe(dx: number) {
 const filters = ["Draft", "Published", "Cancelled", "Completed"];
 
 describe("promoter gig feed", () => {
+  it("starts a gig without slots and uses the requested action colours", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    const edit = renderer!.root.findByProps({ title: "Edit" }).findByType("Pressable");
+    expect(edit.props.style[1]).toMatchObject({ backgroundColor: colors.amberButton, borderColor: colors.amberButtonBorder });
+    expect(renderer!.root.findByProps({ title: "Cancel" }).props.color).toBe(colors.primary);
+    await press("New gig");
+    expect(renderer!.root.findAllByProps({ accessibilityLabel: "Slot 1 start hour" })).toHaveLength(0);
+    expect(renderer!.root.findByProps({ title: "Save draft" }).props.color).toBe(colors.amberButton);
+    await press("Add slot");
+    expect(renderer!.root.findByProps({ accessibilityLabel: "Slot 1 start hour" })).toBeDefined();
+  });
+
+  it("offers an accessible gross/net switch without selecting terms implicitly", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    await press("Add slot");
+    await pressOption("Slot 1: Percentage ticket sales");
+    const basis = () => renderer!.root.findByProps({ accessibilityLabel: "Slot 1 ticket revenue basis" });
+    expect(basis().props.accessibilityRole).toBe("switch");
+    expect(basis().props.accessibilityHint).toContain("not selected");
+    await act(async () => { basis().props.onPress(); });
+    expect(basis().props.accessibilityHint).toContain("Gross");
+    await act(async () => { basis().props.onPress(); });
+    expect(basis().props.accessibilityHint).toContain("Net");
+  });
+
+  it("saves a draft without slots and requires an added slot before publication", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await press("New gig");
+    for (const [label, value] of Object.entries({
+      "Event title": "Example", "Description": "Music", "Event day (London time)": "01",
+      "Event month (London time)": "07", "Event year (London time)": "30",
+      "Event hour (London time)": "19", "Event minute (London time)": "00",
+      "City": "Manchester", "Postcode": "M1 1AE", "Ticket price": "10", "Capacity": "100",
+    })) await enter(label, value);
+    await press("Publish");
+    expect(content()).toContain("Add a performance slot.");
+    expect(backend.marketplace.publish).not.toHaveBeenCalled();
+    await press("Save draft");
+    expect(backend.marketplace.saveDraft).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ slots: [] }));
+  });
+
   it("uses blue for selected filters and dark styling when unselected", async () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     const filter = () => renderer!.root.findByProps({ title: "Draft" }).findByType("Pressable");
@@ -238,7 +292,7 @@ describe("promoter gig feed", () => {
     expect(scroll?.findAllByProps({ testID: "new-gig-card" })).toHaveLength(1);
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" })).toBeDefined();
     await press("Publish");
-    expect(content()).toContain("valid London date and time");
+    expect(renderer?.root.findByProps({ testID: "required-title" }).props.style).toEqual({ color: colors.error });
     expect(backend.marketplace.publish).not.toHaveBeenCalled();
     await fillEvent();
     expect(renderer?.root.findByProps({ accessibilityLabel: "Event title" }).props.value).toBe("New event");
@@ -343,9 +397,10 @@ describe("promoter gig feed", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-29T14:11:00Z"));
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await press("New gig");
+    await press("Add slot");
     const labels = ["Event title", "Description", "Event day (London time)", "Event month (London time)",
       "Event year (London time)", "Event hour (London time)", "Event minute (London time)", "City", "Venue", "Postcode",
-      "Ticket price (GBP)", "Capacity", "Slot 1 start hour", "Slot 1 start minute", "Slot 1 duration (minutes)"];
+      "Ticket price", "Capacity", "Slot 1 start hour", "Slot 1 start minute", "Slot 1 duration (minutes)"];
     const fields = () => labels.map((label) => {
       const input = renderer!.root.findByProps({ accessibilityLabel: label });
       return { label, placeholder: input.props.placeholder, style: input.props.style };
@@ -367,7 +422,7 @@ describe("promoter gig feed", () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await open("Open gig");
     await press("Edit");
-    expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" }).props.value).toBe("12.34");
+    expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price" }).props.value).toBe("12.34");
     expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" }).props.value).toBe("75.50");
     await press("Save");
     expect(backend.marketplace.edit).toHaveBeenCalledWith({ ...original, locationDetails: { city: "London", postcode: "" } });
@@ -562,18 +617,19 @@ describe("promoter gig feed", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-29T14:11:00Z"));
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await press("New gig");
+    await press("Add slot");
     now.mockRestore();
     const card = renderer?.root.findByProps({ testID: "new-gig-card" });
     for (const [accessibilityLabel, label] of [
       ["Event title", "Event title"], ["Description", "Description"], ["Venue", "Venue"],
       ["City", "City"], ["Postcode", "Postcode"],
-      ["Ticket price (GBP)", "Ticket price"], ["Capacity", "Capacity"],
-      ["Slot 1 duration (minutes)", "Duration (minutes)"], ["Slot 1 fixed fee (GBP)", "Fee"],
+      ["Ticket price", "Ticket price"], ["Capacity", "Capacity"],
+      ["Slot 1 duration (minutes)", "Duration (minutes)"], ["Slot 1 fixed fee (GBP)", ""],
     ]) {
       const input = card?.findByProps({ accessibilityLabel });
-      expect(input?.props.placeholder).toBe(label);
+      expect(input?.props.placeholder).toBe("...");
       expect([input?.parent, input?.parent?.parent].some((container) =>
-        container?.findAllByType("Text").some((text) => text.children.join("") === label))).toBe(true);
+        container?.findAllByType("Text").some((text) => text.children.join("").startsWith(label)))).toBe(true);
     }
     expect(content()).not.toContain("Create event");
     expect(content()).not.toContain("Publishing as");
@@ -584,12 +640,12 @@ describe("promoter gig feed", () => {
       expect(input?.props.maxLength).toBe(2);
       expect(input?.props.style).toContainEqual({ width: 44, minWidth: 0, paddingVertical: 8, paddingHorizontal: 0, textAlign: "center" });
       expect(input?.parent?.findAllByType("Text").some((text) =>
-        text.children.join("") === part[0].toUpperCase() + part.slice(1))).toBe(true);
+        text.children.join("").startsWith(part[0].toUpperCase() + part.slice(1)))).toBe(!["hour", "minute"].includes(part));
     }
     for (const part of ["hour", "minute"]) {
       const input = card?.findByProps({ accessibilityLabel: `Slot 1 start ${part}` });
       expect(input?.parent?.findAllByType("Text").some((text) =>
-        text.children.join("") === part[0].toUpperCase() + part.slice(1))).toBe(true);
+        text.children.join("").startsWith(part[0].toUpperCase() + part.slice(1)))).toBe(false);
     }
     const addSlot = card?.findByProps({ title: "Add slot" });
     const publish = card?.findByProps({ title: "Publish" });
@@ -613,9 +669,78 @@ describe("promoter gig feed", () => {
     expect(row?.props.style.flexWrap).toBe("wrap");
   });
 
+  it("marks missing compulsory fields and scrolls to the first, without blocking draft saves", async () => {
+    const scrollTo = vi.fn();
+    const measured: string[] = [];
+    await act(async () => {
+      renderer = create(<PromoterGigsScreen {...props()} />, { createNodeMock: (element) => {
+        if (element.type === "ScrollView") return { getInnerViewNode: () => 1, scrollTo };
+        if (element.type === "View") return { measureLayout: (_target: unknown, success: (x: number, y: number) => void) => {
+          measured.push(element.props.testID); success(0, 128);
+        } };
+        return null;
+      } });
+    });
+    await press("New gig");
+    await press("Add slot");
+    scrollTo.mockClear();
+    await press("Publish");
+    expect(backend.marketplace.publish).not.toHaveBeenCalled();
+    expect(measured).toEqual(["field-title"]);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 112, animated: true });
+    for (const key of ["title", "description", "day", "city", "postcode", "price", "capacity", "slot-0-duration", "slot-0-fee"]) {
+      expect(renderer?.root.findByProps({ testID: `required-${key}` }).props.style).toEqual({ color: colors.error });
+    }
+    expect(content()).not.toContain("Enter a valid London date");
+    await enter("Event title", "Example");
+    expect(renderer?.root.findByProps({ testID: "required-title" }).props.style).toBeUndefined();
+    await press("Publish");
+    expect(measured).toEqual(["field-title", "field-description"]);
+    await press("Save draft");
+    expect(backend.marketplace.saveDraft).toHaveBeenCalledOnce();
+  });
+
+  it("places ticket price and capacity side by side and uses amber edit buttons", async () => {
+    await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
+    await open("Open gig");
+    expect(renderer?.root.findByProps({ title: "Edit" }).props.color).toBe(colors.amberButton);
+    await press("New gig");
+    const price = renderer?.root.findByProps({ accessibilityLabel: "Ticket price" });
+    const capacity = renderer?.root.findByProps({ accessibilityLabel: "Capacity" });
+    let row = price?.parent;
+    while (row && !row.findAllByProps({ accessibilityLabel: "Capacity" }).length) row = row.parent;
+    expect(row?.props.style.flexDirection).toBe("row");
+    expect(capacity?.props.value).toBe("");
+    expect(row?.findByProps({ testID: "field-price" }).parent?.parent?.props.style.minWidth).toBeGreaterThanOrEqual(80);
+    expect(row?.findByProps({ testID: "field-capacity" }).parent?.parent?.props.style.minWidth).toBeGreaterThanOrEqual(100);
+  });
+
+  it("marks and scrolls to missing fields in a newly added slot", async () => {
+    const measured: string[] = [];
+    await act(async () => {
+      renderer = create(<PromoterGigsScreen {...props()} />, { createNodeMock: (element) => {
+        if (element.type === "ScrollView") return { getInnerViewNode: () => 1, scrollTo: vi.fn() };
+        if (element.type === "View") return { measureLayout: (_target: unknown, success: (x: number, y: number) => void) => {
+          measured.push(element.props.testID); success(0, 100);
+        } };
+        return null;
+      } });
+    });
+    await press("New gig");
+    await fillEvent();
+    await press("Add slot");
+    await press("Publish");
+    expect(measured).toEqual(["field-slot-1-hour"]);
+    for (const field of ["hour", "minute", "duration", "fee"]) {
+      expect(renderer?.root.findByProps({ testID: `required-slot-1-${field}` }).props.style).toEqual({ color: colors.error });
+    }
+    expect(backend.marketplace.publish).not.toHaveBeenCalled();
+  });
+
   it("lays out slot time and fee options and updates the selected explanation", async () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await press("New gig");
+    await press("Add slot");
     const root = renderer!.root;
     expect(content()).toContain("Slot 1");
     expect(content()).not.toContain("Slot 1 (available)");
@@ -631,11 +756,11 @@ describe("promoter gig feed", () => {
     expect(slotTimeRow?.findAllByProps({ accessibilityLabel: "Slot 1 duration (minutes)" })).toHaveLength(1);
     expect(slotTimeRow?.props.style.flexDirection).toBe("row");
     const options = root.findAllByType(Button).filter((button) => String(button.props.accessibilityLabel).startsWith("Slot 1:"));
-    expect(options.map((button) => button.props.title)).toEqual(["Fee", "%", "Fee + %"]);
+    expect(options.map((button) => button.props.title)).toEqual(["£", "%", "£ + %"]);
     expect(options.every((button) => button.parent === options[0].parent)).toBe(true);
     expect(options[0].parent?.props.style.flexDirection).toBe("row");
     expect(options[0].props.accessibilityState.selected).toBe(true);
-    expect(content()).toContain("Fee");
+    expect(content().split("\n")).not.toContain("Fee");
     await pressOption("Slot 1: Percentage ticket sales");
     expect(content()).toContain("Percentage ticket sales");
     expect(root.findAllByType(Button).find((button) =>
@@ -664,12 +789,9 @@ describe("promoter gig feed", () => {
         ? "Slot 1: Percentage ticket sales" : "Slot 1: Fee plus percentage ticket sales");
       await enter("Slot 1 percentage", "25");
       if (type === "guaranteed_minimum_plus_percentage") await enter("Slot 1 guaranteed minimum (GBP)", "100");
-      const gross = renderer!.root.findByProps({ accessibilityLabel: "Slot 1 gross ticket revenue" });
-      const net = renderer!.root.findByProps({ accessibilityLabel: "Slot 1 net ticket revenue" });
-      expect(gross.props.accessibilityState.selected).toBe(false);
-      expect(net.props.accessibilityState.selected).toBe(false);
-      await act(async () => { net.props.onPress(); });
-      expect(renderer!.root.findByProps({ accessibilityLabel: "Slot 1 net ticket revenue" }).props.accessibilityState.selected).toBe(true);
+      expect(renderer!.root.findByProps({ accessibilityLabel: "Slot 1 ticket revenue basis" }).props.accessibilityHint).toContain("not selected");
+      await pressOption("Slot 1 net ticket revenue");
+      expect(renderer!.root.findByProps({ accessibilityLabel: "Slot 1 ticket revenue basis" }).props.accessibilityState.checked).toBe(true);
       await press("Publish");
       expect(backend.marketplace.publish).toHaveBeenCalledWith(expect.objectContaining({
         slots: [expect.objectContaining({ financialTerms: expect.objectContaining({ type, percentage: 25, basis: "net" }) })],
@@ -687,6 +809,7 @@ describe("promoter gig feed", () => {
     await open("Open gig");
     await press("Edit");
     expect(content()).toContain(`Existing terms: ${label}`);
+    expect(renderer?.root.findAllByProps({ testID: "required-slot-0-basis" })).toHaveLength(0);
     expect(renderer?.root.findAllByType(Button).some((button) =>
       String(button.props.accessibilityLabel).includes(label))).toBe(false);
     await press("Save");
@@ -702,7 +825,7 @@ describe("promoter gig feed", () => {
     await press("Edit");
     await enter("Slot 1 percentage", "60");
     await press("Save");
-    expect(content()).toContain("Choose gross or net");
+    expect(renderer?.root.findByProps({ testID: "required-slot-0-basis" }).props.style).toEqual({ color: colors.error });
     expect(backend.marketplace.edit).not.toHaveBeenCalled();
     await pressOption("Slot 1 net ticket revenue");
     await press("Save");
@@ -714,13 +837,14 @@ describe("promoter gig feed", () => {
   it("rejects non-digits in numeric fields and preserves whole-pound amounts", async () => {
     await act(async () => { renderer = create(<PromoterGigsScreen {...props()} />); });
     await press("New gig");
+    await press("Add slot");
     for (const [label, valid, invalid] of [
       ["Event day (London time)", "01", "0a"],
       ["Event month (London time)", "07", "07/"],
       ["Event year (London time)", "30", "2030"],
       ["Event hour (London time)", "19", "1a"],
       ["Event minute (London time)", "00", "0-"],
-      ["Ticket price (GBP)", "12", "12.5"],
+      ["Ticket price", "12", "12.5"],
       ["Capacity", "200", "-200"],
       ["Slot 1 start hour", "19", "19:"],
       ["Slot 1 start minute", "30", "3a"],

@@ -36,7 +36,8 @@ Upstream failures return 502, not an empty success.
 - `/cities?q=Belfast` — matching places, each with name, outcode, country,
   source, match basis, currencyCode and currencySymbol.
 - `/cities?postcode=BT1%205GS` — suggestions for a **full** postcode;
-  results specify `built-up-area`, `administrative-district` or `outcode`.
+  results specify `region`, `built-up-area`, `administrative-district` or `outcode`.
+  London is suggested from the postcode region ahead of local districts.
 - `/postcodes?q=BT1` — postcode suggestions with country and currency.
   Some spaced partial-postcode searches fall back to a sample near the outcode
   centre and return `partial: true`.
@@ -120,4 +121,4 @@ required. Git builds can deploy automatically; review their settings first.
 
 ### Manual gig location validation
 
-The `GET /validate-location?city=...&postcode=...` endpoint validates a complete UK city/postcode pair. It resolves the full postcode through Postcodes.io, checks that the selected city is associated with the postcode's outcode, and returns the canonical city, postcode, and currency. It returns HTTP 422 when the city and postcode do not match. The native app calls this endpoint before publishing or editing a manually located gig; the database separately enforces paired, trimmed city/postcode values and postcode format.
+The `GET /validate-location?city=...&postcode=...` endpoint checks a complete UK city/postcode pair against Postcodes.io place/outcode associations or its postcode's suggested region or district. These associations are approximate, not address verification. It returns HTTP 422 when no association is found. The native app calls this endpoint before publishing or editing a manually located gig; the database separately enforces paired, trimmed city/postcode values and postcode format.

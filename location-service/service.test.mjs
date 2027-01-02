@@ -21,7 +21,7 @@ const fetchImpl = async url => {
   } else if (url.pathname === '/postcodes/BT15GS') {
     result = { postcode: 'BT1 5GS', outcode: 'BT1', country: 'Northern Ireland', bua: null, admin_district: 'Belfast' };
   } else if (url.pathname === '/postcodes/SW1A1AA') {
-    result = { postcode: 'SW1A 1AA', outcode: 'SW1A', country: 'England', bua: 'City of Westminster' };
+    result = { postcode: 'SW1A 1AA', outcode: 'SW1A', country: 'England', bua: 'City of Westminster', region: 'London' };
   } else if (url.pathname.startsWith('/outcodes/')) {
     result = { latitude: 54.59, longitude: url.pathname.endsWith('BT2') ? -5.94 : -5.93 };
   } else if (url.pathname === '/postcodes' && url.searchParams.has('lon')) {
@@ -87,10 +87,11 @@ test('spaced postcode prefixes do not return a different outcode', async () => {
 test('postcode to city returns provenance and does not claim an exact outcode match', async () => {
   const ni = (await get('/cities?postcode=BT1%205GS')).body;
   assert.equal(ni.postcode, 'BT1 5GS');
-  assert.deepEqual(ni.results.map(item => [item.name, item.match]), [['Belfast', 'outcode'], ['Other place', 'outcode']]);
+  assert.deepEqual(ni.results.map(item => [item.name, item.match]), [['Belfast', 'administrative-district'], ['Other place', 'outcode']]);
   const gb = (await get('/cities?postcode=SW1A1AA')).body;
-  assert.equal(gb.results[0].match, 'built-up-area');
-  assert.equal(gb.results[0].name, 'City of Westminster');
+  assert.equal(gb.results[0].match, 'region');
+  assert.equal(gb.results[0].name, 'London');
+  assert.equal(gb.results.length, 1);
   assert.equal((await get('/cities?postcode=ZZ99')).status, 400);
   assert.deepEqual((await get('/cities?postcode=ZZ99%209ZZ')).body.results, []);
 });
@@ -105,6 +106,7 @@ test('manual location validation checks the city against the postcode outcode', 
   assert.equal(mismatch.status, 422);
   assert.match(mismatch.body.error, /city and postcode do not match/);
   assert.equal((await get('/validate-location?city=Belfast&postcode=invalid')).status, 400);
+  assert.equal((await get('/validate-location?city=London&postcode=SW1A%201AA')).status, 200);
 });
 
 test('city to postcode filters neighbouring districts and labels results as approximate', async () => {
@@ -181,4 +183,28 @@ test('venue search reports GraphQL errors instead of returning empty results', a
     fetchImpl: async () => ({ ok: true, json: async () => ({ errors: [{ message: 'unavailable' }] }) }),
   });
   assert.equal((await service(new Request('https://location.example/venues?q=ab'))).status, 502);
+});
+
+test('venue search limits simultaneous postcode lookups', async () => {
+    let active = 0;
+    let maximum = 0;
+    const service = createService({
+      northernIreland, hasuraEndpoint: 'https://hasura.example/v1/graphql',
+      fetchImpl: async url => {
+        if (new URL(url).hostname === 'hasura.example') {
+          return { ok: true, json: async () => ({ data: { profiles: Array.from({ length: 10 }, (_, index) => ({
+            id: String(index), name: `Venue ${index}`, venue_profile: [{ city: 'Belfast', postcode: 'BT1 5GS' }],
+          })) } }) };
+        }
+        active++;
+        maximum = Math.max(active, maximum);
+        await new Promise(resolve => setTimeout(resolve, 2));
+        active--;
+        return { ok: true, status: 200, json: async () => ({ result: { country: 'Northern Ireland' } }) };
+      },
+    });
+    const response = await service(new Request('https://location.example/venues?q=venue'));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).results.length, 10);
+    assert.ok(maximum <= 4);
 });

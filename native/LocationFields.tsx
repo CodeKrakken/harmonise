@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
 import type { EventLocation } from "../shared.types";
 import { locationService, type CitySuggestion, type PostcodeSuggestion, type VenueSuggestion } from "./locationService";
@@ -6,8 +7,12 @@ import { Button, colors, themeStyles } from "./theme";
 
 type LookupMode = "search" | "linked" | "none";
 
-export function LocationFields({ value, onChange, busy, inline = false }: {
+export function LocationFields({ value, onChange, busy, inline = false, requiredPostcode = true,
+  invalidCity = false, invalidPostcode = false, cityAnchor, postcodeAnchor }: {
   value: EventLocation; onChange: (value: EventLocation) => void; busy: boolean; inline?: boolean;
+  requiredPostcode?: boolean; invalidCity?: boolean; invalidPostcode?: boolean;
+  cityAnchor?: (node: ComponentRef<typeof View> | null) => void;
+  postcodeAnchor?: (node: ComponentRef<typeof View> | null) => void;
 }) {
   const [venueQuery, setVenueQuery] = useState(value.venueName ?? "");
   const [venues, setVenues] = useState<VenueSuggestion[]>([]);
@@ -16,20 +21,21 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
   const [cityMode, setCityMode] = useState<LookupMode>("none");
   const [postcodeMode, setPostcodeMode] = useState<LookupMode>("none");
   const [venueError, setVenueError] = useState("");
+  const [venueSearched, setVenueSearched] = useState(false);
   const [cityError, setCityError] = useState("");
   const [postcodeError, setPostcodeError] = useState("");
   const [loading, setLoading] = useState({ venue: false, city: false, postcode: false });
 
   useEffect(() => {
     if (value.venueId || venueQuery.trim().length < 2) {
-      setVenues([]); setVenueError(""); setLoading((old) => ({ ...old, venue: false })); return;
+      setVenues([]); setVenueError(""); setVenueSearched(false); setLoading((old) => ({ ...old, venue: false })); return;
     }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading((old) => ({ ...old, venue: true }));
       setVenueError("");
       void locationService.venues(venueQuery.trim(), controller.signal).then((results) => {
-        if (!controller.signal.aborted) setVenues(results);
+        if (!controller.signal.aborted) { setVenues(results); setVenueSearched(true); }
       }).catch((error: unknown) => {
         if (!controller.signal.aborted) { setVenues([]); setVenueError(error instanceof Error ? error.message : "Venue search failed."); }
       }).finally(() => { if (!controller.signal.aborted) setLoading((old) => ({ ...old, venue: false })); });
@@ -82,10 +88,16 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
   }, [postcodeMode, value.city, value.postcode, value.venueId]);
 
   function field(label: string, text: string, change: (text: string) => void, disabled = false) {
-    return <View style={styles.field}>
-      <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
+    const key = label === "City" ? "city" : label === "Postcode" ? "postcode" : undefined;
+    const required = key === "city" || (key === "postcode" && requiredPostcode);
+    const invalid = key === "city" ? invalidCity : invalidPostcode;
+    return <View ref={key === "city" ? cityAnchor : key === "postcode" ? postcodeAnchor : undefined}
+      testID={key ? `field-${key}` : undefined} style={styles.field}>
+      <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}
+        {required && <Text testID={`required-${key}`} style={invalid ? { color: colors.error } : undefined}> *</Text>}
+      </Text>
       <TextInput accessibilityLabel={label} value={text} onChangeText={change} editable={!busy && !disabled}
-        placeholder={inline ? label : undefined}
+        accessibilityHint={required ? "Required" : undefined} placeholder={inline ? "..." : undefined}
         underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText}
         selectionColor={colors.primary} style={[themeStyles.input, styles.input, disabled && styles.locked]} />
     </View>;
@@ -93,23 +105,29 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
 
   const styles = StyleSheet.create({
     field: { gap: 4 },
+    row: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+    column: { flex: 1, minWidth: 0, gap: 4 },
     fieldLabel: { color: colors.secondaryText, fontSize: 11 },
     input: { borderWidth: 1, borderColor: colors.secondaryText, padding: 8, borderRadius: 4 },
     locked: { color: colors.secondaryText, backgroundColor: colors.card, borderColor: colors.border },
   });
-  return <View style={{ gap: 8 }}>
+  return <View style={styles.row}>
+    <View style={styles.column}>
     {field("Venue", venueQuery, (text) => {
-      setVenueQuery(text); setVenues([]);
+      setVenueQuery(text); setVenues([]); setVenueSearched(false); setVenueError("");
       if (value.venueId) onChange({ city: "", postcode: "" });
     })}
     {loading.venue && <ActivityIndicator color={colors.primary} accessibilityLabel="Searching venues" />}
     {!!venueError && <Text style={themeStyles.error}>{venueError}</Text>}
+    {venueSearched && !loading.venue && !venueError && venues.length === 0 && <Text style={themeStyles.secondaryText}>No matching venues</Text>}
     {venues.map((venue) => <Button key={venue.id} color={colors.card}
       title={`${venue.name} — ${venue.city}, ${venue.postcode}`} onPress={() => {
         onChange({ venueId: venue.id, venueName: venue.name, city: venue.city, postcode: venue.postcode,
           currencyCode: venue.currencyCode, currencySymbol: venue.currencySymbol });
         setVenueQuery(venue.name); setCityMode("none"); setPostcodeMode("none");
       }} />)}
+    </View>
+    <View style={styles.column}>
     {field("City", value.city, (city) => {
       onChange({ ...value, city, postcode: city === value.city ? value.postcode : "",
         currencyCode: undefined, currencySymbol: undefined });
@@ -124,10 +142,13 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
           currencyCode: city.currencyCode, currencySymbol: city.currencySymbol });
         setCityMode("none"); setPostcodeMode("linked");
       }} />)}
+    </View>
+    <View style={styles.column}>
     {field("Postcode", value.postcode, (postcode) => {
       onChange({ ...value, postcode });
       setCities([]); setPostcodes([]);
-      setPostcodeMode("search"); setCityMode("none");
+      setPostcodeMode("search");
+      setCityMode(/^(?:[A-Z]{1,2}\d[A-Z\d]?|GIR)\s*\d[A-Z]{2}$/i.test(postcode.trim()) ? "linked" : "none");
     }, !!value.venueId)}
     {loading.postcode && <ActivityIndicator color={colors.primary} accessibilityLabel="Searching postcodes" />}
     {!!postcodeError && <Text style={themeStyles.error}>{postcodeError}</Text>}
@@ -137,6 +158,6 @@ export function LocationFields({ value, onChange, busy, inline = false }: {
           currencyCode: postcode.currencyCode, currencySymbol: postcode.currencySymbol });
         setPostcodeMode("none"); setCityMode("linked");
       }} />)}
-    {!value.venueId && <Text style={themeStyles.secondaryText}>Suggestions may be incomplete; check that city and postcode match.</Text>}
+    </View>
   </View>;
 }

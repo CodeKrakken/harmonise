@@ -1,7 +1,8 @@
 import { Button, colors, themeStyles } from "./theme";
 import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import type { ComponentRef, RefObject } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { formatFinancialTerms, londonWallTime, validateEvent } from "../shared.functions";
 import type { ConfirmedBooking, FinancialTerms, GigDraft, GigDraftData, LiveEvent, LocalAccount, PerformanceSlot } from "../shared.types";
@@ -92,16 +93,21 @@ function comparableEvent(event: LiveEvent): string {
   return JSON.stringify({ ...event, slots: [...event.slots].sort((a, b) => a.id.localeCompare(b.id)) });
 }
 
-function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false, currencySymbol }: {
+function RequiredMarker({ name, invalid }: { name: string; invalid: boolean }) {
+  return <Text testID={`required-${name}`} style={invalid ? { color: colors.error } : undefined}> *</Text>;
+}
+
+function Field({ label, inputLabel, value, onChange, busy, numeric = false, multiline = false, inline = false, decimal = false, currencySymbol, requiredName, invalid = false, anchor, hideLabel = false }: {
   label: string; value: string; onChange: (value: string) => void; busy: boolean;
   inputLabel?: string; numeric?: boolean; multiline?: boolean; inline?: boolean; decimal?: boolean; currencySymbol?: string;
+  requiredName?: string; invalid?: boolean; anchor?: (node: ComponentRef<typeof View> | null) => void; hideLabel?: boolean;
 }) {
-  return <View style={styles.field}>
-    <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{label}</Text>
+  return <View ref={anchor} testID={requiredName ? `field-${requiredName}` : undefined} style={styles.field}>
+    <Text accessible={false} style={inline ? styles.fieldLabel : themeStyles.text}>{!hideLabel && label}{requiredName && <RequiredMarker name={requiredName} invalid={invalid} />}</Text>
     <View style={currencySymbol ? styles.currencyInputRow : undefined}>
       {currencySymbol && <Text accessible={false} style={styles.currencySymbol}>{currencySymbol}</Text>}
       <TextInput underlineColorAndroid="transparent" placeholderTextColor={colors.secondaryText} selectionColor={colors.primary}
-        accessibilityLabel={inputLabel ?? label} placeholder={inline ? label : undefined} value={value}
+        accessibilityLabel={inputLabel ?? label} accessibilityHint={requiredName ? "Required" : undefined} placeholder={inline ? "..." : undefined} value={value}
         onChangeText={(text) => {
           if (!inline || !numeric || (decimal ? /^\d*(?:\.\d*)?$/ : /^\d*$/).test(text)) onChange(text);
         }} editable={!busy}
@@ -117,10 +123,11 @@ const arrangements: { type: FinancialTerms["type"]; symbol: string; label: strin
   { type: "guaranteed_minimum_plus_percentage", symbol: "£ + %", label: "Fee plus percentage ticket sales" },
 ];
 
-function EventEditor({ account, marketplace, initialEvent, initialDraft, onCancel, onSaved, onSaveFailed, focused, inline = false, onBusyChange }: {
+function EventEditor({ account, marketplace, initialEvent, initialDraft, onCancel, onSaved, onSaveFailed, focused, inline = false, onBusyChange, scrollRef }: {
   account: LocalAccount; marketplace: EditorMarketplace; initialEvent?: LiveEvent; initialDraft?: GigDraft;
   onCancel: () => void; onSaved: (message: string) => void; onSaveFailed: (message: string) => void;
   focused: boolean; inline?: boolean; onBusyChange?: (busy: boolean) => void;
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
 }) {
   const [eventId] = useState(() => initialEvent?.id ?? initialDraft?.id ?? crypto.randomUUID());
   const [title, setTitle] = useState(initialDraft?.data.title ?? initialEvent?.title ?? "");
@@ -152,10 +159,13 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
   const [capacity, setCapacity] = useState(initialDraft?.data.capacity ?? (initialEvent ? String(initialEvent.capacity) : ""));
   const [dateBoxHeight, setDateBoxHeight] = useState<number>();
   const [slots, setSlots] = useState<SlotDraft[]>(() => initialDraft?.data.slots ?? (initialEvent
-    ? initialEvent.slots.map((slot) => slotDraft(slot)) : [slotDraft()]));
+    ? initialEvent.slots.map((slot) => slotDraft(slot)) : []));
   const [occurrence, setOccurrence] = useState(initialDraft?.data.occurrence ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showMissing, setShowMissing] = useState(false);
+  const anchors = useRef<Record<string, ComponentRef<typeof View> | null>>({});
+  const anchor = (key: string) => (node: ComponentRef<typeof View> | null) => { anchors.current[key] = node; };
   const saving = useRef(false);
   const mounted = useRef(true);
   const focusedRef = useRef(focused);
@@ -176,6 +186,37 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
     : startsAt.trim().replace(" ", "T");
   const editingDraft = !!initialDraft || initialEvent?.status === "draft";
   const canSaveDraft = !initialEvent || editingDraft;
+  const legacyLocation = !!initialEvent && !initialEvent.locationDetails &&
+    locationDetails.city === initialEvent.location && !locationDetails.postcode && !locationDetails.venueId;
+  const requiresBasis = (slot: SlotDraft) => {
+    const original = initialEvent?.slots.find((item) => item.id === slot.id)?.financialTerms;
+    const unchangedLegacyBasis = slot.arrangement === "door_split" && original?.type === "door_split" &&
+      !original.basis && Number(slot.percentage) === original.bandPercentage;
+    return slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" && !unchangedLegacyBasis;
+  };
+  const missing: string[] = [];
+  if (!title.trim()) missing.push("title");
+  if (!description.trim()) missing.push("description");
+  if (inline) {
+    for (const part of ["day", "month", "year", "hour", "minute"] as const) {
+      if (!dateParts[part].trim()) missing.push(part);
+    }
+  } else if (!startsAt.trim()) missing.push("date");
+  if (!locationDetails.city.trim()) missing.push("city");
+  if (!locationDetails.venueId && !legacyLocation && !locationDetails.postcode.trim()) missing.push("postcode");
+  if (!price.trim()) missing.push("price");
+  if (!capacity.trim()) missing.push("capacity");
+  slots.forEach((slot, index) => {
+    const [hour, minute] = slot.startTime.split(":");
+    if (!hour?.trim()) missing.push(`slot-${index}-hour`);
+    if (!minute?.trim()) missing.push(`slot-${index}-minute`);
+    if (!slot.duration.trim()) missing.push(`slot-${index}-duration`);
+    if (slot.arrangement === "fixed_fee" && !slot.fee.trim()) missing.push(`slot-${index}-fee`);
+    if (slot.arrangement === "guaranteed_minimum_plus_percentage" && !slot.minimum.trim()) missing.push(`slot-${index}-fee`);
+    if (slot.arrangement !== "fixed_fee" && slot.arrangement !== "no_guarantee" && !slot.percentage.trim()) missing.push(`slot-${index}-percentage`);
+    if (requiresBasis(slot) && !slot.basis) missing.push(`slot-${index}-basis`);
+  });
+  const invalid = (key: string) => showMissing && missing.includes(key);
 
   async function checkUnchanged(): Promise<void> {
     if (initialDraft) {
@@ -220,6 +261,16 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
   async function save(): Promise<void> {
     if (saving.current || account.accountType !== "promoter") return;
     setError("");
+    setShowMissing(true);
+    if (missing.length) {
+      const target = anchors.current[missing[0]];
+      const scroll = scrollRef?.current;
+      const scrollNode = scroll?.getInnerViewNode();
+      if (target && scroll && scrollNode) target.measureLayout(scrollNode, (_x, y) => {
+        scroll.scrollTo({ y: Math.max(0, y - 16), animated: true });
+      });
+      return;
+    }
     let event: LiveEvent;
     try {
       const time = londonWallTime(dateInput);
@@ -317,8 +368,14 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
       <Text style={[themeStyles.text, styles.heading]}>{initialEvent ? "Edit event" : "Create event"}</Text>
       <Text style={themeStyles.text}>Publishing as {account.username}</Text>
     </>}
-    <Field label="Event title" value={title} onChange={setTitle} busy={busy} inline={inline} />
-    <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline inline={inline} />
+    {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
+    {showMissing && missing.length > 0 && <Text style={themeStyles.error} accessibilityLiveRegion="polite">
+      Complete the required fields marked in red.
+    </Text>}
+    <Field label="Event title" value={title} onChange={setTitle} busy={busy} inline={inline}
+      requiredName="title" invalid={invalid("title")} anchor={anchor("title")} />
+    <Field label="Description" value={description} onChange={setDescription} busy={busy} multiline inline={inline}
+      requiredName="description" invalid={invalid("description")} anchor={anchor("description")} />
     {inline ? <View style={styles.dateRow}>
       {([["day", "month", "year"], ["hour", "minute"]] as const).map((parts, group) =>
         <View key={parts[0]} style={styles.dateGroup}>
@@ -326,10 +383,11 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
             {index > 0 && <View style={[styles.dateSeparator, { height: dateBoxHeight ?? 44 }]}>
               <Text accessible={false} style={themeStyles.text}>{group === 0 ? "/" : ":"}</Text>
             </View>}
-            <View style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
+            <View ref={anchor(part)} testID={`field-${part}`} style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
               <Text accessible={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-                style={[styles.fieldLabel, styles.dateLabel]}>{part[0].toUpperCase() + part.slice(1)}</Text>
+                style={[styles.fieldLabel, styles.dateLabel]}>{part !== "hour" && part !== "minute" ? part[0].toUpperCase() + part.slice(1) : ""}<RequiredMarker name={part} invalid={invalid(part)} /></Text>
               <TextInput accessibilityLabel={`Event ${part} (London time)`} placeholder={datePlaceholders[part]}
+                accessibilityHint="Required"
                 placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
                 value={dateParts[part]} editable={!busy} keyboardType="number-pad" maxLength={2}
                 onLayout={part === "day" ? (event) => {
@@ -345,18 +403,24 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           </View>)}
         </View>)}
     </View> : <Field label="London date and time (YYYY-MM-DD HH:MM)" value={startsAt} busy={busy}
+      requiredName="date" invalid={invalid("date")} anchor={anchor("date")}
       onChange={(value) => { setStartsAt(value); setOccurrence(""); }} />}
     {time.status === "ambiguous" && time.instants.map((instant, index) =>
       <Button color={colors.card} key={instant} title={`${index === 0 ? "First" : "Second"} occurrence (${formatDateTime(instant)})`}
         accessibilityState={{ selected: occurrence === instant }} disabled={busy} onPress={() => setOccurrence(instant)} />)}
     {occurrence !== "" && <Text style={themeStyles.text}>Selected: {time.status === "ambiguous" && time.instants[1] === occurrence ? "Second" : "First"} occurrence ({formatDateTime(occurrence)})</Text>}
-    <LocationFields value={locationDetails} onChange={(value) => {
+    <LocationFields value={locationDetails} requiredPostcode={!legacyLocation && !locationDetails.venueId}
+      invalidCity={invalid("city")} invalidPostcode={invalid("postcode")}
+      cityAnchor={anchor("city")} postcodeAnchor={anchor("postcode")} onChange={(value) => {
       setLocationDetails(value);}} busy={busy} inline={inline} />
     
-    <Field label={`Ticket price${locationDetails.currencySymbol ? ` (${locationDetails.currencySymbol})` : ""}`}
-      inputLabel={`Ticket price (${locationDetails.currencyCode ?? "GBP"})`} value={price} onChange={setPrice} busy={busy}
-      numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol} />
-    <Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline} />
+    <View style={styles.priceCapacityRow}>
+    <View style={styles.priceField}><Field label="Ticket price" value={price} onChange={setPrice} busy={busy}
+      numeric inline={inline} decimal={!!initialEvent} currencySymbol={locationDetails.currencySymbol}
+      requiredName="price" invalid={invalid("price")} anchor={anchor("price")} /></View>
+    <View style={styles.capacityField}><Field label="Capacity" value={capacity} onChange={setCapacity} busy={busy} numeric inline={inline}
+      requiredName="capacity" invalid={invalid("capacity")} anchor={anchor("capacity")} /></View>
+    </View>
     {slots.map((slot, index) => {
       const prefix = `Slot ${index + 1}`;
       return <View key={slot.id} style={styles.card}>
@@ -367,10 +431,11 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
               {partIndex === 1 && <View style={[styles.dateSeparator, { height: dateBoxHeight ?? 44 }]}>
                 <Text accessible={false} style={themeStyles.text}>:</Text>
               </View>}
-              <View style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
+              <View ref={anchor(`slot-${index}-${part}`)} testID={`field-slot-${index}-${part}`} style={[styles.field, { width: dateBoxHeight ?? 44 }]}>
                 <Text accessible={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-                  style={[styles.fieldLabel, styles.dateLabel]}>{part === "hour" ? "Hour" : "Minute"}</Text>
+                  style={[styles.fieldLabel, styles.dateLabel]}><RequiredMarker name={`slot-${index}-${part}`} invalid={invalid(`slot-${index}-${part}`)} /></Text>
                 <TextInput accessibilityLabel={`${prefix} start ${part}`} placeholder={part === "hour" ? "HH" : "MM"}
+                  accessibilityHint="Required"
                   placeholderTextColor={colors.secondaryText} selectionColor={colors.primary} underlineColorAndroid="transparent"
                   value={slot.startTime.split(":")[partIndex] ?? ""} editable={!busy} keyboardType="number-pad" maxLength={2}
                   onLayout={index === 0 && partIndex === 0 ? (event) => {
@@ -389,26 +454,27 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
           <View style={styles.slotValueField}>
             <Field label="Duration (minutes)" inputLabel={`${prefix} duration (minutes)`}
               value={slot.duration} busy={busy} numeric inline={inline}
+              requiredName={`slot-${index}-duration`} invalid={invalid(`slot-${index}-duration`)} anchor={anchor(`slot-${index}-duration`)}
               onChange={(value) => updateSlot(slot.id, { duration: value })} />
           </View>
         </View>
-        <Text style={inline ? styles.fieldLabel : themeStyles.text}>Fee</Text>
         <View style={styles.buttonRow}>
           {arrangements.map((item) => <Button color={colors.card} key={item.type}
-            title={item.symbol.replace("£", locationDetails.currencySymbol ?? "Fee")}
+            title={item.symbol.replace("£", locationDetails.currencySymbol ?? "£")}
             accessibilityLabel={`${prefix}: ${item.label}`} style={styles.rowButton} fitText disabled={busy}
             accessibilityState={{ selected: slot.arrangement === item.type }}
             onPress={() => updateSlot(slot.id, { arrangement: item.type })} />)}
         </View>
-        <Text style={themeStyles.secondaryText}>
+        {slot.arrangement !== "fixed_fee" && <Text style={themeStyles.secondaryText}>
           {arrangements.find((item) => item.type === slot.arrangement)?.label ??
             (slot.arrangement === "door_split" ? "Existing terms: Door split" : "Existing terms: No guarantee")}
-        </Text>
+        </Text>}
         <View style={styles.slotTermsRow}>
           {(slot.arrangement === "fixed_fee" || slot.arrangement === "guaranteed_minimum_plus_percentage") &&
             <View style={styles.slotValueField}>
-              <Field label="Fee" inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (${locationDetails.currencyCode ?? "GBP"})`}
+              <Field label="Fee" hideLabel inputLabel={`${prefix} ${slot.arrangement === "fixed_fee" ? "fixed fee" : "guaranteed minimum"} (${locationDetails.currencyCode ?? "GBP"})`}
                 value={slot.arrangement === "fixed_fee" ? slot.fee : slot.minimum} busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                requiredName={`slot-${index}-fee`} invalid={invalid(`slot-${index}-fee`)} anchor={anchor(`slot-${index}-fee`)}
                 currencySymbol={locationDetails.currencySymbol}
                 onChange={(value) => updateSlot(slot.id, slot.arrangement === "fixed_fee" ? { fee: value } : { minimum: value })} />
             </View>}
@@ -416,29 +482,34 @@ function EventEditor({ account, marketplace, initialEvent, initialDraft, onCance
             <View style={styles.slotValueField}>
               <Field label="Percentage" inputLabel={`${prefix} percentage`} value={slot.percentage}
                 busy={busy} numeric inline={inline} decimal={!!initialEvent}
+                requiredName={`slot-${index}-percentage`} invalid={invalid(`slot-${index}-percentage`)} anchor={anchor(`slot-${index}-percentage`)}
                 onChange={(value) => updateSlot(slot.id, { percentage: value })} />
             </View>}
           {(slot.arrangement === "percentage_ticket_revenue" || slot.arrangement === "guaranteed_minimum_plus_percentage" ||
             slot.arrangement === "door_split") &&
-            <View style={styles.slotValueField}>
-              <Text style={inline ? styles.fieldLabel : themeStyles.text}>Basis</Text>
-              <View style={styles.buttonRow}>
-                {(["gross", "net"] as const).map((basis) => <Button key={basis} color={colors.card}
-                  title={basis === "gross" ? "Gross" : "Net"} style={styles.rowButton} fitText disabled={busy}
-                  accessibilityLabel={`${prefix} ${basis} ticket revenue`}
-                  accessibilityState={{ selected: slot.basis === basis }}
-                  onPress={() => updateSlot(slot.id, { basis })} />)}
-              </View>
+            <View ref={anchor(`slot-${index}-basis`)} testID={`field-slot-${index}-basis`} style={styles.slotValueField}>
+              <Text style={inline ? styles.fieldLabel : themeStyles.text}>Basis{requiresBasis(slot) && <RequiredMarker name={`slot-${index}-basis`} invalid={invalid(`slot-${index}-basis`)} />}</Text>
+              <Pressable accessibilityRole="switch" accessibilityLabel={`${prefix} ticket revenue basis`}
+                accessibilityHint={slot.basis ? `${slot.basis === "gross" ? "Gross" : "Net"} selected` : "Basis not selected. Activate to choose gross."}
+                accessibilityState={{ checked: slot.basis === "net", disabled: busy }}
+                disabled={busy} onPress={() => updateSlot(slot.id, { basis: slot.basis === "gross" ? "net" : "gross" })}
+                style={styles.basisControl}>
+                <Text style={themeStyles.text}>Gross</Text>
+                <View style={[styles.switchTrack, slot.basis === "net" && styles.switchTrackSelected]}>
+                  <View style={[styles.switchThumb, slot.basis === "net" && styles.switchThumbSelected]} />
+                </View>
+                <Text style={themeStyles.text}>Net</Text>
+              </Pressable>
+              {!slot.basis && <Text style={themeStyles.secondaryText}>Choose Gross or Net</Text>}
             </View>}
         </View>
       </View>;
     })}
-    {!!error && <Text style={themeStyles.error} accessibilityLiveRegion="polite">{error}</Text>}
     {busy && <ActivityIndicator color={colors.primary} accessibilityLabel="Saving event" />}
     <View style={styles.buttonRow}>
       <Button color={colors.amberButton} title="Add slot" style={styles.rowButton} fitText disabled={busy}
         onPress={() => setSlots((current) => [...current, slotDraft()])} />
-      {canSaveDraft && <Button color={colors.card} title="Save draft" style={styles.rowButton} fitText disabled={busy}
+      {canSaveDraft && <Button color={colors.amberButton} title="Save draft" style={styles.rowButton} fitText disabled={busy}
         onPress={() => void saveDraft()} />}
       <Button color={colors.successButton} style={styles.rowButton} fitText
         title={initialEvent && !editingDraft ? "Save" : inline ? "Publish" : "Publish event"} disabled={busy} onPress={() => void save()} />
@@ -468,6 +539,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [cancelId, setCancelId] = useState<string>();
   const [cancelling, setCancelling] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const promoterId = account?.accountType === "promoter" ? account.id : undefined;
   const mounted = useRef(true);
   const working = useRef(false);
@@ -572,7 +644,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
   const content = <>
     {editor && current ? <EventEditor key={editor.kind === "edit" ? editor.event.id : "new"} account={account}
       marketplace={marketplace} initialEvent={editor.kind === "edit" ? editor.event : undefined}
-      onSaveFailed={onSaveFailed} focused={focused}
+      onSaveFailed={onSaveFailed} focused={focused} scrollRef={scrollRef}
       onCancel={() => { setEditor(undefined); setAttempt((value) => value + 1); }}
       onSaved={(message) => {
         onEventChanged(message);
@@ -645,10 +717,10 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
               </View>
             </>
             : <View style={styles.buttonRow}>
-              {(event.status === "open" || event.status === "draft") && <Button color={colors.primary} title={embedded ? "Edit" : `Edit ${event.title}`}
+              {(event.status === "open" || event.status === "draft") && <Button color={colors.amberButton} title={embedded ? "Edit" : `Edit ${event.title}`}
                 accessibilityLabel={`Edit ${event.title}`} style={styles.rowButton} disabled={cancelling}
                 onPress={() => { setNotice(""); if (onEditInPlace) onEditInPlace(event); else setEditor({ kind: "edit", event }); }} />}
-              <Button color={colors.card} title={embedded ? "Cancel" : `Cancel event ${event.title}`}
+              <Button color={colors.primary} title={embedded ? "Cancel" : `Cancel event ${event.title}`}
                 accessibilityLabel={`Cancel event ${event.title}`} style={styles.rowButton} disabled={cancelling}
                 onPress={() => { setNotice(""); setCancelId(event.id); }} />
             </View>)}
@@ -656,7 +728,7 @@ function ManageEventsScreen({ account, marketplace, onEventChanged, onSaveFailed
     </>}
   </>;
   return embedded ? <View style={styles.section} pointerEvents="box-none">{content}</View>
-    : <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
+    : <ScrollView ref={scrollRef} style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>{content}</ScrollView>;
 }
 
 const styles = StyleSheet.create({
@@ -678,7 +750,15 @@ const styles = StyleSheet.create({
   dateInput: { width: 44, minWidth: 0, paddingVertical: 8, paddingHorizontal: 0, textAlign: "center" },
   slotTimeRow: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
   slotTermsRow: { flexDirection: "row", gap: 8 },
+  basisControl: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44 },
+  switchTrack: { width: 40, height: 24, borderRadius: 12, backgroundColor: colors.border, justifyContent: "center", padding: 2 },
+  switchTrackSelected: { backgroundColor: colors.amberButtonBorder },
+  switchThumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text },
+  switchThumbSelected: { alignSelf: "flex-end" },
   slotValueField: { flex: 1, minWidth: 0 },
+  priceCapacityRow: { flexDirection: "row", gap: 12 },
+  priceField: { flex: 1, minWidth: 80 },
+  capacityField: { flex: 1, minWidth: 100 },
   buttonRow: { flexDirection: "row", gap: 8 },
   rowButton: { flex: 1 },
   card: { padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 8 },

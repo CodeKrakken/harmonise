@@ -116,7 +116,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     if (!data || data.errors || !Array.isArray(data.data?.profiles)) {
       throw new HttpError(502, 'Venue search returned an invalid response');
     }
-    const results = await Promise.all(data.data.profiles.map(async profile => {
+    async function venueResult(profile) {
       const location = Array.isArray(profile.venue_profile) && profile.venue_profile.length === 1
         ? profile.venue_profile[0] : null;
       if (typeof profile.id !== 'string' || !profile.id.trim() ||
@@ -131,7 +131,11 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
       }
       return { id: profile.id, name: profile.name, city: location.city, postcode: location.postcode,
         ...currencyForCountry(postcode.country) };
-    }));
+    }
+    const results = [];
+    for (let i = 0; i < data.data.profiles.length; i += 4) {
+      results.push(...await Promise.all(data.data.profiles.slice(i, i + 4).map(venueResult)));
+    }
     return { results: results.slice(0, MAX_RESULTS), truncated: results.length > MAX_RESULTS };
   }
 
@@ -162,11 +166,33 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
     const match = candidates.find(place =>
       place.name.toLocaleLowerCase() === cityName.toLocaleLowerCase() &&
       place.outcode.toUpperCase() === found.outcode.toUpperCase());
-    if (!match) throw new HttpError(422, 'The city and postcode do not match');
+    const suggested = cityCandidates(found).find(place => place.name.toLocaleLowerCase() === cityName.toLocaleLowerCase());
+    if (!match && !suggested) throw new HttpError(422, 'The city and postcode do not match');
     return {
-      valid: true, city: match.name, postcode: found.postcode,
+      valid: true, city: (match ?? suggested).name, postcode: found.postcode,
       currencyCode: 'GBP', currencySymbol: '£',
     };
+  }
+
+  function cityCandidates(found) {
+    const results = [];
+    const add = (name, source, match) => {
+      if (name && !results.some(item => item.name.toLowerCase() === name.toLowerCase())) {
+        results.push({ name, country: found.country, source, match, ...currencyForCountry(found.country) });
+      }
+    };
+    if (found.country === 'England' && found.region === 'London') {
+      add('London', 'postcodes.io', 'region');
+      return results;
+    }
+    if (found.admin_district) add(found.admin_district, 'postcodes.io', 'administrative-district');
+    if (found.country === 'Northern Ireland') {
+      for (const place of northernIreland.filter(item => item.outcode === found.outcode)) {
+        add(place.name, 'geonames', 'outcode');
+      }
+    }
+    if (results.length === 0) add(found.bua, 'postcodes.io', 'built-up-area');
+    return results;
   }
 
   async function route(url) {
@@ -182,18 +208,7 @@ export function createService({ northernIreland, hasuraEndpoint, fetchImpl = fet
         if (!isFullPostcode(query)) throw new HttpError(400, 'postcode must be a full UK postcode');
         const found = await lookup(`/postcodes/${encodeURIComponent(query.replace(/\s+/g, ''))}`);
         if (!found || !UK_COUNTRIES.has(found.country)) return { results: [] };
-        const results = [];
-        if (found.bua) results.push({ name: found.bua, country: found.country, source: 'postcodes.io', match: 'built-up-area', ...currencyForCountry(found.country) });
-        if (found.country === 'Northern Ireland') {
-          for (const place of northernIreland.filter(item => item.outcode === found.outcode)) {
-            if (!results.some(item => item.name.toLowerCase() === place.name.toLowerCase())) {
-              results.push({ name: place.name, country: found.country, source: 'geonames', match: 'outcode', ...currencyForCountry(found.country) });
-            }
-          }
-        }
-        if (results.length === 0 && found.admin_district) {
-          results.push({ name: found.admin_district, country: found.country, source: 'postcodes.io', match: 'administrative-district', ...currencyForCountry(found.country) });
-        }
+        const results = cityCandidates(found);
         return { postcode: found.postcode, results: results.slice(0, MAX_RESULTS), truncated: results.length > MAX_RESULTS };
       }
       const query = term(url.searchParams.get('q'), 'q');

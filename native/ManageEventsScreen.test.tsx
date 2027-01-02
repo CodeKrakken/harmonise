@@ -6,7 +6,7 @@ import type { ConfirmedBooking, LiveEvent, LocalAccount } from "../shared.types"
 import type { createNativeBackend } from "./backend";
 import { ManageEventsScreen } from "./ManageEventsScreen";
 import { checkManualLocation } from "./locationService";
-import { Button } from "./theme";
+import { Button, colors } from "./theme";
 
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("./locationService", async (importOriginal) => ({
@@ -79,6 +79,16 @@ async function press(title: string): Promise<void> {
   await act(async () => { renderer?.root.findByProps({ title }).props.onPress(); });
 }
 async function pressOption(label: string): Promise<void> {
+  const basis = /^Slot (\d+) (gross|net) ticket revenue$/.exec(label);
+  if (basis) {
+    const control = () => renderer!.root.findByProps({ accessibilityLabel: `Slot ${basis[1]} ticket revenue basis` });
+    const desired = basis[2] === "gross" ? "Gross" : "Net";
+    for (let i = 0; i < 2 && !control().props.accessibilityHint.startsWith(`${desired} selected`); i++) {
+      await act(async () => { control().props.onPress(); });
+    }
+    expect(control().props.accessibilityHint).toContain(`${desired} selected`);
+    return;
+  }
   const option = renderer?.root.findAllByType(Button).find((button) => button.props.accessibilityLabel === label);
   expect(option).toBeDefined();
   await act(async () => { option?.props.onPress(); });
@@ -94,8 +104,9 @@ async function fillEvent(): Promise<void> {
   await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
   await enter("City", "Manchester");
   await enter("Postcode", "M1 1AE");
-  await enter("Ticket price (GBP)", "12.50");
+  await enter("Ticket price", "12.50");
   await enter("Capacity", "200");
+  if (!renderer!.root.findAllByProps({ accessibilityLabel: "Slot 1 start hour" }).length) await press("Add slot");
   await enter("Slot 1 start hour", "19");
   await enter("Slot 1 start minute", "30");
   await enter("Slot 1 duration (minutes)", "45");
@@ -193,7 +204,7 @@ describe("native promoter event management", () => {
       await enter("Venue", "Belfast");
       await act(async () => { await vi.advanceTimersByTimeAsync(300); });
       await press("Belfast Stage — Belfast, BT1 5GS");
-      expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price (GBP)" })).toBeDefined();
+      expect(renderer?.root.findByProps({ accessibilityLabel: "Ticket price" })).toBeDefined();
       expect(renderer?.root.findByProps({ accessibilityLabel: "Slot 1 fixed fee (GBP)" })).toBeDefined();
       const mutedCurrencySymbols = renderer?.root.findAllByType("Text").filter((node) =>
         node.props.children === "£" && node.props.style?.color === "#B3B3B3");
@@ -402,7 +413,7 @@ describe("native promoter event management", () => {
     await render();
     await press("Create event");
     await press("Publish event");
-    expect(content()).toContain("valid London date and time");
+    expect(renderer?.root.findByProps({ testID: "required-date" }).props.style).toEqual({ color: colors.error });
     await fillEvent();
     await enter("Slot 1 start hour", "25");
     await press("Publish event");
@@ -438,17 +449,17 @@ describe("native promoter event management", () => {
     await press("Publish event");
     expect(content()).toContain("does not exist");
     await enter("London date and time (YYYY-MM-DD HH:MM)", "2030-07-01 19:00");
-    await enter("Ticket price (GBP)", "1.999");
+    await enter("Ticket price", "1.999");
     await press("Publish event");
     expect(content()).toContain("valid ticket price");
-    await enter("Ticket price (GBP)", "0");
+    await enter("Ticket price", "0");
     await enter("Slot 1 duration (minutes)", "0");
     await press("Publish event");
     expect(content()).toContain("Slot duration must be");
     await enter("Slot 1 duration (minutes)", "45");
     await enter("Event title", " ");
     await press("Publish event");
-    expect(content()).toContain("Add an event title");
+    expect(renderer?.root.findByProps({ testID: "required-title" }).props.style).toEqual({ color: colors.error });
     expect(marketplace.publish).not.toHaveBeenCalled();
   });
 
@@ -476,7 +487,7 @@ describe("native promoter event management", () => {
     await pressOption("Slot 1: Percentage ticket sales");
     await enter("Slot 1 percentage", "30");
     await press("Publish event");
-    expect(content()).toContain("Choose gross or net ticket revenue.");
+    expect(renderer?.root.findByProps({ testID: "required-slot-0-basis" }).props.style).toEqual({ color: colors.error });
     expect(marketplace.publish).not.toHaveBeenCalled();
     await press("Save draft");
     expect(marketplace.saveDraft).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
@@ -490,6 +501,7 @@ describe("native promoter event management", () => {
     await fillEvent();
     await pressOption("Slot 1: Percentage ticket sales");
     await enter("Slot 1 percentage", "101");
+    await pressOption("Slot 1 gross ticket revenue");
     await press("Publish event");
     expect(content()).toContain("between 0 and 100");
     expect(marketplace.publish).not.toHaveBeenCalled();
