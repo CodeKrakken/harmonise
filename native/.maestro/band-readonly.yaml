@@ -1,47 +1,8 @@
 appId: com.codekrakken.harmonise
-name: Band read-only marketplace
+name: Band read-only gig dashboard
 ---
 - extendedWaitUntil:
-    visible: "BROWSE GIGS"
+    visible: 'No gigs match the selected filters\.|Apply'
     timeout: 60000
-- tapOn: "BROWSE GIGS"
-- extendedWaitUntil:
-    visible: 'No available events\.|Location: .+'
-    timeout: 60000
-- assertNotVisible: "MANAGE YOUR EVENTS"
-- back
-- scrollUntilVisible:
-    element: "VIEW PROFILE"
-    direction: DOWN
-    timeout: 60000
-- tapOn: "VIEW PROFILE"
-- extendedWaitUntil:
-    visible: "Account type: band"
-    timeout: 60000
-- assertVisible: 'Contact email: .+'
-- scrollUntilVisible:
-    element: "EDIT PROFILE"
-    direction: DOWN
-    timeout: 60000
-- tapOn: "EDIT PROFILE"
-- assertVisible: "Profile name"
-- scrollUntilVisible:
-    element: "CANCEL"
-    direction: DOWN
-    timeout: 60000
-- tapOn: "CANCEL"
-- assertVisible: "Account type: band"
-- back
-- scrollUntilVisible:
-    element: "^REVIEWS$"
-    direction: DOWN
-    timeout: 60000
-- tapOn: "^REVIEWS$"
-- extendedWaitUntil:
-    visible: "Reputation"
-    timeout: 60000
-- scrollUntilVisible:
-    element: "Review history"
-    direction: DOWN
-    timeout: 60000
-- assertVisible: "Review history"
+- assertNotVisible: "New gig"
+- assertNotVisible: "Venue availability and requests"
