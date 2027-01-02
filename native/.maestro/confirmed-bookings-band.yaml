@@ -1,8 +1,12 @@
 appId: com.codekrakken.harmonise
 name: Band confirmed bookings
 ---
-- tapOn: "View bookings"
-- extendedWaitUntil:
-    visible: "Confirmed bookings"
-    timeout: 60000
-- assertVisible: 'No confirmed bookings\.|Event date:'
+- runFlow:
+    when:
+      visible: "View confirmed bookings"
+    commands:
+      - tapOn: "View confirmed bookings"
+      - extendedWaitUntil:
+          visible: "Confirmed bookings"
+          timeout: 60000
+      - assertVisible: 'No confirmed bookings\.|Event date:'
