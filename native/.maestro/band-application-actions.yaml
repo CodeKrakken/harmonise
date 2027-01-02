@@ -1,23 +1,22 @@
 appId: com.codekrakken.harmonise
 name: Band application duplicate and invalid action guards
 ---
-- tapOn: "Browse gigs"
 - extendedWaitUntil:
-    visible: 'No available events\.|Apply for .+'
+    visible: 'No gigs match the selected filters\.|Apply'
     timeout: 60000
 - runFlow:
     when:
-      visible: 'Apply for .+'
+      visible: "Apply"
     commands:
-      - tapOn: 'Apply for .+'
+      - tapOn: "Apply"
       - extendedWaitUntil:
-          visible: 'Already applied\.|Submit application|This slot is no longer available\.'
+          visible: 'Submit|Already applied|This gig is no longer available'
           timeout: 60000
       - runFlow:
           when:
-            visible: "Submit application"
+            visible: "Submit"
           commands:
-            - tapOn: "Submit application"
+            - tapOn: "Submit"
             - extendedWaitUntil:
                 visible: 'Application submitted\.|Already applied\.|Could not'
                 timeout: 90000
