@@ -86,7 +86,7 @@ test("runner rejects the default suite and each unsafe flow before emulator or n
   }
 });
 
-test("runner blocks authenticated flows before emulator checks or credential access", () => {
+test("authenticated flows pass safety preflight but stop before credentials on an invalid emulator", () => {
   for (const args of [
     ["auth-promoter"], ["profile-band"], ["auth-validation", "auth-venue"],
   ]) {
