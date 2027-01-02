@@ -1,10 +1,14 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isolatedEndpoint, refuseUnpreparedLiveTests } from "./isolatedTestGuard";
 import { assertClerkCleanupEligible, createJournaledClerkUser, registerJournaledClerkUser } from "./disposableLedger";
 import type { Page } from "@playwright/test";
 
 describe("isolated integration test guard", () => {
+  beforeEach(() => {
+    vi.stubEnv("HARMONISE_LIVE_CONFIRMATION", "");
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
