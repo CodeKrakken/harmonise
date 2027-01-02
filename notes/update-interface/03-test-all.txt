@@ -1,0 +1,48 @@
+## Task: Complete the Harmonise test:all suite
+
+Update `npm run test:all` so it runs **all tests for the Android app and its backend**, excluding only the legacy web Playwright E2E tests.
+
+Include:
+- All standard Vitest tests and coverage.
+- Location-service tests.
+- Native TypeScript typechecking and Expo checks.
+- All offline Maestro tests and YAML validation.
+- All live backend integration tests against the isolated test environment.
+- All Android Maestro device flows against the isolated test environment.
+
+### Resolve existing blockers
+
+The Maestro runner currently blocks authenticated flows because of potential credential exposure in diagnostics. Resolve this without weakening security. Ensure credentials and verification codes cannot persist in logs or test artefacts, and retain secure temporary-file handling and cleanup.
+
+Several Maestro mutation flows are also blocked because they lack safe fixture ownership and cleanup. Make them safe to run using isolated, run-owned test data and reliable cleanup. Keep genuinely unsafe flows blocked.
+
+### Requirements
+
+- Preserve all existing security checks, test assertions and coverage thresholds.
+- Never use production services or data.
+- Do not silently skip tests.
+- Keep individual test commands available.
+- Do not include legacy web Playwright E2E tests.
+- Do not claim tests passed unless they were actually executed.
+
+Work autonomously through implementation, testing, diagnosis and fixes. Commit the completed changes on `update-interface`; do not merge or deploy.
+
+At the end, report what changed, what actually passed, anything still blocked and the exact command for running the complete suite.
+
+=======
+RESPONSE
+=======
+
+**Incomplete.** I committed test-command wiring and a guard-test fix on `update-interface` (`ad21d73`, `53598ce`). No safeguards were bypassed.
+
+- Vitest: **1,899 passed, 27 skipped**; location service: **12 passed**. Native typecheck passed.
+- `test:all` stopped at Expo’s outdated installed dependencies.
+- Separately, Maestro’s **23 helper tests** and **48 YAML syntax checks** passed; selector validation failed.
+- Live backend: **8 passed, 8 skipped** because the Hasura source failed its runtime-target check.
+- Credential-safe Maestro authentication and run-owned mutation cleanup remain unresolved. No Android device was connected.
+
+The eventual command is below, but **it will currently fail before completing**:
+
+```sh
+HARMONISE_LIVE_CONFIRMATION=YES_ISOLATED_ONLY HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY npm run test:all
+```
