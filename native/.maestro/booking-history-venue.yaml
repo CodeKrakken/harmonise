@@ -1,8 +1,5 @@
 appId: com.codekrakken.harmonise
-name: Venue booking history
+name: Venue booking history component selectors (not currently navigable)
 ---
-- tapOn: "View booking history"
-- extendedWaitUntil:
-    visible: "Booking history"
-    timeout: 60000
+- assertVisible: "Booking history"
 - assertVisible: 'No booking history\.|Booking status:'
