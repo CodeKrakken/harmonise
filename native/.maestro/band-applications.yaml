@@ -1,14 +1,8 @@
 appId: com.codekrakken.harmonise
-name: Band event discovery and applications
+name: Band gig discovery and in-gig application status
 ---
-- tapOn: "Browse gigs"
 - extendedWaitUntil:
-    visible: 'No available events\.|Available slots|Location: .+'
+    visible: 'No gigs match the selected filters\.|Apply'
     timeout: 60000
-- assertVisible: "Refresh events"
-- back
-- tapOn: "Applications and invitations"
-- extendedWaitUntil:
-    visible: "Your applications and invitations"
-    timeout: 60000
-- assertVisible: 'No applications yet\.|Application status:|Decline invitation'
+- assertNotVisible: "Applications and invitations"
+- assertNotVisible: "New gig"
