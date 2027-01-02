@@ -8,7 +8,7 @@ const failures = [];
 const files = readdirSync(directory).filter((name) => name.endsWith(".yaml")).sort();
 const runner = readFileSync(join(directory, "run.mjs"), "utf8");
 const sourceFiles = ["App.tsx", "DashboardScreen.tsx", "ProfileScreen.tsx", "ManageEventsScreen.tsx",
-  "EventsScreen.tsx", "ApplicationsScreen.tsx", "ApplyScreen.tsx", "BookingsScreen.tsx",
+  "EventsScreen.tsx", "BandGigsScreen.tsx", "PromoterGigsScreen.tsx", "ApplicationsScreen.tsx", "ApplyScreen.tsx", "BookingsScreen.tsx",
   "BookingHistoryScreen.tsx", "VenueBookingsScreen.tsx", "TicketingScreen.tsx", "ReviewsScreen.tsx"];
 const source = sourceFiles.map((name) => readFileSync(resolve(directory, "..", name), "utf8")).join("\n");
 const sourceLower = source.toLowerCase();
