@@ -349,8 +349,12 @@ Run only static preparation checks with:
 
 ```sh
 npm --prefix native run test:maestro:offline
-MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/bin/maestro check-syntax native/.maestro/*.yaml
 ```
+
+The offline command runs all Maestro helper tests, checks YAML syntax using
+`MAESTRO_CLI` (or `~/.maestro/bin/maestro`), and validates discovery and
+selectors. It stops on the first failing check. The syntax check can also be
+run separately with `npm --prefix native run test:maestro:syntax`.
 
 The default selection lists the signed-out smoke tests, three authentication
 flows and then the role-specific flows in the order defined by the runner.

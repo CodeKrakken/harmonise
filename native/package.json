@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test:maestro": "node .maestro/run.mjs",
-    "test:maestro:offline": "node --test .maestro/*.test.mjs && node .maestro/validate-maestro.mjs",
+    "test:maestro:offline": "node --test .maestro/*.test.mjs && npm run test:maestro:syntax && node .maestro/validate-maestro.mjs",
+    "test:maestro:syntax": "MAESTRO_CLI_NO_ANALYTICS=1 \"${MAESTRO_CLI:-$HOME/.maestro/bin/maestro}\" check-syntax .maestro/*.yaml",
     "maestro:authorize-mailbox": "node .maestro/authorize-mailbox.mjs",
     "maestro:check-mailbox": "node .maestro/check-mailbox.mjs"
   },

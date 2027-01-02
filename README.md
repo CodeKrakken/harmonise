@@ -9,6 +9,14 @@ TypeScript.
 - `npm run dev` starts the app.
 - `npm test` runs Vitest and Testing Library.
 - `npm run test:coverage` reports backend, web, native and shared TypeScript coverage.
+- `npm run test:all` also runs the location service, native checks, offline
+  Maestro checks, guarded live backend tests and the Android Maestro suite. It
+  stops on the first failure and does not run Playwright. **The complete suite
+  is currently blocked** by the Maestro safeguards described in
+  [the native README](native/README.md#complete-maestro-suite-and-execution-order).
+  To attempt it, set `HARMONISE_LIVE_CONFIRMATION=YES_ISOLATED_ONLY` and
+  `HARMONISE_MAESTRO_CONFIRMATION=YES_ISOLATED_ONLY`; live tests also require
+  the isolated fixtures and operator prerequisites described below.
 - `npm run e2e` runs Playwright tests.
 - `npm run build` checks types and builds the app.
 
