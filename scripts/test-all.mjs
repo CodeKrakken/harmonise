@@ -15,7 +15,7 @@ const stages = [
 
 const results = [];
 for (const [name, args] of stages) {
-  console.log("\\n" + "=".repeat(72));
+  console.log("\n" + "=".repeat(72));
   console.log(`STARTING: ${name}`);
   console.log("=".repeat(72));
   const started = performance.now();
@@ -31,13 +31,13 @@ for (const [name, args] of stages) {
   const duration = (performance.now() - started) / 1000;
   const passed = !result.error && result.status === 0;
   results.push({ name, passed, duration, error: result.error?.message });
-  console.log(`\\n${passed ? "PASSED" : "FAILED"}: ${name} (${duration.toFixed(1)}s)`);
+  console.log(`\n${passed ? "PASSED" : "FAILED"}: ${name} (${duration.toFixed(1)}s)`);
   if (result.error) console.error(result.error.message);
   else if (result.signal) console.error(`Process terminated by signal ${result.signal}`);
   else if (result.status !== 0) console.error(`Exit code: ${result.status}`);
 }
 
-console.log("\\n" + "=".repeat(72));
+console.log("\n" + "=".repeat(72));
 console.log("FINAL TEST SUITE SUMMARY");
 console.log("=".repeat(72));
 for (const result of results) {
