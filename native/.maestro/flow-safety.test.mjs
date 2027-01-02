@@ -70,7 +70,7 @@ test("role selection includes standalone role flows and rejects unclassified rol
   assert.throws(() => rolesForFlows(["unknown"], [], roles), /no reviewed account role/);
 });
 
-test("runner rejects the default suite and each unsafe flow before emulator or network access", () => {
+test("runner starts the safe default suite and rejects each unsafe flow before emulator or network access", () => {
   for (const args of [[], ...Object.keys(blocked).map((name) => [name])]) {
     const result = spawnSync(process.execPath, [join(directory, "run.mjs"), ...args], {
       encoding: "utf8",
@@ -81,8 +81,9 @@ test("runner rejects the default suite and each unsafe flow before emulator or n
       },
     });
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /is blocked:/);
-    assert.doesNotMatch(result.stderr, /emulator serial|database|Clerk/i);
+    if (args.length === 0) assert.match(result.stderr, /Only an Android emulator serial is allowed/);
+    else assert.match(result.stderr, /is blocked:/);
+    assert.doesNotMatch(result.stderr, /database|Clerk/i);
   }
 });
 
@@ -99,8 +100,8 @@ test("authenticated flows pass safety preflight but stop before credentials on a
       },
     });
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /Authenticated Maestro flows are blocked: sensitive input/);
-    assert.doesNotMatch(result.stderr, /emulator serial|fixture configuration|password prompt/i);
+    assert.match(result.stderr, /Only an Android emulator serial is allowed/);
+    assert.doesNotMatch(result.stderr, /fixture configuration|password prompt/i);
   }
 });
 
