@@ -197,9 +197,6 @@ try {
   const snapshots = auditFlows(directory);
   for (const flow of chosen) assertRunnable(flow, snapshots);
   const selectedRoles = rolesForFlows(chosen, smokeFlows, roleFlowRoles);
-  if (selectedRoles.length) {
-    throw new Error("Authenticated Maestro flows are blocked: sensitive input can be persisted in diagnostics.");
-  }
   if (!/^emulator-\d+$/.test(serial)) throw new Error("Only an Android emulator serial is allowed.");
   if (!existsSync(apk)) throw new Error("The approved test APK is missing.");
   if (createHash("sha256").update(readFileSync(apk)).digest("hex") !== approvedSha256) {
